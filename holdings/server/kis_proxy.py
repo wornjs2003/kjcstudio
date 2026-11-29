@@ -10750,9 +10750,24 @@ class Handler(SimpleHTTPRequestHandler):
                 if day and not (day.isdigit() and len(day) == 8):
                     self._send_json({"ok": False, "error": "day 는 YYYYMMDD 입니다."}, 400)
                     return
-                b = dt30.board(sys.modules[__name__], day or None, cfg)
+                b = dt30.board_view(sys.modules[__name__], day or None, cfg)   # 끝난 판은 들고 있던 셈 결과(재권님 「응 만들어」 11-30)
                 self._send_json({"ok": b is not None, "data": b,
                                  "meta": dict(dt30.status(), days=dt30.days(sys.modules[__name__]))})
+                return
+
+            if route == "dt30-snap":
+                # 그날 판 5분 모습(dt30.snap_get · 2026-11-30) — ?day=YYYYMMDD(없으면 오늘) · &at=HH:MM 없으면 시각 목록 · 있으면 그때 판(봉 줄 뺌)
+                day = (qs.get("day") or [datetime.now(KST).strftime("%Y%m%d")])[0]
+                at = (qs.get("at") or [""])[0].strip() or None
+                if not (len(day) == 8 and day.isdigit()) or (at and not re.fullmatch(r"\d\d:\d\d", at)):
+                    self._send_json({"ok": False, "error": "day 는 YYYYMMDD · at 은 HH:MM 입니다."}, 400)
+                    return
+                d, err = dt30.snap_get(sys.modules[__name__], day, at)
+                if err:
+                    self._send_json({"ok": False, "error": err, "data": None}, 404 if at else 500)
+                    return
+                self._send_json({"ok": True, "data": d, "meta": {"day": day, "at": at, "every": dt30.SNAP_EVERY,
+                                 "note": "at 없음 — 남길 시각 목록(savedAt 없으면 missing 에 까닭 · 0 으로 안 냄) · at 있음 — 그때 판(meta.snap)"}})
                 return
 
             if route == "dt-list":
