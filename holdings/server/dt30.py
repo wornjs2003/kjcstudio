@@ -1830,7 +1830,7 @@ COMBO_VER = 7                           # 조합 셈 판 — 2: 부분 묶음마
 COMBO_DAYS = 60                         # 셈에 드는 굳은 판 수(최근부터) — 화면이 받던 지난 판(st.days)과 같은 범위
 _ctab = {"key": None, "val": None, "busy": False, "lock": threading.Lock()}
 _CT_SCHEMA = "CREATE TABLE IF NOT EXISTS dt30_combo (id INTEGER PRIMARY KEY CHECK (id = 1), key TEXT, body TEXT, at TEXT)"
-_CTD_SCHEMA = "CREATE TABLE IF NOT EXISTS dt30_combo_day (day TEXT PRIMARY KEY, sig TEXT, at TEXT, used TEXT, body TEXT)"   # 날마다 조합 승률 — day 는 셈에 든 마지막 굳은 판
+_CTD_SCHEMA = "CREATE TABLE IF NOT EXISTS dt30_combo_day (day TEXT PRIMARY KEY, sig TEXT, at TEXT, used TEXT, body TEXT, src TEXT)"   # 날마다 조합 승률 — day 는 셈에 든 마지막 굳은 판 · src 는 그 표를 셈한 칩 룰 · 칩 칸 · 셈 판(_ctd_src)
 
 
 def combo_pick():
@@ -2151,8 +2151,16 @@ def _ct_run(proxy, key):
                 conn.execute("INSERT OR REPLACE INTO dt30_combo (id, key, body, at) VALUES (1, ?, ?, ?)", (key, json.dumps(val, ensure_ascii=False), val["at"]))
                 if val.get("used"):                    # 날마다 남김 — 셈에 든 마지막 굳은 판 날로(재권님 「하루하루 칩조합 승률을 갱신하고 그것중 70%이상만 단타창에서 적용」 16:45 → 안에 「응 해」 11-26)
                     conn.execute(_CTD_SCHEMA)          # 날마다 「그날까지」 표도 — 지난 판(그 다음 날)이 그 표로 고름(11-27 · 오늘 고른 조합을 지난 날에 쓰던 것)
-                    conn.executemany("INSERT OR REPLACE INTO dt30_combo_day (day, sig, at, used, body) VALUES (?,?,?,?,?)",
-                                     [(d, val["sig"], val["at"], json.dumps(u), json.dumps(rws, ensure_ascii=False)) for d, rws, u in snaps if u])
+                    try:
+                        conn.execute("ALTER TABLE dt30_combo_day ADD COLUMN src TEXT")   # 옛 표(src 칸 전) — 한 번 더함
+                    except Exception:
+                        pass
+                    src = _ctd_src(proxy)
+                    have = dict(conn.execute("SELECT day, src FROM dt30_combo_day").fetchall())
+                    # 값 고정 — 이미 남긴 날 표는 칩 룰 · 칩 칸 · 셈 판(src)이 같으면 다시 안 씀: 지난 판 되채움(거래비율 칩 시각 채우기 같은)으로 표가 낮에 다시 세어져
+                    # 고른 조합이 바뀌던 것(11-27 12:11 · 0 → 2) — 재권님 「칩에 걸리는 것들로 인한 갯수나 보여지는 목록만 달라져야해」 → 「응 만들어」(11-30 07:5x) · 칩 룰 · 칸이 바뀌면 다시 씀
+                    conn.executemany("INSERT OR REPLACE INTO dt30_combo_day (day, sig, at, used, body, src) VALUES (?,?,?,?,?,?)",
+                                     [(d, val["sig"], val["at"], json.dumps(u), json.dumps(rws, ensure_ascii=False), src) for d, rws, u in snaps if u and (src is None or have.get(d) != src)])
     except Exception as e:
         print("  [단타 30] 칩 조합 표 못 셈 — %s" % proxy.safe_message(e, 120), flush=True)
     finally:
@@ -5157,6 +5165,179 @@ def board(proxy, day=None, cfg=None):
     return b
 
 
+def _ctd_src(proxy):
+    """날마다 조합 표를 셈한 바탕 글자 — 셈 판(COMBO_VER) · 칩 칸(combo_sig) · 칩 룰(rule_sig) · 못 읽으면 None(그때는 고정하지 않고 늘 씀)."""
+    rs = rule_sig(proxy)
+    if rs is None:
+        return None
+    return "v%d|%s|%s" % (COMBO_VER, combo_sig(), json.dumps(rs, sort_keys=True, ensure_ascii=False))
+
+
+# ── 판 들고 있기 · 5분 모습 ─────────────────────────────────────────────
+# 재권님 「단타판 날짜 바꾸면 로딩이 엄청 느린데」(11-27) → 「지난날과 지난시간도 들고있어야 하고 칩에 걸리는 것들로 인한 갯수나 보여지는 목록만 달라져야해」 → 「응 만들어」(11-30 07:5x)
+#   지난 날   끝난 판은 셈 결과를 들고 있다 그대로 냄(_view) — 열쇠(_view_key)가 같으면 다시 안 셈 · 판 저장 · 셈 칸 · 칩 룰 · 그날 앞 조합 표 · 서버 코드가 바뀌면 저절로 다시 셈
+#             같은 날을 동시에 부르면 한 번만 셈(날마다 자물쇠) · 처음 부를 때 최근 판 VIEW_WARM 날을 뒤에서 미리 셈
+#   지난 시간 그날 판을 여는 시각 + 1분부터 SNAP_EVERY 분마다 정규장 끝까지 남김(dt30_snap · 쓰는 서버만 · 봉 줄 뺌) — 읽을 때 셈 칸 · 칩 룰이 그때와 다르면
+#             남긴 값(가격 · 칩 시각) 위에서 고르기(사는 셈 · 매수 룰 · 고른 조합)만 다시 함
+VIEW_KEEP = 20          # 들고 있는 끝난 판 수(메모리 · 판 하나 6MB 남짓 · 서버마다)
+VIEW_WARM = 10          # 처음 부를 때 뒤에서 미리 셈할 최근 끝난 판 수
+SNAP_EVERY = 5          # 그날 판을 남기는 간격(분) — 재권님 「9시1분부터 5분간격으로 3시 30분까지」(11-27 12:1x)
+SNAP_DAYS = 10          # 남긴 모습을 들고 있는 거래일
+_SNAP_SCHEMA = "CREATE TABLE IF NOT EXISTS dt30_snap (day TEXT, at TEXT, key TEXT, saved_at TEXT, body BLOB, PRIMARY KEY (day, at))"
+_view = {"d": {}, "lock": threading.Lock(), "locks": {}, "warm": False}
+_CODE_SIG = None
+
+
+def _code_sig():
+    """서버 셈 코드 지문 — 파일 고친 시각(dt30 · dt30_win · chip_rules) · 코드가 바뀌어 다시 띄우면 들고 있던 판을 다시 셈."""
+    global _CODE_SIG
+    if _CODE_SIG is None:
+        import os
+        here = os.path.dirname(os.path.abspath(__file__))
+        _CODE_SIG = ",".join("%s@%d" % (f, int(os.path.getmtime(os.path.join(here, f)))) for f in ("dt30.py", "dt30_win.py", "chip_rules.py") if os.path.exists(os.path.join(here, f)))
+    return _CODE_SIG
+
+
+def _view_key(proxy, day):
+    """끝난 판 열쇠 — 판 저장 시각 · 룰 문서(셈 칸 · 칩 룰 · 칩 칸) · 그날 앞 조합 표(셈한 때) · 서버 코드 · 못 읽으면 None(들고 있지 않음)."""
+    try:
+        with proxy.db_conn() as conn:
+            sv = conn.execute("SELECT saved_at FROM dt30 WHERE day = ?", (day,)).fetchone()
+            ct = conn.execute("SELECT day, at FROM dt30_combo_day WHERE day < ? ORDER BY day DESC LIMIT 1", (day,)).fetchone() \
+                if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'dt30_combo_day'").fetchone() else None
+        d = chip_rules.rules_doc() or {}
+        d = d.get("data", d) if isinstance(d, dict) else {}
+        if not d:
+            return None
+        return "%s|%s|%s|%s|%s" % (sv[0] if sv else None, json.dumps(d.get("rules") or {}, sort_keys=True, ensure_ascii=False),
+                                   json.dumps(list(ct) if ct else None), COMBO_VER, _code_sig())
+    except Exception:
+        return None
+
+
+def board_view(proxy, day=None, cfg=None):
+    """주소 /api/kis/dt30 이 부르는 길 — 끝난 판(refreshMs 없음)은 들고 있던 셈 결과를 그대로 · 아니면 board 그대로.
+    돌려준 판은 여럿이 함께 쓰므로 고치지 않는다(응답으로 내기만)."""
+    if not _view["warm"]:
+        _view["warm"] = True
+        threading.Thread(target=_view_warm, args=(proxy,), daemon=True, name="dt30-view-warm").start()
+    ds = days(proxy)
+    day = day or (ds[0] if ds else None)
+    if not day or day == _now().strftime("%Y%m%d"):
+        return board(proxy, day, cfg)                  # 그날 판(장 뒤 굳은 것도)은 늘 새로 — 장 뒤 마감 값 · 늦게 나온 칩이 이어 들어온다
+    with _view["lock"]:
+        lk = _view["locks"].setdefault(day, threading.Lock())
+    with lk:                                           # 같은 날을 동시에 부르면 하나만 셈하고 나머지는 그 값(재권님 「단타판 날짜 바꾸면 로딩이 엄청 느린데」)
+        key = _view_key(proxy, day)
+        hit = _view["d"].get(day)
+        if key is not None and hit and hit[0] == key:
+            return hit[1]
+        b = board(proxy, day, cfg)
+        if b is not None and key is not None and b.get("meta", {}).get("refreshMs") is None:
+            b["meta"]["computedAt"] = _now().strftime("%Y-%m-%d %H:%M:%S")
+            with _view["lock"]:
+                _view["d"][day] = (key, b)
+                for old in sorted(_view["d"])[:-VIEW_KEEP]:
+                    _view["d"].pop(old, None)
+        return b
+
+
+def _view_warm(proxy):
+    """처음 부를 때 한 번 — 최근 끝난 판 VIEW_WARM 날을 차례로 미리 셈(같은 날 자물쇠를 거쳐 화면 부름과 겹치지 않게)."""
+    try:
+        today = _now().strftime("%Y%m%d")
+        for d in [d for d in days(proxy) if d != today][:VIEW_WARM]:
+            board_view(proxy, d)
+    except Exception as e:
+        print("  [단타 30] 지난 판 미리 셈 못 함 — %s" % proxy.safe_message(e, 120), flush=True)
+
+
+def _snap_slim(b):
+    """남길 모습 — 봉 줄(rows[].bars)만 뺀 판(가격 · 칩 시각 · 고르기 결과 그대로)."""
+    import copy
+    s = copy.deepcopy(b)
+    for r in (s.get("rows") or []) + ((s.get("meta") or {}).get("outRows") or []):
+        r.pop("bars", None)
+        r.pop("barSrc", None)
+    return s
+
+
+def snap_slots(proxy, day, b=None):
+    """그날 남길 시각 「HH:MM」 — 여는 시각 + 1분 · 그 뒤 SNAP_EVERY 분 칸(시계 칸)마다 · 정규장 끝까지(늦게 여는 날은 그만큼 뒤)."""
+    o = _open_min(proxy, day, b)
+    try:
+        c = _close_min(proxy, datetime.strptime(day, "%Y%m%d").replace(tzinfo=KST) if "KST" in globals() else None)
+    except Exception:
+        c = 15 * 60 + 30
+    out, m = [o + 1], (o + 1) // SNAP_EVERY * SNAP_EVERY + SNAP_EVERY
+    while m <= c:
+        out.append(m)
+        m += SNAP_EVERY
+    return [_hhmm(x) for x in out]
+
+
+def snap_tick(proxy, day, hm):
+    """쓰는 서버 고리에서 — 지금 분이 남길 칸이고 아직 안 남겼으면 그때 판(읽는 길과 같은 셈)을 남김 → 남겼으면 True."""
+    at = _hhmm(hm)
+    if at not in snap_slots(proxy, day):
+        return False
+    with proxy.db_conn() as conn:
+        conn.execute(_SNAP_SCHEMA)
+        if conn.execute("SELECT 1 FROM dt30_snap WHERE day = ? AND at = ?", (day, at)).fetchone():
+            return False
+    b = board(proxy, day, proxy.load_secrets())
+    if b is None:
+        return False
+    import zlib
+    body = zlib.compress(json.dumps(_snap_slim(b), ensure_ascii=False).encode("utf-8"), 6)
+    keep = [d for d in days(proxy)][:SNAP_DAYS]
+    with proxy._db_lock, proxy.db_conn() as conn:
+        conn.execute(_SNAP_SCHEMA)
+        conn.execute("INSERT OR REPLACE INTO dt30_snap (day, at, key, saved_at, body) VALUES (?,?,?,?,?)",
+                     (day, at, _view_key(proxy, day) or "", _now().strftime("%H:%M:%S"), body))
+        if keep:
+            conn.execute("DELETE FROM dt30_snap WHERE day < ?", (min(keep),))
+    return True
+
+
+def snap_get(proxy, day, at=None):
+    """주소 /api/kis/dt30-snap — at 없으면 그날 남길 시각 목록(남김 · 못 남김) · at 이면 그때 판.
+    셈 칸 · 칩 룰이 그때와 다르면 남긴 값 위에서 고르기만 다시(사는 셈 · 매수 룰 · 고른 조합 · meta.snap.reselect) — 가격 · 칩 시각은 그때 값 그대로."""
+    try:
+        with proxy.db_conn() as conn:
+            if not conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'dt30_snap'").fetchone():
+                got = {}
+            elif at is None:
+                got = {a: s for a, s in conn.execute("SELECT at, saved_at FROM dt30_snap WHERE day = ?", (day,)).fetchall()}
+            else:
+                r = conn.execute("SELECT key, saved_at, body FROM dt30_snap WHERE day = ? AND at = ?", (day, at)).fetchone()
+                got = {at: r} if r else {}
+    except Exception as e:
+        return None, "못 읽음(%s)" % type(e).__name__
+    now = _now()
+    if at is None:
+        slots = snap_slots(proxy, day)
+        past = lambda a: day < now.strftime("%Y%m%d") or a <= now.strftime("%H:%M")
+        return [dict({"at": a, "savedAt": got.get(a)}, **({} if a in got else {"missing": "아직 안 온 시각" if not past(a) else "그 시각에 못 남김(서버가 꺼졌거나 이 기능 전)"}))
+                for a in slots], None
+    if at not in got:
+        return None, "그 시각 모습 없음"
+    import zlib
+    key, saved, body = got[at]
+    b = json.loads(zlib.decompress(body).decode("utf-8"))
+    cur = _view_key(proxy, day)
+    re_ = bool(cur is not None and key and cur.split("|", 1)[1] != key.split("|", 1)[1])   # 판 저장 시각은 빼고 견줌(그날 판은 바퀴마다 저장)
+    if re_:
+        for f in (buy930_fill, buy_rule_meta, combo_buy_fill):
+            try:
+                f(proxy, b)
+            except Exception as e:
+                print("  [단타 30] 남긴 모습 다시 고르기 못 함(%s) — %s" % (f.__name__, proxy.safe_message(e, 120)), flush=True)
+    b.setdefault("meta", {})["snap"] = {"at": at, "savedAt": saved, "reselect": re_,
+                                        "note": "그 시각에 남긴 판(봉 줄 뺌) · reselect 참이면 셈 칸 · 칩 룰이 그때와 달라 남긴 가격 · 칩 시각 위에서 고르기만 다시 함"}
+    return b, None
+
+
 _or_last_lock = threading.Lock()   # 날 바뀜 지우기 · 값 넣기를 물음마다 함께 함(단타 리뷰 ④ 11-26)
 _or_last = {}                 # {날: {code: (상승률, 셈한 시각)}} — 정규장 중 마지막으로 센 상승률(장 뒤 · 시세가 통합으로 넘어간 뒤 읽을 때 씀 · 서버 메모리)
 
@@ -5348,6 +5529,10 @@ def start(proxy):
                                 combo_table(proxy)
                             except Exception as e:
                                 print("  [단타 30] 장 전 조합 표 못 셈 — %s" % proxy.safe_message(e, 120), flush=True)
+                        try:
+                            snap_tick(proxy, day, hm)              # 그날 판 5분 모습(여는 시각 + 1분부터 정규장 끝까지 · 재권님 「응 만들어」 11-30)
+                        except Exception as e:
+                            print("  [단타 30] 5분 모습 못 남김 — %s" % proxy.safe_message(e, 120), flush=True)
                         if b["rows"] and not b.get("closed") and buy_send(proxy, b, hm):   # 매수 — 칩 N개 찬 시각별로 · 여는 시각 + 3분부터 · 찰 때마다 한 종목씩(11-24) · 「팔 때」 대상도 이것
                             flow_now = True
                             _store(proxy, b)               # 알림을 보낸 기록부터 바로 저장 — 뒤 단계가 터져도 같은 알림이 다음 바퀴에 또 안 나가게(단타 리뷰 ② 11-26)
