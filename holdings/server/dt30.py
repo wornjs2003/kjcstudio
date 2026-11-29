@@ -1854,6 +1854,25 @@ def combo_pick():
     return num("comboUp", float(dfu), float), num("comboN", int(dfn), int)
 
 
+def combo_tiers():
+    """(보라 문턱 % | None, 노랑 문턱 % | None) — 셈 칸 rules.dt30.set.comboTop · comboLow(지금 저장값 · combo_pick 과 같은 읽기).
+    comboTop 이상 「보라」 · comboUp 이상 「보통」 · comboLow 이상 comboUp 미만 「노랑」(재권님 「90~100 은 보라색」 · 65~70 노랑 → 「응」 11-27 18:2x)."""
+    import dt30_win
+    try:
+        st = dt30_win._set(live=True) or {}
+    except Exception:
+        st = {}
+    def num(k):
+        if k not in st:
+            return float(dt30_win.SET_DEF[k])
+        v = st.get(k)
+        try:
+            return float(v) if v not in (None, "") else None
+        except (TypeError, ValueError):
+            return None
+    return num("comboTop"), num("comboLow")
+
+
 def combo_day_get(proxy, before):
     """(그 날 앞 마지막 날의 조합 표 rows | None, 그 날 「YYYYMMDD」 | None, sig) — 그날 고르기는 전날까지 셈한 표로(그날 결과를 미리 보지 않게)."""
     try:
@@ -1867,17 +1886,20 @@ def combo_day_get(proxy, before):
 
 
 def combo_buy_fill(proxy, b):
-    """판 줄마다 rows[].comboBuy {key · chips · at 「HH:MM:SS」 · buyAt · px · src} | null — 고른 조합(전날까지 표 · 문턱)을 처음 품은 순간 산 값(_moment_px 한 셈).
+    """판 줄마다 rows[].comboBuy {key · chips · at 「HH:MM:SS」 · buyAt · px · src · upPct · tier} | null — 고른 조합(전날까지 표 · 문턱)을 처음 품은 순간 산 값(_moment_px 한 셈).
+    tier — 맞은 조합 승률이 보라 문턱(comboTop) 이상 「보라」 · 아니면 「보통」. 고른 조합이 없는 줄은 rows[].comboLow — 노랑 칸(comboLow 이상 comboUp 미만 · 사지 않음 · 같은 셈 · tier 「노랑」) | null.
     표가 없거나 셈 칸이 표를 셈한 때와 다르면 싣지 않고 meta.comboPick.why — 화면이 셈."""
     up, nn = combo_pick()
+    top, low = combo_tiers()
     tab, fday, sig = combo_day_get(proxy, b["day"])
     cur = combo_sig()
-    pk = {"up": up, "n": nn, "from": fday, "sig": cur}
+    pk = {"up": up, "n": nn, "from": fday, "sig": cur, "top": top, "low": low,
+          "tierNote": "comboBuy.tier — 승률 top 이상 「보라」 · 아니면 「보통」 · comboLow — low 이상 up 미만 「노랑」(사지 않음) · 재권님 「90~100 은 보라색」 → 「응」 11-27"}
     b["meta"]["comboSig"], b["meta"]["comboPick"] = cur, pk
     if tab is None or sig != cur or up is None or nn is None:
         pk["why"] = "전날까지 조합 표 없음" if tab is None else "셈 칸이 표를 셈한 때와 다름" if sig != cur else "문턱 칸이 빔 — 안 고름"
         for r in (b.get("rows") or []) + ((b.get("meta") or {}).get("outRows") or []):
-            r["comboBuy"] = None
+            r["comboBuy"] = r["comboLow"] = None
         return 0
     rows = (b.get("rows") or []) + ((b.get("meta") or {}).get("outRows") or [])
     cf, dc = chip_filter(), day_chips()
@@ -1891,6 +1913,9 @@ def combo_buy_fill(proxy, b):
     sel = [(t["key"], t["chips"]) for t in tab if t.get("upPct", 0) >= up and t.get("cnt", 0) >= nn and not set(t["chips"]) & set(dead)]
     sel.sort(key=lambda x: -len(x[1]))
     pk["keys"] = [k for k, _ in sel]
+    lsel = [(t["key"], t["chips"]) for t in tab if low is not None and low <= t.get("upPct", 0) < up and t.get("cnt", 0) >= nn and not set(t["chips"]) & set(dead)]
+    lsel.sort(key=lambda x: (-len(x[1]), -(ups.get(x[0]) or 0)))
+    pk["lowKeys"] = [k for k, _ in lsel]
     if dead:
         pk["dead"] = dead
         pk["deadNote"] = "그날 판에 한 줄도 없는 하루 고정 칩 — 그 칩이 든 조합은 고르지 않음"
@@ -1899,23 +1924,36 @@ def combo_buy_fill(proxy, b):
     split = ((b.get("meta") or {}).get("viSplit") or vi_split(o - OPEN_AT[0] * 60 - OPEN_AT[1])).replace(":", "")
     wr_auto = (b.get("meta") or {}).get("watchRule") == "자동"
     n = 0
-    for r in rows:
-        r["comboBuy"] = None
-        if not sel:
-            continue
-        ev = _ct_row(r, b, cf, split, dc, wr_auto)
+
+    def first(r, ev, cand):
+        """그 줄이 cand 조합 중 하나를 처음 품은 순간 — {key · chips · at · buyAt · px · src · upPct} | None."""
         for t, cs in ev or []:
             has = set(cs)
-            hit = next(((k, ch) for k, ch in sel if set(ch) <= has), None)
+            hit = next(((k, ch) for k, ch in cand if set(ch) <= has), None)
             if not hit:
                 continue
             p, _cut = _ct_px(r, b, t, o, hit[1])       # 고른 조합의 칩만으로 다 찬 순간(같은 분에 붙은 다른 칩 시각에 끌려가지 않게)
             ct = {c: _hm4(v) for c, v in (r.get("chipTime") or {}).items()}
             _v, sec, src = _moment_px(r, ct, hit[1], t) if t >= _hhmm(o + 1).replace(":", "") else (None, None, "9시 1분 값")
-            r["comboBuy"] = {"key": hit[0], "chips": hit[1], "at": sec or "%s:%s:00" % (t[:2], t[2:]), "buyAt": "%s:%s" % (t[:2], t[2:]),
-                             "px": p, "src": src if p else "산 값 없음", "upPct": ups.get(hit[0])}   # upPct — 맞은 조합 오른 비율(같은 분이면 높은 것 위 · 재권님 「고쳐」 11-27 12:0x)
+            return {"key": hit[0], "chips": hit[1], "at": sec or "%s:%s:00" % (t[:2], t[2:]), "buyAt": "%s:%s" % (t[:2], t[2:]),
+                    "px": p, "src": src if p else "산 값 없음", "upPct": ups.get(hit[0])}   # upPct — 맞은 조합 오른 비율(같은 분이면 높은 것 위 · 재권님 「고쳐」 11-27 12:0x)
+        return None
+
+    for r in rows:
+        r["comboBuy"] = r["comboLow"] = None
+        if not sel and not lsel:
+            continue
+        ev = _ct_row(r, b, cf, split, dc, wr_auto)
+        hit = first(r, ev, sel) if sel else None
+        if hit:
+            hit["tier"] = "보라" if top is not None and (hit["upPct"] or 0) >= top else "보통"
+            r["comboBuy"] = hit
             n += 1
-            break
+            continue
+        lo = first(r, ev, lsel) if lsel else None     # 노랑 — 고른 조합은 안 됐고 그 아래 칸 조합만 된 줄(사지 않음 · 따로 보이기만)
+        if lo:
+            lo["tier"] = "노랑"
+            r["comboLow"] = lo
     return n
 
 
