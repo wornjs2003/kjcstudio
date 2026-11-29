@@ -4968,11 +4968,34 @@ _sell = {"day": None, "hi": {}, "chk": {}}   # 「팔 때」 고점 · 30분 칸
 SELL_KEEP = ("sell", "sellHi", "sellChk")   # 판 줄에 적는 「팔 때」 칸 — 다시 세기에서 빠졌다 든 줄도 옮김
 
 
+_SENT_SCHEMA = "CREATE TABLE IF NOT EXISTS dt30_sent (day TEXT, code TEXT, kind TEXT, at TEXT, px REAL, why TEXT, PRIMARY KEY (day, code, kind))"
+
+
+def sent_get(proxy, day, kind="sell"):
+    """보낸 알림 {code: at} — 판과 따로 적은 기록(dt30_sent · 판이 다시 지어져도 남음) · 못 읽으면 {}."""
+    try:
+        with proxy.db_conn() as conn:
+            if not conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'dt30_sent'").fetchone():
+                return {}
+            return dict(conn.execute("SELECT code, at FROM dt30_sent WHERE day = ? AND kind = ?", (day, kind)).fetchall())
+    except Exception:
+        return {}
+
+
+def sent_put(proxy, day, code, kind, at, px, why):
+    """보낸 알림 한 줄을 판과 따로 적음 → 이미 있었으면 False(한 종목 한 번)."""
+    with proxy._db_lock, proxy.db_conn() as conn:
+        conn.execute(_SENT_SCHEMA)
+        cur = conn.execute("INSERT OR IGNORE INTO dt30_sent (day, code, kind, at, px, why) VALUES (?,?,?,?,?,?)", (day, code, kind, at, px, why))
+        return cur.rowcount == 1
+
+
 def sell_watch(proxy, cfg, b, now=None):
-    """아침 상위(meta.tgTop) 종목이 꺾였나 — 고점(산 뒤 본 현재가 중 최고) 대비 SELL_DROP_PCT % 아래 · 또는 30분 칸 값이 전 칸보다 낮음.
-    종목마다 처음 걸린 때 한 번 rows[].sell {at, px, why, hi, ref, buy} 를 적고 → 새로 걸린 줄 목록. 산 값이 없는 종목(개장 1분 값 못 잼)은 안 본다.
-    값은 시세 캐시(PRICE_CACHE_TTL)를 탄다 — 고점은 그 값들 중 최고라 캐시 사이의 순간 고점은 못 본다."""
-    import market_hours
+    """아침 상위(meta.tgTop) 종목을 단타 판 매도 칸(rules.dt30.set — 손절 · 고점 · 꺾임 · 미달 · 횡보 · 매도 봉 · 매도 시각 · 지금 저장값)으로 — 승률 표와 같은 셈(dt30_win.sell_of).
+    재권님 「매도 메세지 잘 가고 있나? 단타판에 지정해논 룰대로 메세지 가는지 확인해봐」 → 「응 만들어」(11-30 08:1x) — 그 전에는 서버 고정 룰(고점 대비 SELL_DROP_PCT · 30분 칸 내림)만 봄.
+    산 값 · 산 시각 = 보낸 매수(meta.tgBuy) · 봉 = 그날 쌓인 봉(bars_get) 끝에 지금 값 한 봉을 덧붙임(30분 칸이면 지금 시각 칸에 지금 값) ·
+    「매도 시각」 은 그 시각이 됐을 때만 · 종목마다 처음 걸린 때 한 번 rows[].sell {at, px, why, hi, ref, buy} · 보낸 것은 dt30_sent 에도(판이 다시 지어져도 한 번만) → 새로 걸린 줄 목록."""
+    import dt30_win
     now = now or _now()
     o = _open_min(proxy, b["day"], b)
     close = _close_min(proxy, datetime.strptime(b["day"], "%Y%m%d").replace(hour=12, tzinfo=KST))   # 그날 정규장 끝 — 한 곳(_close_min)
@@ -4980,38 +5003,38 @@ def sell_watch(proxy, cfg, b, now=None):
     top = set((b.get("meta") or {}).get("tgTop") or [])
     tb = (b.get("meta") or {}).get("tgBuy") or {}
     bpx = lambda r: (tb.get(r["code"]) or {}).get("px") or ((r.get("pxMin") or {}).get("1") or {}).get("px")   # 보낸 매수 값(찬 때) · 옛 판은 개장 1분 값
-    sent = (b.get("meta") or {}).get("sellSent") or {}   # 보낸 종목 — 줄의 sell 이 어떤 길로 지워져도 한 번만(한 겹 더)
+    bat = lambda r: (tb.get(r["code"]) or {}).get("at") or _hhmm(o + 1)
+    sent = dict((b.get("meta") or {}).get("sellSent") or {})   # 보낸 종목 — 판에 적은 것 + 따로 적은 것(dt30_sent)
+    sent.update(sent_get(proxy, b["day"]))
     rows = [r for r in (b.get("rows") or []) + ((b.get("meta") or {}).get("outRows") or []) if r["code"] in top and not r.get("sell") and r["code"] not in sent and bpx(r)]
     if not rows or hm < o + 2 or hm >= close - SELL_UNTIL_MIN:
         return []
     q, _ = proxy.fetch_quotes_multi(cfg, [r["code"] for r in rows], max_age=proxy.PRICE_CACHE_TTL)
-    if _sell["day"] != b["day"]:
-        _sell.update(day=b["day"], hi={}, chk={})
+    S = dt30_win.sell_rule()                           # 지금 저장값(재권님 「문턱을 조정하면 다 되도록」 11-27)
+    end = S.get("endAt") or dt30_win.SELL_AT
+    now4 = now.strftime("%H%M")
+    lo = min(str(bat(r)).replace(":", "")[:4] for r in rows)
+    got = bars_get(proxy, b["day"], [r["code"] for r in rows], lo, now4)
     new = []
     for r in rows:
         p = (q.get(r["code"]) or {}).get("price")
         if not p:
             continue
-        buy = bpx(r)
-        hi = max(v for v in (_sell["hi"].get(r["code"]), r.get("sellHi"), buy, p) if v)   # 고점 = 산 값과 그 뒤 본 현재가 중 최고(앞으로 올 값은 안 섞음 · 서버가 다시 뜨면 판에 적힌 것부터)
-        _sell["hi"][r["code"]] = hi
-        why, ref = None, None
-        if p <= hi * (1 - SELL_DROP_PCT / 100):
-            why, ref = "고점 대비 -%g%%" % SELL_DROP_PCT, hi
-        chk = _sell["chk"].setdefault(r["code"], dict(r.get("sellChk") or {}))
-        m = hm // SELL_STEP_MIN * SELL_STEP_MIN             # 정시 칸(09:00 · 09:30 …) — 재권님 「30분단위라 함은 정시로 정해줘. 9시 9시반 이런것처럼」(11-19)
-        if m > o + 1:                                       # 산 뒤(개장 1분 값 뒤)의 칸만
-            key = "%02d%02d" % divmod(m, 60)
-            if key not in chk and hm - m <= NOW_OK_MIN:
-                chk[key] = p                                # 그 칸 값 = 그 칸이 지난 뒤 처음 본 현재가
-                pm = m - SELL_STEP_MIN
-                prev = chk.get("%02d%02d" % divmod(pm, 60)) if pm > o + 1 else buy   # 첫 칸은 산 값과 견줌
-                if why is None and prev and p < prev:
-                    why, ref = "30분 전보다 내림", prev
-        if why:
-            r["sell"] = {"at": now.strftime("%H:%M"), "px": p, "why": why, "hi": hi, "ref": ref, "buy": buy}
-            r["sellHi"], r["sellChk"] = hi, dict(chk)       # 판에는 걸린 때 한 번 적는다
-            new.append(r)
+        buy, at = bpx(r), str(bat(r))
+        per, bs = got.get(r["code"]) or (None, [])
+        x = {"buy": buy, "buyAt": at if ":" in at else "%s:%s" % (at[:2], at[2:4]),
+             "bars": list(bs) + [[now.strftime("%H:%M"), p, p, p, p]], "_barPer": per or "1m",
+             "px": dict(r.get("px") or {}, **{now4: p})}
+        if not bs:
+            x["_barPer"] = "1m"
+        px, why = dt30_win.sell_of(x, "9999" if now4 < end else end, S)   # 매도 시각 전에는 끝을 열어 둠 — 끝까지 안 걸리면 「매도 시각」(아래에서 뺌)
+        if why == "매도 시각" and now4 < end:
+            continue
+        if why in ("옛 줄",) or px is None:
+            continue
+        hi = max([buy] + [v[2] for v in x["bars"] if v[0].replace(":", "") > x["buyAt"].replace(":", "")])
+        r["sell"] = {"at": now.strftime("%H:%M"), "px": px, "why": why, "hi": hi, "ref": None, "buy": buy, "rule": {k: S.get(k) for k in ("stop", "trail", "turn", "turnBy", "turnPct", "cut", "cutMin", "cutPct", "flat", "flatMin", "flatPct", "sellBar", "endAt")}}
+        new.append(r)
     return new
 
 
@@ -5545,6 +5568,8 @@ def start(proxy):
                             for r in sell_watch(proxy, proxy.load_secrets(), b):
                                 flow_now = True
                                 b["meta"].setdefault("sellSent", {})[r["code"]] = r["sell"]["at"]   # 다시 세기 · 빠졌다 든 줄에도 안 지워지는 meta 에(refresh 가 meta 칸은 옮김)
+                                if not sent_put(proxy, day, r["code"], "sell", r["sell"]["at"], r["sell"]["px"], r["sell"]["why"]):
+                                    continue               # 판과 따로 적은 기록에 이미 있음 — 한 종목 한 번(11-26 RFHIC 세 번 · 재권님 「응 만들어」 11-30)
                                 if SELL_SEND:
                                     ok, why = dart.telegram_send(sell_text(r))
                                     print("  [단타 30] 팔 때 %s %s" % (r["code"], "보냄" if ok else "못 보냄 — " + str(why)), flush=True)
