@@ -5013,8 +5013,11 @@ def sell_watch(proxy, cfg, b, now=None):
     S = dt30_win.sell_rule()                           # 지금 저장값(재권님 「문턱을 조정하면 다 되도록」 11-27)
     end = S.get("endAt") or dt30_win.SELL_AT
     now4 = now.strftime("%H%M")
-    lo = min(str(bat(r)).replace(":", "")[:4] for r in rows)
-    got = bars_get(proxy, b["day"], [r["code"] for r in rows], lo, now4)
+    sb = dt30_win.sell_bar()                           # 매도 판정 봉 — 승률 표와 같은 칸
+    step = 30 if sb == "30m" else (1 if sb == "1m" else BAR_MIN)
+    cut = "%02d%02d" % divmod(hm // step * step, 60)    # 다 끝난 봉 · 칸만 — 지금 봉은 안 씀(승률 표 셈과 같은 값 · qa 11-30 · 지금 값을 끼우면 꺾임을 1분마다 봐 일찍 걸렸다)
+    lo = _hhmm(o).replace(":", "")                     # 여는 시각부터 — 승률 표(bars_get 「0900」)와 같은 봉 묶음(5분 묶음 첫 봉이 갈리지 않게)
+    got = bars_get(proxy, b["day"], [r["code"] for r in rows], lo, cut) if sb != "30m" else {}
     new = []
     for r in rows:
         p = (q.get(r["code"]) or {}).get("price")
@@ -5022,17 +5025,22 @@ def sell_watch(proxy, cfg, b, now=None):
             continue
         buy, at = bpx(r), str(bat(r))
         per, bs = got.get(r["code"]) or (None, [])
-        x = {"buy": buy, "buyAt": at if ":" in at else "%s:%s" % (at[:2], at[2:4]),
-             "bars": list(bs) + [[now.strftime("%H:%M"), p, p, p, p]], "_barPer": per or "1m",
-             "px": dict(r.get("px") or {}, **{now4: p})}
-        if not bs:
-            x["_barPer"] = "1m"
+        if sb == "30m":                                # 30분 칸 — 지난 칸 값(판 px) · 그 칸 값이 아직 안 적혔으면 지금 값으로(칸이 지난 뒤 처음 본 값)
+            pxs = {k: v for k, v in (r.get("px") or {}).items() if str(k).replace(":", "")[:4] <= cut}
+            for t in (b.get("times") or []):
+                if t.replace(":", "")[:4] <= cut and pxs.get(t) is None:
+                    pxs[t] = p
+            x = {"buy": buy, "buyAt": at if ":" in at else "%s:%s" % (at[:2], at[2:4]), "px": pxs}
+        else:
+            x = {"buy": buy, "buyAt": at if ":" in at else "%s:%s" % (at[:2], at[2:4]), "bars": list(bs), "_barPer": per or "1m", "px": {"0000": None}}   # px 칸은 빈 값 한 칸 — 봉으로 못 가르면(산 봉 앞뒤만 있음) 30분 칸 셈으로 새지 않게(값 없음 → 안 보냄)
+            if not bs:
+                continue                               # 산 뒤 끝난 봉이 아직 없음
         px, why = dt30_win.sell_of(x, "9999" if now4 < end else end, S)   # 매도 시각 전에는 끝을 열어 둠 — 끝까지 안 걸리면 「매도 시각」(아래에서 뺌)
         if why == "매도 시각" and now4 < end:
             continue
         if why in ("옛 줄",) or px is None:
             continue
-        hi = max([buy] + [v[2] for v in x["bars"] if v[0].replace(":", "") > x["buyAt"].replace(":", "")])
+        hi = max([buy] + [v[2] for v in x.get("bars") or [] if v[0].replace(":", "") > x["buyAt"].replace(":", "")])
         r["sell"] = {"at": now.strftime("%H:%M"), "px": px, "why": why, "hi": hi, "ref": None, "buy": buy, "rule": {k: S.get(k) for k in ("stop", "trail", "turn", "turnBy", "turnPct", "cut", "cutMin", "cutPct", "flat", "flatMin", "flatPct", "sellBar", "endAt")}}
         new.append(r)
     return new
@@ -5205,7 +5213,7 @@ def _ctd_src(proxy):
 VIEW_KEEP = 20          # 들고 있는 끝난 판 수(메모리 · 판 하나 6MB 남짓 · 서버마다)
 VIEW_WARM = 10          # 처음 부를 때 뒤에서 미리 셈할 최근 끝난 판 수
 SNAP_EVERY = 5          # 그날 판을 남기는 간격(분) — 재권님 「9시1분부터 5분간격으로 3시 30분까지」(11-27 12:1x)
-SNAP_DAYS = 10          # 남긴 모습을 들고 있는 거래일
+SNAP_DAYS = DAYS_KEEP   # 남긴 모습을 들고 있는 거래일 — 단타 판과 같은 1년(market_hours 한 곳) · 재권님 「가로 해줘」(11-30 08:2x · 1년 · 넘치면 용량을 넓힌다)
 _SNAP_SCHEMA = "CREATE TABLE IF NOT EXISTS dt30_snap (day TEXT, at TEXT, key TEXT, saved_at TEXT, body BLOB, PRIMARY KEY (day, at))"
 _view = {"d": {}, "lock": threading.Lock(), "locks": {}, "warm": False}
 _CODE_SIG = None
