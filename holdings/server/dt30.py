@@ -4595,7 +4595,9 @@ def backfill(proxy, today, limit=BACKFILL_DAYS, since=None, today_too=False):
             got[0].setdefault("meta", {})["ruleSig"] = sig
             got[0]["meta"]["ruleSigBase"] = True       # 지문이 생긴 날(11-26) 찍음 — 그때 룰로 지었는지는 모름
             _store(proxy, got[0])
-    for d in ([] if PAST_FROZEN else days(proxy)[:limit]):   # 칩 시각 공식(CF_VER)을 남은 판마다 한 번 — 기록이 없던 칩도 시각을 갖게(11-23 19:0x 「공식도 있어야해」)
+    for d in days(proxy)[:limit]:                      # 칩 시각 공식(CF_VER)을 남은 판마다 한 번 — 기록이 없던 칩도 시각을 갖게(11-23 19:0x 「공식도 있어야해」)
+        if PAST_FROZEN and d < today:
+            continue                                   # 있는 지난 판은 그대로(PAST_FROZEN) — 오늘 판(닫힌 뒤 돈몰림 · 칩 시각 공식 · 장중 값 되돌리기)은 돈다(개념정의 검수 12-01)
         got = _load(proxy, d)
         m = (got[0].get("meta") or {}) if got else {}
         if got and m.get("liveBefore") and not m.get("liveMerged"):
