@@ -28,7 +28,7 @@
 
 <!-- 투자 전략 — 장외 → 다음 날 아침 표 (2026-10-26 재권님 「종가 후 넥장에서 오른 종목과 내린 종목들 리스트 업해서 … 계속 모니터링」 →
      「인사이트 안에 투자전략에다가 리스트 … 세로로 종목들 · 코스닥 코스피 나눠서 · 가로로 종가/장외/야간선물/프리장 한 묶음 · 날마다 가로로 쌓여」 →
-     「맨위에 코스피 코스닥 버튼 · 실시간 순위처럼」 → 「응 세로로 2배 늘려서 진행해줘」 · 작업우선순위 경유 · 시안 temp/넥장시안3.png). 값 · 글 규칙은 js/strategy.js 머리 -->
+     「맨위에 코스피 코스닥 버튼 · 실시간 순위처럼」 → 「응 세로로 2배 늘려서 진행해줘」 · 작업우선순위 경유 · 시안 temp/넥장시안3.png). 표는 2026-11-30 에 뺐다(아래 주석) -->
 <div class="kh-app kh-app-wide">
   <main class="kh-main">
     <!-- 갈래 탭은 첫 화면(index.html)과 같은 줄 · 같은 순서 -->
@@ -134,18 +134,7 @@
       <div class="st-card mx-body"><div class="st-err">—</div></div>
     </section>
 
-    <section class="st">
-      <div class="st-meta" id="st-meta">값을 받는 중…</div>
-      <h2 class="st-sec">장외 · 야간선물 · 프리장 — 날마다 쌓기</h2>
-      <div class="st-tg" id="st-tg" role="tablist" aria-label="시장">
-        <button class="kh-chip is-active" data-market="kospi" role="tab">코스피</button>
-        <button class="kh-chip" data-market="kosdaq" role="tab">코스닥</button>
-      </div>
-      <div class="st-card">
-        <div class="st-cap" id="st-cap">장외에서 많이 오른 · 내린 종목 — 하루 한 묶음씩 오른쪽으로 쌓임 · 장외 · 프리장은 정규장 종가 대비 % · 야간선물은 시장 하나라 맨 윗줄에만</div>
-        <div class="st-box" id="st-box">—</div>
-      </div>
-    </section>
+    <!-- 장외 · 야간선물 · 프리장 날마다 쌓기 칸은 뺐다(2026-11-30 재권님 「장외 프리장 날마다 쌓기는 서버에다가 저장만 해놓고 단타창에서 업애벼리라해」) — 서버 /api/nxt/board 쌓기는 그대로 · 그리던 코드는 git 이력의 js/strategy.js -->
     </div>
     <!-- 종목 기록 — 관심 · 자동 · VI · 급등 · 매수 종목의 전일비 · 프리 · 정규 · 애프터 · 08:00~20:00 5분봉(개발2 시안 칸 그대로) · 날짜는 서버가 쌓은 날만 넘긴다 -->
     <div class="st-tab" data-tab="log" hidden>
@@ -165,7 +154,6 @@
   </main>
 </div>
 <script src="../assets/js/main.js"></script>
-<script type="module" src="js/strategy.js"></script>
 <script type="module" src="js/strategy-rule.js"></script>
 <script type="module" src="js/strategy-chips.js"></script>
 <script type="module" src="js/strategy-dt30.js"></script>

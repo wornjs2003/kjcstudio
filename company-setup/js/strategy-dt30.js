@@ -97,6 +97,11 @@ const wAuto = () => { const m = (calcD && calcD.meta) || null; return m ? m.watc
 const colsOf = () => (st.cols || DT_CHIPS).filter((c) => !(wAuto() && c === '자동'));
 (() => { try { const v = JSON.parse(localStorage.getItem(COLS_KEY) || 'null'); if (v && Array.isArray(v.cols) && v.cols.length) { st.cols = v.cols.map(String).map(chipName); st.off = new Set((v.off || []).map(String).map(chipName)); if (!localStorage.getItem(COLS_MOVED) && (st.cols.includes('거래량급증') || VOL_CHIPS.some((x) => st.cols.includes(x)))) { if (st.off.has('거래량급증')) VOL_CHIPS.forEach((x) => st.off.add(x)); st.off.delete('거래량급증'); st.cols = volNext(st.cols); localStorage.setItem(COLS_MOVED, '1'); localStorage.setItem(COLS_KEY, JSON.stringify({ ...v, cols: st.cols, off: [...st.off] })); } } } catch (e) { /* 기본 칸 */ } })();   // 꺼 둔 칩(off)을 먼저 읽고 옛 이름을 바꾼 뒤 저장 — 빈 목록으로 덮지 않음(개념정의 검수 11-23)
 const colsSave = () => { try { localStorage.setItem(COLS_KEY, JSON.stringify({ cols: colsOf(), off: [...st.off] })); } catch (e) { /* 이 브라우저에 못 남겨도 화면은 돈다 */ } };
+// 저장 안 한 고침(셈 칸 · 칩)은 이 브라우저에 남겨 새로고침 · 다시 열어도 미리 보기를 이음 · 「저장」 누르면 서버에 저장하고 지움(11-30 재권님 「내가 화면에서 바꾸면 이건 서버에 저장되는게 아니고 로컬어딘가에 저장하고 그걸 가져오는 방향 … 저장 버튼을 누르면 서버에서 가져온다고 하면?」 → 「응 그렇게 해」 20:3x · 개발2 넘김)
+const DRAFT_KEY = 'dt30-draft-v1';
+const draftSync = () => { try { if (!st.setSaved || !st.set) return; if (st.setDirty || !chipsSaved()) localStorage.setItem(DRAFT_KEY, JSON.stringify({ set: st.set, chips: chipSave(), base: JSON.stringify(st.setSaved), at: Date.now() })); else localStorage.removeItem(DRAFT_KEY); } catch (e) { /* 이 브라우저에 못 남겨도 화면은 돈다 */ } };
+const draftDrop = () => { try { localStorage.removeItem(DRAFT_KEY); } catch (e) { /* 못 지워도 화면은 돈다 */ } };
+const draftRead = () => { try { const v = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); return v && v.set && typeof v.set === 'object' ? v : null; } catch (e) { return null; } };
 // 서버가 새로 보낸 칩은 저장된 칸에 저절로 넣는다(11-23 재권님 「넣어」 — 메인 브라우저에 두 거래 칩 생기기 전 칸이 저장돼 있어 그 칩 칸이 영영 안 생김)
 //   이 브라우저가 본 서버 칩(KNOWN_KEY)에 없던 칩만 넣는다 — 손으로 지운 칩은 이미 본 칩이라 다시 안 넣음 · 거래 칩은 volNext 로 관심 뒤 · 그 밖은 끝
 //   처음 도는 브라우저는 거래 칩 둘만 새 칩으로 본다(그 전에 지운 칩까지 되살리지 않게) · 거래 칩을 이미 받은 브라우저는 그것도 안 넣음
@@ -1392,7 +1397,7 @@ function menuOpen(at, html) {
   document.body.appendChild(menu); const r = at.getBoundingClientRect();
   menu.style.left = `${Math.max(8, Math.min(r.left + scrollX, scrollX + innerWidth - menu.offsetWidth - 8))}px`; menu.style.top = `${r.bottom + scrollY + 4}px`;
 }
-const redraw = () => { colsSave(); menuClose(); if (st.data) { paint(st.data); chips(); } };
+const redraw = () => { colsSave(); draftSync(); menuClose(); if (st.data) { paint(st.data); chips(); } };
 document.addEventListener('click', (e) => {
   if (!menu || menu.contains(e.target) || e.target.closest('[data-col],[data-addcol]')) return; menuClose();
 });
@@ -1443,10 +1448,14 @@ async function loadFee() {
     st.set = { ...DEF_SET, ...SELL_DEF, ...(R0.set && typeof R0.set === 'object' ? R0.set : {}), mode: 'day' }; st.setSaved = { ...st.set }; st.setDirty = false; st.chipSig = chipSig();   // chipSig — 이 화면을 연 때의 끈 칩(자동 저장은 이 화면에서 칩을 바꿨을 때만 · 다른 브라우저가 열려 있다 저장값을 덮지 않게 · 11-24)   // 저장된 값 — 차례 점수만 바로 저장할 때 안 누른 고침을 섞지 않으려고(개념정의 덧 11-23)
     // 칩 칸 · 끈 칩 · 하위 칩은 서버에 저장된 값으로 시작 — 브라우저마다 따로 든 칸(localStorage)이 저장값과 갈려 서버 조합 표를 못 쓰고 지난 판을 다 받아 「조합 셈하는 중」 이 1분 넘게 갔음(11-27 재권님 「아직도 안대잖아」 · 서버 매수 알림도 저장값으로 셈) · 화면에서 바꾸면 저장 전까지 그 브라우저만
     { const Sv = R0.set || {}; if (Array.isArray(Sv.chipCols) && Sv.chipCols.length) { st.cols = Sv.chipCols.map(String).map(chipName); st.off = new Set((Sv.chipOff || []).map(String).map(chipName)); st.subOff = new Set((Sv.subOff || []).map(String).map((k) => { const i = k.indexOf('|'); return i < 0 ? chipName(k) : `${chipName(k.slice(0, i))}${k.slice(i)}`; })); colsSave(); st.chipSig = chipSig(); } }
+    { const D = draftRead(); if (D) { const C = D.chips || {}; st.draftStale = D.base !== JSON.stringify(st.setSaved);   // 남겨 둔 저장 전 고침이 있으면 그 값으로 미리 보기를 이음 — 남긴 뒤 저장값이 바뀌었어도 내 고침을 보이고 머리 글에 적음
+      st.set = { ...st.set, ...D.set, mode: 'day' }; if (Array.isArray(C.chipCols) && C.chipCols.length) { st.cols = C.chipCols.map(String).map(chipName); st.off = new Set((C.chipOff || []).map(String).map(chipName)); st.subOff = new Set((C.subOff || []).map(String).map((k) => { const i = k.indexOf('|'); return i < 0 ? chipName(k) : `${chipName(k.slice(0, i))}${k.slice(i)}`; })); colsSave(); }
+      st.setDirty = true; } }
     st.score = R0.score && typeof R0.score === 'object' ? R0.score : {};   // 돈은 늘 전체 금액 ÷ 종목 수
     if (R0.set && R0.set.mode === 'each' && R0.set.perWon) st.set.dayWon = R0.set.perWon * (st.set.top || PNL_TOP); }   // 옛 저장값(종목마다)은 같은 돈이 되게 옮김
   catch (e) { st.fee = null; st.set = { ...DEF_SET, ...SELL_DEF }; }
   if (st.sellFail) $('dt-set-msg').textContent = '매도 기본값 — 서버 값 못 받음(넣지 않은 매도 칸은 셈 안 함)';
+  else if (st.setDirty) setDirtyMark();   // 남겨 둔 저장 전 고침을 이었으면 머리에 적음
   $('dt-fee').value = st.fee == null ? '' : String(st.fee);
   setFill();
 }
@@ -1560,7 +1569,7 @@ async function setChange(next) {
 }
 // 저장 안 한 고침 — 서버는 그날 여는 시각 + 1분에 저장된 셈 칸을 굳혀 알림을 보냄(dt30.buy_set_freeze) · 그 전 · 뒤를 함께 적음(11-26 재권님 「화면이 셈칸을 저절로 저장하는걸 없애면?」 → 「응」)
 const freezeTxt = () => { const t0 = new Date(), today = `${t0.getFullYear()}${String(t0.getMonth() + 1).padStart(2, '0')}${String(t0.getDate()).padStart(2, '0')}`; if ((curD() || {}).day !== today) return ''; const fz = addHM(openHM(), 1), now = `${String(t0.getHours()).padStart(2, '0')}${String(t0.getMinutes()).padStart(2, '0')}`; return now < fz ? ` · ${hmS(fz)} 전에 저장해야 오늘 알림에 듦` : ` · 오늘 알림은 ${hmS(fz)} 에 굳은 셈 칸 — 이 고침은 내일부터`; };
-const setDirtyMark = () => { const msg = $('dt-set-msg'); if (msg) msg.textContent = st.setDirty ? `고침 — 화면만 다시 셈 · 「저장」 을 눌러야 남음${freezeTxt()}` : ''; document.querySelectorAll('[data-setsave]').forEach((b) => b.classList.toggle('is-active', !!st.setDirty)); };
+const setDirtyMark = () => { draftSync(); const msg = $('dt-set-msg'); if (msg) msg.textContent = st.setDirty ? `고침 — 화면만 다시 셈 · 「저장」 을 눌러야 남음(이 브라우저에 남겨 둠${st.draftStale ? ' · 남긴 뒤 다른 곳에서 저장값이 바뀜' : ''})${freezeTxt()}` : ''; document.querySelectorAll('[data-setsave]').forEach((b) => b.classList.toggle('is-active', !!st.setDirty)); };
 // 저장 안 하고 떠나면 브라우저가 묻게(개념정의 덧 11-23)
 window.addEventListener('beforeunload', (e) => { if (st.setDirty) { e.preventDefault(); e.returnValue = ''; } });
 // 자동 저장(11-24 · 여는 시각 + 4분 직전)은 걷음 — 서버가 여는 시각 + 1분에 셈 칸을 굳히게 된 뒤(11-26 1f5e96e) 그날 알림에 안 들고 장중 셈 칸만 바꿨음 · 재권님 「화면이 셈칸을 저절로 저장하는걸 없애면?」 → 「응」(11-26) · 저장은 「저장」 단추로만
@@ -1572,7 +1581,7 @@ async function setSave() {
   const msg = $('dt-set-msg'); msg.textContent = '저장하는 중…';
   // 끈 칩 · 하위 칩 · 칩 칸도 함께(11-24 재권님 「카드에 있것들 해」 · 개발2 — 서버 매수 알림이 화면 everChip · liveChip · subsOf 와 같게 셈) · 열쇠 chipOff · subOff · chipCols
   const S = { ...st.set, ...chipSave() };
-  try { await saveDt({ set: S }); st.set = S; st.setSaved = { ...S }; st.setDirty = false; st.chipSig = chipSig(); setDirtyMark(); msg.textContent = '저장됨'; }
+  try { await saveDt({ set: S }); st.set = S; st.setSaved = { ...S }; st.setDirty = false; st.draftStale = false; st.chipSig = chipSig(); draftDrop(); setDirtyMark(); msg.textContent = '저장됨'; }
   catch (e) { msg.textContent = `저장 못 함(${e.message || '연결 안 됨'}) — 화면은 고친 값으로 셈 · 다시 「저장」`; }
 }
 function setRead(el) {

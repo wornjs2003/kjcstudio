@@ -5765,6 +5765,11 @@ SCHEMA = [
          PRIMARY KEY (code, period, ts)
        )""",
     "CREATE INDEX IF NOT EXISTS idx_candles ON candles (code, period, ts DESC)",
+    # 기간 · 날 · 시각 색인 — 종목 없이 「그날 5분봉 전부」 를 묻는 단타 지난 판 다시 짓기가 표를 통째로 훑지 않게
+    # (재권님 「응 해」 11-30 20:4x). 날 칸을 다른 물음이 안 쓰는 식(CAST(substr …))으로 둬서 그 식을 쓰는 물음(dt30.DAY_IX)만 이 색인을 탄다 —
+    # 식 없는 (기간 · 시각) 색인은 종목을 넣은 물음까지 가져가 단타 판 첫 짓기가 느려졌다(qa 11-30 21:0x 찾음)
+    # 읽기 전용 서버는 marketdb 가 이 줄을 건너뛴다 — 쓰는 서버(8765)가 다시 뜰 때 한 번 만든다(사본 잼 20초 · DB 0.4~0.5GB 늘어남 어림)
+    "CREATE INDEX IF NOT EXISTS idx_candles_day ON candles (period, CAST(substr(ts, 1, 8) AS INTEGER), ts)",
     """CREATE TABLE IF NOT EXISTS sync_meta (
          key TEXT PRIMARY KEY, value TEXT, updated_at TEXT
        )""",
@@ -10694,6 +10699,7 @@ class Handler(SimpleHTTPRequestHandler):
                 # 관심 아래 칩 룰 값 — 한 곳(server/chip_rules.py · 2026-11-20 재권님 「응」) · 값은 룰 문서 rules.chips 가 있으면 그것 · 화면 룰 표 · 다른 서버가 받는다
                 self._send_json({"ok": True, "data": chip_rules.table(),
                                  "meta": {"doc": "strategy-rules", "readTtl": chip_rules.READ_TTL,
+                                          "docRead": chip_rules.doc_state(),   # 룰 문서를 못 읽어 기본값 · 지난 값으로 셈했나(read false) — 「기본값」 과 「못 읽음」 을 가름(단타 리뷰 ④ 11-30)
                                           "note": "칩마다 칸 — value 지금 값 · default 기본값 · source doc(룰 문서 값) | default · bad 범위 밖이라 안 쓴 문서 값 · docPath 문서 자리",
                                           # 단타 매도 셈 칸이 비었을 때 기본값 — 한 곳 dt30_win.SET_DEF(승률 표가 쓰는 값) · 화면 단타 판은 이 값을 받기만(11-20 재권님 「가」 16:05 · 두 벌 합치기)
                                           "sellDef": dt30_win.SET_DEF,
