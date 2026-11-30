@@ -150,6 +150,9 @@ def snap(proxy, day, at):
     """사진 한 장 — 누적 거래대금 · 거래량 · 현재가. 적은 종목 수(NX 거래대금 합이 0 이고 J 도 없으면 휴장으로 보고 안 적는다)."""
     _init(proxy)
     t0 = time.time()
+    if market_hours.today(proxy, day).get("open") is False:   # 휴장일 — KIS 가 앞날 값을 줘도 사진을 안 찍는다(단타 리뷰 ⑥ · 「거래대금 합 0」 하나로는 못 가름)
+        _status.update(lastSnap=at, lastSnapAt=_now().isoformat(timespec="seconds"), lastCodes=0, error="휴장일(장 시각 표) — 사진 안 찍음")
+        return 0
     cfg = proxy.load_secrets()
     codes = universe(proxy)
     nx = nxt_board._multi(proxy, cfg, codes, "NX")
@@ -347,7 +350,7 @@ def _merge(dst, add):
         for k in ("amt", "got", "pct"):
             d, sv = row.setdefault(k, {}), nv.get(k) or {}
             for sl in SLOTS:
-                if sl not in d and sl in sv:
+                if sl not in d and sv.get(sl) is not None:    # 채울 값이 못 잼(null)이면 안 넣는다 — 다음 채움이 들어갈 자리로 남김
                     d[sl] = sv[sl]
 
 
@@ -393,7 +396,9 @@ def freeze(proxy, day):
             codes = 0
     for by in BYS:
         v = build(proxy, day, by)
-        if v is None:
+        if not v:                                      # 사진 없음(None) · 묶음 0(테마 목록 · 업종 표를 못 받음) — 빈 판을 굳히지 않는다(단타 리뷰 ⑤)
+            if v is not None:
+                print("  [섹터 수급] %s %s 묶음 0 — 목록을 못 받아 굳히지 않음(다음에 다시)" % (day, by), flush=True)
             continue
         _store(proxy, day, by, v, "snap", codes)
         n += len(v)
@@ -431,12 +436,14 @@ def build_5m(proxy, day, by):
         amt, gotm, pct = {}, {}, {}
         for slot in SLOTS:
             s0, s1 = _hm(slot), _hm(SLOT_TO[slot])
-            tot = 0
+            tot, hit = 0, False
             for c in cs:
                 for t, cl, vol in bars[c]:
-                    if s0 <= _hm(t) < s1 and cl and vol:
-                        tot += cl * vol
-            amt[slot] = round(tot / EOK, 2)
+                    if s0 <= _hm(t) < s1:
+                        hit = True
+                        if cl and vol:
+                            tot += cl * vol
+            amt[slot] = round(tot / EOK, 2) if hit else None   # 그 칸에 묶음 종목 봉이 하나도 없으면 못 잼(빈칸) — 0 으로 꾸미지 않는다(단타 리뷰 ① · 봉을 안 받아 둔 날)
             gotm[slot] = None                     # 5분봉은 거래가 없으면 봉이 없어 「못 받음」 과 「거래 없음」 을 못 가른다 — 셈한 수를 안 낸다(개념정의 덧)
             start = 9 * 60 if s1 > 9 * 60 else 8 * 60
             ps = []
@@ -455,7 +462,8 @@ def backfill(proxy, day):
     n = 0
     for by in BYS:
         v, codes = build_5m(proxy, day, by)
-        if v is None:
+        if not v:                                      # 봉이 모자람 · 묶음 0 — 「해 봄 · 못 채움」 만 남겨 서버가 뜰 때마다 다시 안 셈(단타 리뷰 · 판 없는 날 105초)
+            _add_fill(proxy, day, by, None, "5m-miss", codes)
             continue
         _store(proxy, day, by, v, "5m", codes)
         n += len(v)
@@ -496,6 +504,9 @@ def backfill_missing(proxy):
         if d in short:
             done.append((d, fill_short(proxy, d, short[d])))
         elif d not in have and d in ds:
+            ts = [tried.get((d, by)) for by in BYS]
+            if all(t and (t == today or (datetime.strptime(today, "%Y%m%d") - datetime.strptime(d, "%Y%m%d")).days > TAIL_RETRY_DAYS) for t in ts):
+                continue                               # 판 없는 날 — 해 봄 기록이 있으면(오늘 · 너무 지난 날) 다시 안 셈
             done.append((d, backfill(proxy, d)))
     return done
 
@@ -506,7 +517,7 @@ def fill_short(proxy, day, bys):
     n = 0
     for by in bys:
         v, codes = build_5m(proxy, day, by)
-        _add_fill(proxy, day, by, v, "5m" if v is not None else "5m-miss", codes)
+        _add_fill(proxy, day, by, v or None, "5m" if v else "5m-miss", codes)   # 묶음 0 도 못 채움으로
         n += len(v or {})
     _cache.clear()
     return n
