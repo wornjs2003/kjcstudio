@@ -5470,6 +5470,10 @@ def board(proxy, day=None, cfg=None):
             buy_rule_meta(proxy, b)                    # 매수 룰 — 서버가 보내는 차례(meta.buyRule · rows[].buyRule · 11-24)
         except Exception as e:
             print("  [단타 30] 매수 룰 차례 못 셈 — %s" % proxy.safe_message(e, 120), flush=True)
+        import dart
+        miss = dart.universe_on_miss(b["day"])
+        b["meta"]["capList"] = ({"note": "그날 장 열기 전 시가총액 목록 기록 없음 — 지금 목록으로 셈(못 잼 · 11-30 쌓기 전 날)", "at": miss} if miss
+                                else {"note": "그날 장 열기 전 시가총액 목록(전일 종가 기준)"})   # 개념정의 짚음 11-30 16:49 — 「못 잼」 이 판에 보이게
     except Exception as e:
         print("  [단타 30] 사는 셈 못 함 — %s" % proxy.safe_message(e, 120), flush=True)
     else:
