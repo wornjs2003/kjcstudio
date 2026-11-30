@@ -1454,7 +1454,7 @@ async function saveORise(el) {
       if (v == null) delete o[keys[keys.length - 1]]; else o[keys[keys.length - 1]] = v;
       const r = await fetch(DOC, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: doc, ...(at ? { updatedAt: at } : {}) }) });
       if (r.status === 409) continue; if (!r.ok) throw new Error(String(r.status));
-      ORISE = { ...ORISE, value: v ?? ORISE.default, source: v == null ? 'default' : 'doc' }; oMsg(el, '저장됨 · 다음 셈부터'); return;
+      Object.assign(X, { value: v ?? X.default, source: v == null ? 'default' : 'doc' }); oMsg(el, '저장됨 · 다음 셈부터'); return;
     }
     throw new Error('다른 곳에서 계속 고치는 중');
   } catch (err) { oMsg(el, `저장 못 함 — ${err.message}`); }
