@@ -1853,8 +1853,9 @@ def combo_pick():
 
 
 def combo_tiers():
-    """(보라 문턱 % | None, 노랑 문턱 % | None) — 셈 칸 rules.dt30.set.comboTop · comboLow(지금 저장값 · combo_pick 과 같은 읽기).
-    comboTop 이상 「보라」 · comboUp 이상 「보통」 · comboLow 이상 comboUp 미만 「노랑」(재권님 「90~100 은 보라색」 · 65~70 노랑 → 「응」 11-27 18:2x)."""
+    """(보라 문턱 % | None, 안 사는 노랑 아래 끝 % | None) — 셈 칸 rules.dt30.set.comboTop · comboLow(지금 저장값 · combo_pick 과 같은 읽기).
+    산 줄: comboTop 이상 「보라」 · combo_yellow() 미만 「노랑」(사되 칠만 노랑 · 11-30 (가)) · 그 사이 「보통」 · 승률 없음 「못 잼」.
+    안 산 줄: comboLow 이상 comboUp(사는 문턱) 미만 → rows[].comboLow 「노랑」(사지 않음)(재권님 「90~100 은 보라색」 · 65~70 노랑 → 「응」 11-27 18:2x)."""
     import dt30_win
     try:
         st = dt30_win._set(live=True) or {}
@@ -1980,7 +1981,7 @@ def combo_buy_fill(proxy, b):
     tab, fday, sig = combo_day_get(proxy, b["day"])
     cur = combo_sig()
     pk = {"up": up, "n": nn, "from": fday, "sig": cur, "top": top, "low": low, "yellow": yel,
-          "tierNote": "comboBuy.tier — 승률 top 이상 「보라」 · yellow 미만 「노랑」(산 종목 · 사되 칠만 노랑 · 사는 문턱 up 과 따로 · 재권님 (가) 11-30 18:4x) · 그 사이 「보통」 · comboLow — low 이상 up 미만 「노랑」(사지 않음) · 재권님 「90~100 은 보라색」 → 「응」 11-27"}
+          "tierNote": "comboBuy.tier — 승률 없음 「못 잼」 · top 이상 「보라」 · yellow 미만 「노랑」(산 종목 · 사되 칠만 노랑 · 사는 문턱 up 과 따로 · 재권님 (가) 11-30 18:4x) · 그 사이 「보통」 · comboLow — low 이상 up 미만 「노랑」(사지 않음) · 재권님 「90~100 은 보라색」 → 「응」 11-27"}
     b["meta"]["comboSig"], b["meta"]["comboPick"] = cur, pk
     if tab is None or sig != cur or up is None or nn is None:
         pk["why"] = "전날까지 조합 표 없음" if tab is None else "셈 칸이 표를 셈한 때와 다름" if sig != cur else "문턱 칸이 빔 — 안 고름"
@@ -2152,7 +2153,9 @@ def combo_buy_fill(proxy, b):
         pick = (lambda cand: first(r, ev, cand)) if mode == "chip" else (lambda cand: first_seen(r, cand))
         hit = pick(sel) if sel else None
         if hit:
-            hit["tier"] = "보라" if top is not None and (hit["upPct"] or 0) >= top else "노랑" if yel is not None and (hit["upPct"] or 0) < yel else "보통"   # 노랑 — 사되 칠만 노랑(사는 문턱과 따로 · combo_yellow)
+            _u = hit.get("upPct")
+            hit["tier"] = ("못 잼" if _u is None else                   # 승률 없음 — 0 으로 쳐 노랑으로 칠하지 않음(개념정의 덧 18:42 · 「못 쟀으면 0 이 아니라 「못 쟀다」」)
+                           "보라" if top is not None and _u >= top else "노랑" if yel is not None and _u < yel else "보통")   # 노랑 — 사되 칠만 노랑(사는 문턱과 따로 · combo_yellow)
             r["comboBuy"] = hit
             n += 1
             continue
