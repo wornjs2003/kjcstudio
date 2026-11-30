@@ -1997,10 +1997,11 @@ def combo_buy_fill(proxy, b):
     dead = sorted(c for c in dc if (c in miss) or (opened and rows and not any(c in (r.get("chips") or []) or (r.get("chipTime") or {}).get(c) for r in rows)))
     # 그날 생길 수 없는 칩 — 하루 고정 칩(dayChips · 여는 시각에 정해짐) 중 여는 시각 뒤 판에 한 줄도 없는 것(미국 휴장 날 미국강세처럼) · 그 칩이 든 조합은 그날 고르지 않음(재권님 「가」 11-27 09:3x)
     ups = {t["key"]: t.get("upPct") for t in tab}
-    sel = [(t["key"], t["chips"]) for t in tab if t.get("upPct", 0) >= up and t.get("cnt", 0) >= nn and not set(t["chips"]) & set(dead)]
+    upk = lambda t: t.get("upPct") is not None        # 오른 비율을 못 잰 조합은 고르지 않음 — 「0% 라 문턱 미달」 이 아니라 「못 잼」(단타 리뷰 ③ 11-30 · 표 줄에 upMissing)
+    sel = [(t["key"], t["chips"]) for t in tab if upk(t) and t["upPct"] >= up and t.get("cnt", 0) >= nn and not set(t["chips"]) & set(dead)]
     sel.sort(key=lambda x: -len(x[1]))
     pk["keys"] = [k for k, _ in sel]
-    lsel = [(t["key"], t["chips"]) for t in tab if low is not None and low <= t.get("upPct", 0) < up and t.get("cnt", 0) >= nn and not set(t["chips"]) & set(dead)]
+    lsel = [(t["key"], t["chips"]) for t in tab if low is not None and upk(t) and low <= t["upPct"] < up and t.get("cnt", 0) >= nn and not set(t["chips"]) & set(dead)]
     lsel.sort(key=lambda x: (-len(x[1]), -(ups.get(x[0]) or 0)))
     pk["lowKeys"] = [k for k, _ in lsel]
     if dead:
@@ -2396,7 +2397,9 @@ def combo_table(proxy):
                 threading.Thread(target=_ct_run, args=(proxy, key), daemon=True, name="dt30-combo").start()
     v = _ctab["val"] or {"rows": [], "used": [], "untimed": 0, "rowsN": 0, "sig": None, "at": None}
     up, nn = combo_pick()
-    rows = [dict(x, sel=bool(up is not None and nn is not None and x.get("upPct", 0) >= up and x.get("cnt", 0) >= nn)) for x in (v.get("rows") or [])]   # 서버가 고른 조합(문턱 넘음 · 11-26 「70%이상만」 · 칸이 비면 안 고름)
+    rows = [dict(x, sel=bool(up is not None and nn is not None and x.get("upPct") is not None and x["upPct"] >= up and x.get("cnt", 0) >= nn),
+                 **({"upMissing": "오른 비율 못 잼 — 문턱 미달이 아님(고르지 않음)"} if x.get("upPct") is None else {}))
+            for x in (v.get("rows") or [])]   # 서버가 고른 조합(문턱 넘음 · 11-26 「70%이상만」 · 칸이 비면 안 고름)
     meta = {"sig": v.get("sig"), "at": v.get("at"), "busy": bool(stale), "comboDef": {"n": COMBO_N, "tp": list(COMBO_TP), "sl": list(COMBO_SL), "subMax": CT_SUB_MAX, "ver": COMBO_VER, "up": up, "pickN": nn},
             "note": "굳은 판 전부로 조합마다 건수(cnt) · 날 수 · 오른 비율(upPct · 판 마지막 시각 값 ÷ 산 값) · 평균(avg %) · 익절 × 손절 평균 수익률(res) · 오른 비율(resUp)(1분봉 있는 건만 · resN) · "
                     "조합은 화면 comboLoad 와 같은 셈 · chips 는 서버 칩 이름(화면이 이름 바꾸고 제 칸 차례로 key 다시 지음) · sig 는 셈 칸(chipOff · subOff · chipCols · chipKnown) 글자 — 화면 chipSig 와 다르면 화면이 셈 · "
@@ -3566,7 +3569,7 @@ def past_vol_chip(proxy, day, prev, bars, cap, small, put):
     with proxy.db_conn() as conn:
         for code, ts, v in conn.execute("SELECT code, ts, volume FROM candles WHERE period = '5m' AND ts >= ? AND ts <= ?",
                                         (prev + slots[0][1], prev + slots[-1][1])):
-            pvol.setdefault(code, {})[ts[8:12]] = v or 0
+            pvol.setdefault(code, {})[ts[8:12]] = v   # 거래량 빈 봉은 None 그대로 — 아래에서 「빠진 칸」(pgap)으로(0주로 더하면 분모가 작아져 헐겁게 걸림 · 단타 리뷰 ② 11-30)
     try:
         fl = company_profile.floats()
     except Exception:
@@ -3585,10 +3588,10 @@ def past_vol_chip(proxy, day, prev, bars, cap, small, put):
                 vc += b[3] or 0
                 val += (b[2] or 0) * (b[3] or 0)
             if pd:
-                if phm in pd:
+                if pd.get(phm) is not None:
                     pc += pd[phm]
                 else:
-                    pgap = True
+                    pgap = True                        # 봉이 없거나 거래량이 빈 봉
             at = "%02d:%02d" % divmod(int(hm[:2]) * 60 + int(hm[2:]) + BAR_MIN, 60)
             if "거래비율급증" not in got and pd and not pgap and pc > 0 and vc / pc * 100 >= p_pct:
                 got.add("거래비율급증")
@@ -4042,7 +4045,9 @@ def _past_trade(proxy, day, prev, rows):
                 for code, c, v in conn.execute(
                         "SELECT code, close, volume FROM candles WHERE period = '5m' AND ts >= ? AND ts < ? AND code IN (%s) ORDER BY ts" % ",".join("?" * len(codes)),
                         [d + market_hours.REG_OPEN, d + market_hours.REG_CLOSE] + codes):
-                    t = tot.setdefault((d, code), [0, 0.0, None])
+                    t = tot.setdefault((d, code), [0, 0.0, None, False])
+                    if v is None:
+                        t[3] = True                    # 거래량 빈 봉 — 그날 합은 못 잼(0 으로 더하지 않음 · 단타 리뷰 ② 11-30)
                     t[0] += v or 0
                     t[1] += (c or 0) * (v or 0)
                     if c:
@@ -4057,6 +4062,7 @@ def _past_trade(proxy, day, prev, rows):
         fl, turnover = {}, None
     for r in rows:
         a, p = tot.get((day, r["code"])), tot.get((prev, r["code"]))
+        a, p = (None if a and a[3] else a), (None if p and p[3] else p)   # 빈 봉이 섞인 날은 「봉이 없는 종목」 과 같게 null
         av, aa = (a[0], round(a[1] / 1e8, 1)) if a else (None, None)
         pv, pa = (p[0], round(p[1] / 1e8, 1)) if p else (None, None)
         r.update(accVol=av, accValue=aa, prevDayVol=pv, prevDayValue=pa, prevSameVol=pv, prevSameSrc="5m" if p else None,
@@ -4383,7 +4389,7 @@ def past_span_fill(proxy, day, b):
         if prev:
             po = OPEN_AT[0] * 60 + OPEN_AT[1] + late_min(proxy, day=prev)
             for code, ts, op, cl, v in conn.execute(q, ["5m", prev + _hhmm(po).replace(":", ""), prev + _hhmm(po + c - o).replace(":", "")] + codes):
-                p5.setdefault(code, {})[int(ts[8:10]) * 60 + int(ts[10:12]) - po + o] = v or 0
+                p5.setdefault(code, {})[int(ts[8:10]) * 60 + int(ts[10:12]) - po + o] = v   # 빈 봉은 None — 아래 gap 으로(단타 리뷰 ② 11-30)
     hh = lambda m: _hhmm(m)
     src = {}
 
@@ -4436,7 +4442,7 @@ def past_span_fill(proxy, day, b):
                 seq, gap = [], False
                 for m, _o, _cl, v in bs:
                     vc += v
-                    if m in pv and not gap:
+                    if pv.get(m) is not None and not gap:
                         pc += pv[m]
                     else:
                         gap = True
@@ -4481,14 +4487,14 @@ def min_series(proxy, day, codes):
             pp, pt = pre_flow._pre_open_min(proxy, prev), pre_flow._pre_open_min(proxy, day)   # 프리장 분은 프리장 연 뒤 몇 분째 · 정규장 분은 정규장 연 뒤 몇 분째(prev_vols_at 과 한 셈 · 개념정의 덧 11-26)
             for code, ts, _cl, v in conn.execute(q, [prev + hm(pre0), prev + hm(po + c - o)] + list(codes)):
                 pm = m4(ts[8:12])
-                pv.setdefault(code, []).append((pm - pp + pt if pm < po else pm - po + o, v or 0))
+                pv.setdefault(code, []).append((pm - pp + pt if pm < po else pm - po + o, v))   # 빈 봉은 None — 그 뒤 앞 날 누적은 못 잼(단타 리뷰 ② 11-30)
     out = {}
     for code, bars in cur.items():
         f, acc = fl.get(code), 0
         pc = []
         s = 0
         for t, v in pv.get(code, []):
-            s += v
+            s = None if s is None or v is None else s + v   # 빈 봉이 나오면 그 뒤 누적은 null(0 으로 더하지 않음)
             pc.append((t, s))
         pc.sort(key=lambda x: x[0])                    # 프리장만 더 옮겨진 날 옮긴 분 차례가 뒤섞임 — 고르는 줄이 차례대로 훑게(개념정의 덧 11-26)
         T, P, V, R, PV = [], [], [], [], []
@@ -4650,7 +4656,11 @@ def _nx_1m(proxy, cfg, code, day, hhmm):
         t = str(r.get("stck_cntg_hour") or "")[:4]
         if r.get("stck_bsop_date") != day or not (nxt_pre.PRE_FROM <= t <= hhmm):
             continue
-        vol += proxy._num(r.get("cntg_vol"), int) or 0
+        cv = proxy._num(r.get("cntg_vol"), int)
+        if cv is None:
+            vol = None                                 # 체결량 빈 줄 — 그 시각까지 거래량 못 잼(0 으로 안 더함 · 단타 리뷰 ② 11-30)
+        elif vol is not None:
+            vol += cv
         if last is None or t > last[0]:
             last = (t, proxy._num(r.get("stck_prpr"), int))
     return (last[1] if last else None), vol
