@@ -5599,6 +5599,9 @@ def _view_key(proxy, day):
         return None
 
 
+VIEW_NO_KEEP = ("buyPxErr",)   # 이 meta 칸이 있는 판(못 읽음)은 들고 있지 않음 — 「못 읽음」 meta 를 더하면 여기에도
+
+
 def _today_sig(proxy, day):
     """그날 판 열쇠 덧 — 칩 기록 수 · 마지막 시각 · 장중이면 지금 분(장 끝 + 10분 뒤는 「끝」)."""
     try:
@@ -5633,7 +5636,8 @@ def board_view(proxy, day=None, cfg=None):
         if key is not None and hit and hit[0] == key:
             return hit[1]
         b = board(proxy, day, cfg)
-        if b is not None and key is not None and (today or b.get("meta", {}).get("refreshMs") is None):
+        bad = any((b or {}).get("meta", {}).get(k) for k in VIEW_NO_KEEP)   # 못 읽은 것이 있는 판은 안 들고 있음 — 다음 읽기에 다시 셈(qa 걸림 11-30 · 장 뒤 「못 잼」 이 남지 않게)
+        if b is not None and key is not None and not bad and (today or b.get("meta", {}).get("refreshMs") is None):
             b["meta"]["computedAt"] = _now().strftime("%Y-%m-%d %H:%M:%S")
             with _view["lock"]:
                 _view["d"][day] = (key, b)
