@@ -4944,7 +4944,9 @@ def _buy_combo(proxy, bb, o, R, now_m, on, tmin):
     9시 30분(여는 시각 + COMBO_UNTIL_MIN) 전에 된 것만 · 산 값(rows[].comboBuy.px)이 안 나오면 BUY_WAIT_MIN 분 기다렸다 「매수값 미확인」(px null · pxWhy)으로 삼(재권님 「산값을 못 잰 종목이 나와야 사야되는데」 11-26 · 화면 ecd26ab 와 같게 · qa 덧).
     고른 조합은 서버 고르기(meta.comboPick · 전날까지 표 · 문턱) — 표가 없으면 아무것도 안 보냄(화면 comboPending 과 같게) · 전일 거래량 칸(volOn)은 화면만 셈(어림)."""
     rows = bb.get("rows") or []                        # 판에 남아 있는 종목만 — 빠진 줄(outRows)은 화면이 안 그려 차례가 갈렸음(재권님 「판에 남아있는 종목만」 11-27 08:4x · qa 덧)
-    if combo_at_mode()[2]:                             # 셈 칸 comboKeep — 조합이 된 종목은 판에서 빠져도 차례에 남김(재권님 「응」 11-30)
+    _cm = combo_at_mode()                              # 셈 칸 한 번만 읽음(줄마다 룰 문서를 다시 읽지 않게 · 개념정의 덧 11-30)
+    seen_on = _cm[0] == "seen"
+    if _cm[2]:                                         # 셈 칸 comboKeep — 조합이 된 종목은 판에서 빠져도 차례에 남김(재권님 「응」 11-30)
         rows = rows + [r for r in ((bb.get("meta") or {}).get("outRows") or []) if r.get("comboBuy")]
     if _set_val("comboAuto") is False:                 # 손으로 고른 조합은 화면 이름(칩 이름 다리 표가 화면에만)이라 서버가 아직 못 셈 — 안 보내고 까닭만(재권님께 알림 · 11-26)
         bb.setdefault("meta", {})["comboPick"] = {"why": "손으로 고른 조합 — 서버 알림 아직 못 셈"}
@@ -4973,7 +4975,7 @@ def _buy_combo(proxy, bb, o, R, now_m, on, tmin):
         op = r.get("open") if isinstance(r.get("open"), (int, float)) and r.get("open") > 0 else None
         src = str(B.get("src") or "")
         rise = (B["px"] / op - 1) * 100 if op and B.get("px") and not ("어림" in src or "대체" in src) else None
-        sec = str(B.get("at") or "") if combo_at_mode()[0] == "seen" else ""   # 조합이 다 찬 시각(초까지) — 같은 분이면 먼저 찬 것 위(재권님 「다 찬 시각을 기록해놔야하고 이걸 우선순위로」 11-30)
+        sec = str(B.get("at") or "") if seen_on else ""   # 조합이 다 찬 시각(초까지) — 같은 분이면 먼저 찬 것 위(재권님 「다 찬 시각을 기록해놔야하고 이걸 우선순위로」 11-30)
         got.append(((at, sec, -(B.get("upPct") if isinstance(B.get("upPct"), (int, float)) else -1e9), -(rise if rise is not None else -1e9), -(r.get("rise") if isinstance(r.get("rise"), (int, float)) else -1e9), -(r.get("cap") or 0)),
                     r, {"kind": "조합", "at": _hhmm(at), "chipAt": str(B.get("at") or "")[:5] or _hhmm(tm_), "turn": _turn_at(r, max(1, at - o)),
                         "rise": round(rise, 2) if rise is not None else None, "px": B.get("px"), "combo": B.get("key"),
