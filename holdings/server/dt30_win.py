@@ -181,7 +181,8 @@ def _set(live=False):
 SET_DEF = {"stop": -1, "turn": True, "turnBy": "both", "turnPct": 0, "trail": None,
            "cut": False, "cutMin": 90, "cutPct": 2, "flat": False, "flatMin": None, "flatPct": None,
            "inUntil": "0905", "comboUp": 70, "comboN": 2, "comboTop": 90, "comboLow": 65,
-           "comboAt": "seen", "preChk": True, "comboKeep": True, "chipSeen": "first", "chipSeenAt": "first", "sendMin": 1, "buySession": "reg"}
+           "comboAt": "seen", "preChk": True, "comboKeep": True, "chipSeen": "first", "chipSeenAt": "first", "sendMin": 1, "buySession": "reg", "blueSell": False}
+# blueSell — 「종목 색 변환」: 켜면 조합으로 산 종목이 산 뒤 이름이 파랑이 된 첫 때(판에서 빠짐 · 산 조합 칩 빠짐 중 이른 것 · dt30.blue_sell) 그 시각 값에 파는 타이밍을 셈해 내줌(저장 안 함) — 재권님 「9시 1분~6분사이 매수 신호로 잡혀서 매수가 된후에 해당 종목의 색이 파랑으로 바뀌었을때 매도 … 종목색변환 버튼 하나 만들고 그거 누르면 해당룰에 맞는 종목 매도 되는셈 하나 만들어줘」(11-30 16:56) · 「서버가 매도결과를 주는게 아니고 해당 정보를 바탕으로 매도해야 하는타이밍을 잡는거」(17:00)
 # buySession — 조합 매수 때: 「reg」 정규장(여는 시각 + sendMin 끝 값에 삼 · 지금 셈) · 「pre」 프리장(프리장에 조합이 찬 그 순간 넥스트레이드 체결가에 삼) — 재권님 「매수를 프리장 정규장 버튼이 필요해. 프리장 - 프리장에 칩조합이 차면 매수한다 … 그때를 기준으로 매수가격이 보이도록 / 정규장 - 지금처럼 매수한다」(11-30 17:47)
 # sendMin — 종목 굳히는 시간: 여는 시각 + 몇 분이 끝날 때 차례가 굳고 매수 메시지를 보내나(1~6 · 기본 1 = 9시 1분 · 재권님 「종목 굳히는 시간 이라고 만들고 6분까지 추가」 11-30 14:3x) · 그 순간 차례가 굳고 그 뒤 찬 종목은 그 아래로(보낸 것은 맨 위 그대로)
 #   재권님 「9시 1분부터 5분사이에 이동이 심한데. 메세지 보내기를 1~5분사이에서 내가 조절하게 변수로 … 메세지가 나간 그 순간에 순위가 굳혀지고 그 이후에 찬 종목은 해당하위로 정열」(11-30 14:1x)
@@ -387,14 +388,35 @@ def summary(proxy, days=DAYS_DEFAULT):
     today = _now().strftime("%Y%m%d")
     key = (tuple((d, zlib.crc32(raw.encode("utf-8"))) for d, raw in got), fee, json.dumps(rule, sort_keys=True, default=str), end,
            dt30.buy_need(), dt30.buy_until(), dt30.buy_mode(), dt30.cap_min_eok(), tuple(dt30.ov_chips()),
-           zlib.crc32(json.dumps(sorted(caps.items()), default=str).encode()), _status["at"], _status["error"])
+           zlib.crc32(json.dumps(sorted(caps.items()), default=str).encode()), _status["error"])
+    # 쌓기 고리가 1분마다 찍는 시각(_status at)은 열쇠에 안 넣음 — 쌓인 줄이 바뀌면 위 crc 가 바뀐다 · 넣으면 1분마다 다시 셈(재권님 「응」 11-30 18:1x)
+    live = any(d >= today for d, _ in got) and _now().strftime("%H%M") < end   # 오늘 줄이어도 매도 시각이 지나면 봉이 안 바뀜 — 지난 날처럼 들고 있음
     with _memo_lock:
-        if _sum_memo["key"] == key and (not any(d >= today for d, _ in got) or time.time() - _sum_memo["at"] < SUM_LIVE_SEC):
-            return _sum_memo["val"]
+        if _sum_memo["key"] == key and (not live or time.time() - _sum_memo["at"] < SUM_LIVE_SEC):
+            return _with_filled(_sum_memo["val"])
     val = _summary(proxy, got, fee, rule, end, caps, today)
     with _memo_lock:
         _sum_memo.update(key=key, val=val, at=time.time())
-    return val
+    return _with_filled(val)
+
+
+def _with_filled(val):
+    """들고 있던 셈에 지금 쌓기 시각만 얹어 냄 — 들고 있는 값은 안 고침(여럿이 함께 씀)."""
+    out, meta = val
+    return out, dict(meta, filledAt=_status["at"], error=_status["error"])
+
+
+def warm(proxy):
+    """서버가 뜬 뒤 한 번 — 기본 날 수로 미리 셈해 메모리에 들고 있음(저장 안 함) · 첫 화면 부름이 30날 1분봉을 다 읽어 8초 걸리던 것(11-30 18:0x 8765 잼)."""
+    def run():
+        time.sleep(90)                                 # 쌓기 고리 첫 바퀴(45초 뒤) 다음
+        try:
+            t = time.time()
+            summary(proxy)
+            print("  [단타 승률] 미리 셈 %.1f초" % (time.time() - t), flush=True)
+        except Exception as e:
+            print("  [단타 승률] 미리 셈 못 함 — %s" % proxy.safe_message(e, 120), flush=True)
+    threading.Thread(target=run, daemon=True, name="dt30-win-warm").start()
 
 
 def _day_bars(proxy, day, codes, end, today):
@@ -404,12 +426,20 @@ def _day_bars(proxy, day, codes, end, today):
     if hit is not None:
         return hit
     bars = dt30.bars_get(proxy, day, codes, "0900", end)
-    if day < today:
+    if day < today or _now().strftime("%H%M") >= end:   # 오늘도 매도 시각이 지나면 그 창 봉은 안 바뀜
         with _memo_lock:
             _bars_memo[k] = bars
             while len(_bars_memo) > BARS_MEMO_DAYS:
                 _bars_memo.pop(next(iter(_bars_memo)))
     return bars
+
+
+def bars_forget(day):
+    """그날 봉이 늦게 더해졌을 때(m1_backfill) — 들고 있던 그날 봉과 승률 셈을 버림(메모리만 · 다음 부름에 다시 셈)."""
+    with _memo_lock:
+        for k in [k for k in _bars_memo if k[0] == day]:
+            _bars_memo.pop(k, None)
+        _sum_memo.update(key=None, val=None)
 
 
 def _summary(proxy, got, fee, rule, end, caps, today):

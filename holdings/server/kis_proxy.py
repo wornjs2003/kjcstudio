@@ -105,6 +105,7 @@ import vi_days          # 지난 날 VI 기록 — KIS VI 현황을 날짜로 �
 import vi_stats         # VI · 급등 뒤 얼마나 오르나 — 그날 VI · 급등을 쌓고 30분 · 60분 · 14:00 · 그날 최고 · /api/kis/vi-stats(2026-11-18 · server/vi_stats.py)
 import dt30             # 단타 30 판 — 평일 09:06 단타 상위 30 굳힘 · 30분마다 값 · 30거래일 · /api/kis/dt30(2026-11-11 · server/dt30.py)
 import turnover         # 풀린 시총 · 거래 비율 — 장중 1분마다 감시 목록 전부 거래대금 쌓기 · 단타 판 칸 둘(2026-11-23 · server/turnover.py)
+import m1_backfill      # 빠진 1분봉 되받기 — 감시 목록 지난 날 비어 있는 1분봉을 장 밖에 받아 더하기만(2026-11-30 · server/m1_backfill.py)
 import chip_live        # 단타 칩 종목 1분봉 실시간 — 장중 1분마다 칩 걸린 종목 1분봉 받기(2026-11-23 · server/chip_live.py)
 import watch_log        # 종목 기록 — 관심 · 자동 · VI · 급등 · 매수 종목을 날마다 쌓음 · /api/watch-log(2026-11-06 · server/watch_log.py)
 import session_volume   # 시간대별 거래량 · 전일비 — 프리장 · 정규장 · 애프터 끝에 순위 종목 누적 거래량 저장 · /api/kis/vol-ratio(2026-11-05 · server/session_volume.py)
@@ -11855,6 +11856,8 @@ def main():
     dt30.warm_start(sys.modules[__name__])
     if not SLOW and is_sender(args.port) and chip_live.start(sys.modules[__name__]):
         print("  칩 1분봉   : 평일 정규장 %d초마다 단타 칩 걸린 종목 1분봉 받음 · %02d:%02d 뒤 감시 목록 전 종목 그날 1 · 5분봉 쌓음" % ((chip_live.CHIP_M1_INTERVAL,) + chip_live.DAY_FILL_AT))
+    if not SLOW and is_sender(args.port) and m1_backfill.start(sys.modules[__name__]):
+        print("  1분봉 되받기: 감시 목록 지난 %d거래일 중 비어 있는 1분봉을 장 밖에 받아 더하기만(있는 봉은 안 고침) · 평일 그날 쌓기 뒤 ~ %02d:%02d · 주말 내내" % (market_hours.KEEP_TRADE_DAYS, m1_backfill.ASK_UNTIL[0], m1_backfill.ASK_UNTIL[1]))
     if not SLOW and is_sender(args.port) and turnover.start(sys.modules[__name__]):
         print("  거래 비율  : 평일 정규장 %d초마다 감시 목록 전부 거래대금 쌓음 · 단타 판 floatCap · turn" % turnover.TURN_INTERVAL)
     if not SLOW and is_sender(args.port) and vi_days.start(sys.modules[__name__]):
@@ -11864,6 +11867,8 @@ def main():
     if not SLOW and is_sender(args.port) and trade_signal.start(sys.modules[__name__]):
         print("  매매일지   : 평일 단타 판 매수 룰(기준 시각 전 칩 찬 순 · 모자라면 채움)로 정해진 종목을 슬랙에(보내기 %s) · 슬랙을 %d초마다 읽어 매도 결과 적음 · /api/kis/trade-journal"
               % ("켜짐" if trade_signal.SEND else "꺼짐", trade_signal.READ_SEC))
+    if not SLOW:
+        dt30_win.warm(sys.modules[__name__])          # 승률 표 미리 셈(메모리만 · 8765 · 8764 · 11-30)
     if not SLOW and is_sender(args.port) and dt30_win.start(sys.modules[__name__]):
         print("  단타 승률  : 끝난 판(%s 칸까지)을 %d초마다 보고 하루 한 줄 · /api/kis/dt30-win?days=%d" % (dt30_win.SELL_AT, dt30_win.TICK, dt30_win.DAYS_DEFAULT))
     if not SLOW and is_sender(args.port) and open_rise.start(sys.modules[__name__]):
