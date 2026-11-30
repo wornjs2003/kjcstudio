@@ -5270,7 +5270,7 @@ def blue_sell(proxy, b):
                     break
         if ts:
             want[c], why_of[c] = min(ts)
-    if bought and sp_why and sp_why != "그날 기록 없음":
+    if bought and sp_why:                              # 「그날 기록 없음」 도 못 잼으로 보임(개념정의 봐야 할 자리 18:04)
         br["blueSellErr"] = "칩 빠진 때 못 잼(%s) — 판에서 빠진 때만 봄" % sp_why
     px = {}
     if want:
