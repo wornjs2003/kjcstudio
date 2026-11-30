@@ -968,6 +968,13 @@ def _cf_live(proxy, now, rows, off):
     import open_rise
     hms = now.strftime("%H:%M:%S")
     o_end = _hhmm(OPEN_AT[0] * 60 + OPEN_AT[1] + off + send_min()) + ":00"   # 초반상승은 굳히는 시간이 끝난 때 생긴다(11-30)
+    old_at = {}
+    if open_rise.how() == "old":                       # 지난 룰 — 종목마다 처음 걸린 봉 끝(시가부터 1 · 2 · 3분 · decided_at 한 곳 · 재권님 17:44 · 개념정의 덧)
+        oc = [r["code"] for r in rows if "초반상승" in (r.get("chips") or [])]
+        try:
+            old_at = open_rise.decided_at(proxy, now.strftime("%Y%m%d"), oc, OPEN_AT[0] * 60 + OPEN_AT[1] + off) if oc else {}
+        except Exception as e:
+            print("  [단타 30] 지난 룰 초반상승 시각 못 셈 — %s" % proxy.safe_message(e, 120), flush=True)
     items = []
     for r in rows:
         for ch in r.get("chips") or []:
@@ -975,7 +982,8 @@ def _cf_live(proxy, now, rows, off):
                 at = min([x for x in (_hms(r.get("viAt")), _hms(r.get("surgeAt"))) if x] or [hms])
                 src = "VI 기록" if r.get("viAt") or r.get("surgeAt") else "서버"
             elif ch == "초반상승":
-                at, src = (o_end, "첫 봉 끝") if o_end <= hms else (hms, "서버")
+                oe = old_at.get(r["code"], o_end) if old_at else o_end
+                at, src = (oe, "첫 봉 끝") if oe <= hms else (hms, "서버")
             else:
                 at, src = hms, "서버"
             items.append((r["code"], ch, at, src))
@@ -2472,12 +2480,18 @@ def chip_first_backfill(proxy, day, b):
     except Exception:
         vi, has1m = {}, False
     o_end = _hhmm(OPEN_AT[0] * 60 + OPEN_AT[1] + lm + (send_min() if has1m else open_rise.PAST_BAR_MIN)) + ":00"   # 1분봉 있는 날 — 굳히는 시간 끝(11-30)
+    old_at = None                                      # 초반상승 지난 룰(how old) — 종목마다 처음 걸린 봉 끝(시가부터 1 · 2 · 3분 · open_rise.decided_at 한 곳 · 재권님 17:44 · 개념정의 덧)
+    if has1m and open_rise.how() == "old":
+        try:
+            old_at = open_rise.decided_at(proxy, day, [r["code"] for r in rows if "초반상승" in (r.get("chips") or [])], OPEN_AT[0] * 60 + OPEN_AT[1] + lm)
+        except Exception as e:
+            print("  [단타 30] 지난 룰 초반상승 시각 못 셈 — %s" % proxy.safe_message(e, 120), flush=True)
     for r in rows:
         ch = r.get("chips") or []
         if "VI·급등" in ch and vi.get(r["code"]):
             items.append((r["code"], "VI·급등", _hms(vi[r["code"]]), "VI 기록"))
         if "초반상승" in ch:
-            items.append((r["code"], "초반상승", o_end, "첫 봉 끝"))
+            items.append((r["code"], "초반상승", old_at.get(r["code"], o_end) if old_at is not None else o_end, "첫 봉 끝"))
         if US_CHIP in ch and (b.get("meta") or {}).get("rebuilt"):
             items.append((r["code"], US_CHIP, "%02d:%02d:00" % BUY_AT, US_SRC))   # 전날 밤 미국 값으로 장 전에 정해지는 칩 — 판 짓기 시작(장중 판과 같은 때)
         for c in ("거래비율", "거래비율급증"):
