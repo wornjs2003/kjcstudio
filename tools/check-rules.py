@@ -766,6 +766,75 @@ _BCRYPT = re.compile(r"\$2[aby]\$\d\d\$[./A-Za-z0-9]{53}")                      
 _BCRYPT_B64 = re.compile(r"JDJ[hi5]JD[A-Za-z0-9+/]{74,}={0,2}")                         # 옛 Caddy 꼴 — 그 해시를 base64 로 싼 것(80자)
 
 
+# ── 늦게 여는 날 장 시각 (2026-11-24 룰 · 검사는 11-30 재권님 「응」) ──────────────
+# 장 시각을 쓰는 파일은 **이름을 박지 않고 셈으로** 고른다 — 늦은 분 · 여는 시각 · 장 시각 표 · 단타 셈을 부르는 파일
+_LATE_SCOPE = re.compile(r"\blate_min\b|\bopenAt\b|\bmarket_hours\b|\bimport dt30\b|\bfrom dt30\b|\bdt30\.")
+# 장 시각 글자 — "0900" · "09:30" · '1030' · (9, 30). 프리장 · 애프터까지(07~20시)
+_LATE_HM = re.compile(r"""["'](?:0[7-9]|1\d|20):?[0-5]\d["']|\(\s*(?:0?[7-9]|1\d|20)\s*,\s*[0-5]?\d\s*\)""")
+_LATE_KEEP = "늦게 여는 날 안 옮김"            # 재권님이 정하신 「안 옮기는 시각」 줄의 주석 — 따로 낸다
+_LATE_OUT = ("tools/", ".claude/", ".githooks/", "debugging/", "launchd/", "kjcEngine/")   # 서버 · 화면 코드 밖
+_HOURS_FILE = "holdings/server/market_hours.py"
+
+
+def _added_lines():
+    """커밋에 더해진 줄 — 장바구니(staged)가 있으면 그것, 없으면 마지막 커밋. → (어느 것, {경로: [(줄번호, 글)]}) · 못 읽으면 None."""
+    for what, args in (("담은 것", ["diff", "--cached"]), ("마지막 커밋", ["show", "--format=", "HEAD"])):
+        try:
+            out = subprocess.run(["git", "-c", "core.quotepath=off", "-C", ROOT] + args + ["-U0", "--no-color", "--", "*.py", "*.js"],
+                                 capture_output=True, text=True, check=True).stdout
+        except Exception:
+            return None
+        if not out.strip():
+            continue
+        got, path, ln = {}, None, 0
+        for line in out.split("\n"):
+            if line.startswith("+++ "):
+                path = line[6:] if line.startswith("+++ b/") else None
+            elif line.startswith("@@"):
+                m = re.search(r"\+(\d+)", line)
+                ln = int(m.group(1)) if m else 0
+            elif line.startswith("+") and path:
+                got.setdefault(path, []).append((ln, line[1:]))
+                ln += 1
+        return what, got
+    return "더해진 줄 없음", {}
+
+
+def c_late_open_hours():
+    """늦게 여는 날 — 장 시각을 쓰는 서버 · 화면 코드에 **새로 더해진** 장 시각 글자 · 장 시각 표 밖에서 여는 시각 값을 다시 적은 줄을 센다.
+    이미 있는 줄은 안 센다(룰 5번 — 위반으로 읽지 않는다). 그 시각이 정말 장 시각인지(뉴스 · 거시 받는 시각도 같은 꼴)는 사람이 가른다 — 그래서 봐야 할 자리."""
+    m = re.search(r"""REG_OPEN\s*,\s*REG_CLOSE\s*=\s*["'](\d{4})["']""", rd(os.path.join(ROOT, _HOURS_FILE)))
+    if not m:
+        raise RuntimeError("장 시각 표에서 여는 시각(REG_OPEN)을 못 읽음")
+    reg = m.group(1)
+    reg_re = re.compile(r"""\b[A-Za-z_][A-Za-z0-9_]*\s*=\s*["']%s:?%s["']""" % (reg[:2], reg[2:]))
+    scope = set()
+    for p in walk(".py", ".js"):
+        if p.startswith(_LATE_OUT):
+            continue
+        if _LATE_SCOPE.search(rd(os.path.join(ROOT, p))):
+            scope.add(p)
+    ad = _added_lines()
+    if ad is None:
+        raise RuntimeError("git 으로 더해진 줄을 못 읽음")
+    what, got = ad
+    hits = []
+    for p, rows in sorted(got.items()):
+        if p.startswith(_LATE_OUT) or "/vendor/" in "/" + p or p == _HOURS_FILE:
+            continue
+        for ln, s in rows:
+            t = s.strip()
+            if t.startswith(("#", "//", "*", "/*")):
+                continue
+            keep = _LATE_KEEP in s
+            if p in scope and _LATE_HM.search(s):
+                hits.append("%s:%d — %s%s" % (p, ln, "(예외 주석 있음) " if keep else "", t[:100]))
+            elif reg_re.search(s):
+                hits.append("%s:%d — 여는 시각을 장 시각 표 밖에서 다시 적음 — %s" % (p, ln, t[:100]))
+    return ("늦게 여는 날 — 새로 박은 장 시각(%s)" % what, len(scope), hits, LOOK,
+            (지시, "「장 시각으로 셈하는 코드는 늦게 여는 날 그만큼 옮긴다 — 늦은 분은 서버 한 곳」 (2026-11-24) — 「보통 날 시각」 상수로 두고 늦은 분을 더한다"))
+
+
 def c_secret_in_repo():
     """저장소(공개 GitHub)에 개인 열쇠 · 비밀번호 해시가 들어왔나 (2026-11-04 「thekjc.co.kr 앞문 서버」 룰).
 
@@ -819,7 +888,7 @@ def c_secret_in_repo():
 
 CHECKS = [c_bat_nonascii, c_py_encoding, c_send_error_korean,
           c_scrollbar, c_common_css_link, c_bat_timeout, c_modal_links, c_hook_exec, c_nav_gutter, c_shared_css, c_main_guard, c_rule_sync, c_main_ok_log, c_screen_timers,
-          c_glossary, c_glossary_copy, c_same_source, c_alert_links, c_old_place_names, c_secret_in_repo]
+          c_glossary, c_glossary_copy, c_same_source, c_alert_links, c_old_place_names, c_secret_in_repo, c_late_open_hours]
 
 
 def main():
