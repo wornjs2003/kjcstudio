@@ -183,7 +183,12 @@ def _set(live=False):
 #   /api/kis/chip-rules meta.sellDef 로 내주고 화면 단타 판은 받기만(11-20 재권님 「가」 · 두 벌 합치기 — 화면 DEF_SET 의 같은 칸은 시황분석이 지움)
 SET_DEF = {"stop": -1, "turn": True, "turnBy": "both", "turnPct": 0, "trail": None,
            "cut": False, "cutMin": 90, "cutPct": 2, "flat": False, "flatMin": None, "flatPct": None,
-           "inUntil": "0905", "comboUp": 70, "comboN": 2, "comboTop": 90, "comboLow": 65}
+           "inUntil": "0905", "comboUp": 70, "comboN": 2, "comboTop": 90, "comboLow": 65,
+           "comboAt": "seen", "preChk": True, "comboKeep": False}
+# comboAt — 조합 된 때: 「seen」 서버가 칩을 실제로 붙인 시각(칩 기록 · 초까지) · 「chip」 칩이 정한 시각(초반상승은 9시 1분 · 옛 셈)
+#   재권님 「칩이 다 찬 시각 / 판에 처음든 순간 …」 → 「나로 만들어 / 칩이 든시각을 칩별로 정확히 기입 … 다 찬 시각을 기록 … 우선순위로」(11-30 09:3x)
+# preChk — 켜면 프리장(08:00)부터 칩 붙은 시각을 셈 · 끄면 정규장 여는 시각부터(장 전에 붙어 그때까지 붙어 있던 칩은 여는 시각에 든 것) · 재권님 「프리장 체크를 켜면 프리장부터 … 셈이 다시 되도록」
+# comboKeep — 켜면 조합이 된 종목은 칩이 빠져 판에서 빠져도 조합 줄(매수 차례)에 남김 · 끄면 판에 남은 종목만(재권님 「판에 남아있는 종목만」 11-27 08:4x)
 # comboTop · comboLow — 조합 승률 칸 나눔(%) · comboTop 이상은 「보라」 · comboUp~comboTop 은 「보통」 · comboLow~comboUp 은 「노랑」(사지 않고 따로 보이기만)
 #   재권님 「100인건 보라」 → 「90~100 은 보라색」 → 「응」(11-27 18:2x · 65~70 노랑) · 비워 저장하면 그 칸 없음
 # comboUp · comboN — 칩 조합 고르는 문턱(오른 비율 % · 건수) 칸이 아예 없을 때 · 비워 저장하면 안 고름(dt30.combo_pick · 재권님 「70%이상만」 11-26)
