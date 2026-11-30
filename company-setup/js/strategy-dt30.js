@@ -124,6 +124,7 @@ const VI_SPLIT = '0925';   // 서버 값이 없을 때 · 늦게 여는 날 옮�
 // 장 시작 시각 — 서버 판 meta.openAt(「HH:MM」 · 개발2 56f58cb) · lateMin(늦게 여는 분) · 없는 옛 판은 보통 날(09:00 · 0)
 // 셈하는 판 — 여러 날 합계는 calc(그날 판)을 부르므로 그동안은 그날 판의 meta(여는 시각 · 9시 1분 시각)로 셈(qa 11-23 — 11-19 수능 10:00 연 날이 오늘 판 09:00 으로 셈돼 「매매 없음」)
 let calcD = null;
+let RC_ON = false;   // 이 날 셈이 미리 보기 「초반상승 + 가벼운 시총」 차례인가 — 판 묶음을 서버 차례(산 종목 / 그 밖) 둘로만 가름
 const curD = () => calcD || st.data;
 const DM = () => (curD() && curD().meta) || {};
 const addHM = (t, m) => { const x = +t.slice(0, 2) * 60 + +t.slice(2) + (m || 0); return `${String(Math.floor(x / 60)).padStart(2, '0')}${String(x % 60).padStart(2, '0')}`; };
@@ -727,11 +728,16 @@ const live = d.flat930 || comboMode() ? live0.map((r, i) => [r, cbOrdAt(r), i, c
   // 장중 줄 먼저 · 다시 지으며 더한 줄은 아래(11-24 재권님 「나」 — 장중 종목은 장중 값 · 3천억 이상 칩 하나라도 든 종목은 아래에 더함) — 서버 rows[].live 가 있는 판만 · 각 묶음 안 차례는 그대로
   // 저장 전 미리 보기 + 사는 차례 「초반상승 + 가벼운 시총」 — 사는 분까지 조합 된 종목 안에서 초반상승(산 값 ÷ 시가) 높은 순위 + 시총 가벼운 순위 합이 작은 순(같으면 지금 차례) · 서버 셈(earlyRise · 9시~사는 분)과 다를 수 있는 어림
   //   서버 판 줄(meta.buyRule.full)이 있으면 그 줄의 earlyRise(여는 분~사는 분 끝 상승률) · cap(장 전 목록)과 full 차례로 — 저장 뒤 서버 차례와 같게(개발2 19:4x) · 굳히는 시간을 함께 고친 미리 보기는 earlyRise 가 저장된 사는 분 기준이라 그때만 어림 · full 이 없는 판만 산 값 ÷ 시가 · 줄 시총
+  let rcCmp = null; RC_ON = false;
   if (comboMode() && pvDirty() && ordByV() === 'riseCap') { const FL = ((d.meta || {}).buyRule || {}).full, FM = new Map((Array.isArray(FL) ? FL : []).filter((o) => o && o.code).map((o, i) => [o.code, { e: o.earlyRise, c: o.cap, i }])), cut = chipUntil().replace(':', ''),
       inC = FM.size ? live.filter((r) => FM.has(r.code)) : live.filter((r) => (cbOrdAt(r).slice(0, 4)) <= cut), eOf = (r) => { const v = FM.size ? (FM.get(r.code) || {}).e : comboRise(r); return v == null || !Number.isFinite(Number(v)) ? -Infinity : Number(v); }, cOf = (r) => { const v = FM.size ? (FM.get(r.code) || {}).c : r.cap; return Number(v) > 0 ? Number(v) : Infinity; },
-      rr = new Map([...inC].sort((x, y) => eOf(y) - eOf(x)).map((r, i) => [r, i])), cr = new Map([...inC].sort((x, y) => cOf(x) - cOf(y)).map((r, i) => [r, i])), pos = new Map(live.map((r, i) => [r, FM.size && FM.has(r.code) ? FM.get(r.code).i : 1e6 + i]));
-    live.sort((x, y) => { const ix = rr.has(x), iy = rr.has(y); if (ix !== iy) return ix ? -1 : 1; if (ix) return (rr.get(x) + cr.get(x)) - (rr.get(y) + cr.get(y)) || pos.get(x) - pos.get(y); return pos.get(x) - pos.get(y); }); }
+      // 순위는 화면에 보이는 줄이 아니라 서버 줄(full) 전체로 매김 · 같은 값 · 같은 합은 full 차례(서버 파이썬 안정 정렬과 같게 · qa 19:5x 걸림 — 보이는 줄만으로 매겨 순위가 밀렸음)
+      FA = (Array.isArray(FL) ? FL : []).filter((o) => o && o.code), fe = (o) => (o.earlyRise == null || !Number.isFinite(Number(o.earlyRise)) ? -Infinity : Number(o.earlyRise)), fc = (o) => (Number(o.cap) > 0 ? Number(o.cap) : Infinity),
+      RS = new Map([...FA.keys()].sort((i, j) => fe(FA[j]) - fe(FA[i]) || i - j).map((i, k) => [FA[i].code, k])), CS = new Map([...FA.keys()].sort((i, j) => fc(FA[i]) - fc(FA[j]) || i - j).map((i, k) => [FA[i].code, k])),
+      rr = FM.size ? new Map(inC.map((r) => [r, RS.get(r.code)])) : new Map([...inC].sort((x, y) => eOf(y) - eOf(x)).map((r, i) => [r, i])), cr = FM.size ? new Map(inC.map((r) => [r, CS.get(r.code)])) : new Map([...inC].sort((x, y) => cOf(x) - cOf(y)).map((r, i) => [r, i])), pos = new Map(live.map((r, i) => [r, FM.size && FM.has(r.code) ? FM.get(r.code).i : 1e6 + i]));
+    rcCmp = (x, y) => { const ix = rr.has(x), iy = rr.has(y); if (ix !== iy) return ix ? -1 : 1; if (ix) return (rr.get(x) + cr.get(x)) - (rr.get(y) + cr.get(y)) || pos.get(x) - pos.get(y); return pos.get(x) - pos.get(y); }; live.sort(rcCmp); RC_ON = true; }
   const liveP0 = all.some((r) => r.live) ? [...live.filter((r) => r.live), ...live.filter((r) => !r.live)] : live;
+  if (rcCmp) liveP0.sort(rcCmp);   // 미리 보기 「초반상승 + 가벼운 시총」 — 장중 줄 · 더한 줄 묶음도 서버 차례처럼 순위 합 하나로(되채운 지난 판에서 묶음이 차례를 갈랐음)
   const keepOut = !!(S.comboKeep ?? SELL_DEF.comboKeep);   // 「판에서 빠지면」 칸 — 남김이면 빠진 줄도 그 자리 · 뺌이면 서버 차례에 없는 빠진 줄은 맨 아래
   // 조합으로 살 때 차례는 서버 meta.buyRule.order(산 종목) → rest(사는 분 뒤 · 값 없음) 그대로 — 화면이 따로 줄 세우지 않음 · 보낸 종목도 맨 위 고정 안 함(11-30 재권님 「정열을 메세지 나간것 이 아니고 내가 지정한 ()분 이여야해」 · 「조합칩의 묶음이 많은순」 · 개발2) · 서버 차례가 없는 판은 화면 셈 차례
   // 서버 차례 — buyRule.full(종목 수로 자르기 전 산 종목 전체 · 개발2 fa6ce31)이 있으면 그것 · 상위 ( )종목은 그 앞에서 잘라 종목 수를 바꿔도 같은 차례 · 없는 옛 판은 order
@@ -1017,7 +1023,7 @@ function paint0(d) {
   const nxH2 = `<th class="dt-nx">${nxAt || '—'}${NM.nxDay ? ` <small>${esc(dayTxt(NM.nxDay))}</small>` : ''}</th>`;
   // 칩 수 구분 줄 (11-18 재권님 「칩 개수별로 종목 소팅되게」) — 기본 차례(겹친 칩 수 순)일 때만 · 칩 수가 바뀌는 자리에 「칩 N개 · 종목 수 · 그 묶음 세후 합(상위 안만) · 이긴 수」
   const addD = (d.rows || []).some((r) => r.live), addOf = (x) => (addD && !x.r.live ? '더함' : '');   // 장중 줄이 있는 판 — 더한 줄 묶음을 따로(11-24)
-  const gk = (x) => !comboMode() && sentOrdOf(d, x.r) != null ? '보냄' : (d.flat930 ? addOf(x) + (FILL.has(x.r) ? '채움' : '') + (srvSide(d, x.r) || ((nthChipAt(x.r) || '9999') <= chipUntil().replace(':', '') ? '앞' : '뒤')) : rankOf(x.r));   // 점수표가 있으면 점수로 묶음 · 굳힘 없앤 판은 09:30 까지 찬 종목 / 뒤에 찬 종목
+  const gk = (x) => RC_ON && comboMode() ? (srvSide(d, x.r) === '앞' ? '앞' : '뒤') : !comboMode() && sentOrdOf(d, x.r) != null ? '보냄' : (d.flat930 ? addOf(x) + (FILL.has(x.r) ? '채움' : '') + (srvSide(d, x.r) || ((nthChipAt(x.r) || '9999') <= chipUntil().replace(':', '') ? '앞' : '뒤')) : rankOf(x.r));   // 점수표가 있으면 점수로 묶음 · 굳힘 없앤 판은 09:30 까지 찬 종목 / 뒤에 찬 종목
   // 상승률 순(시가 대비) — 다 셈한 뒤 보는 차례만 바꿈 · 묶음(09:30 까지 / 뒤 · 더한 줄)은 그대로 두고 그 안에서 큰 순 · 값 없는 줄은 묶음 끝(11-24)
   if (st.order === 'open') { const gi = new Map(); R.forEach((x) => { const g = gk(x); if (!gi.has(g)) gi.set(g, gi.size); }); R.sort((a, b) => gi.get(gk(a)) - gi.get(gk(b)) || (gk(a) === '보냄' ? sentOrdOf(d, a.r) - sentOrdOf(d, b.r) : orV(b.r) - orV(a.r))); }   // 보낸 종목은 보낸 차례 그대로
   const grp = (i, span) => { if (!R[i] || (st.order && st.order !== 'open') || (i > 0 && gk(R[i - 1]) === gk(R[i]))) return ''; const g = gk(R[i]), xs = R.filter((y) => gk(y) === g);
