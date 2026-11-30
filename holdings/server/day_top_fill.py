@@ -170,7 +170,7 @@ def build(proxy, day, kis=True):
                 inv[code] = json.loads(row)
             except ValueError:
                 pass
-    cap = {r["stock_code"]: r["market_cap"] for r in dart.universe_rows(None)}
+    cap = {r["stock_code"]: r["market_cap"] for r in dart.universe_rows_on(day)}   # 그날 전일 종가 기준(11-30)
     sec = company_profile.sectors()
     uni = [c for c, r in today.items() if r[4] is not None and cap.get(c) is not None and cap[c] >= day_top.min_cap_eok()]
 
