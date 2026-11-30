@@ -442,6 +442,10 @@ Cloudflare 는 origin 의 `Cache-Control` 이 그 설정보다 **짧으면 덮�
     git show <해시> -- holdings/server/ | grep '^+' | grep -vE '^\+\s*#' | grep -ciE 'DELETE FROM|INSERT OR REPLACE|REPLACE INTO|UPDATE .* SET|DO UPDATE|os\.remove|unlink\(|rmtree|다시 채움|다시 셈|덮어'   받은 정보 고침 —
         0 이 아니면 검수 요청에 「봐야 할 자리 — 받은 정보 고침」 한 줄 + 걸린 줄(2026-11-30 「서버는 받은 정보를 더하기만 한다 — 고쳐 쓰지도 지우지도 않는다 · 셈 결과는 저장하지 않는다」 · 막지 않는다 ·
         받은 정보 표인지 캐시 · 설정 표인지는 검수 둘이 가름 · 같은 열쇠로 다시 저장하는 꼴(dict 통째 쓰기 · json 덮어쓰기)은 못 셈 — 0 은 「그 꼴로는 없음」)
+    git show --name-only --format= <해시> | grep -c dt30   +   git show <해시> | grep '^+' | grep -cE 'buyRule|comboBuy|\border\b|\bfull\b|buyPx'   단타 판 전후 견줌 —
+        앞이 0 이 아니면 「든다」 · 앞이 0 이고 뒤가 0 이 아니면 「봐야 할 자리」 — 검수 요청에 「전후 판 견줌 드는 커밋」 한 줄(2026-11-30 「단타 판 차례 · 산 종목을 바꿀 수 있는 고침은 올리기 전에
+        전후 판을 대 보고 …」 · 막지 않는다). 든 커밋은 세션 카드에 견줌 값(0 이면 「0 — 대 본 판 날짜」 · 아니면 재권님 「응」) · qa 통과 줄에 「전후 바뀜 N」 이 있어야 메인으로 옮긴다
+        qa 가 카드에 `--measuring "8767 ~<끝 시각>"` 을 적은 동안은 8767 합치기 · 재시작을 미룬다(`board-card.py --measuring-list` 로 셈 · 그 룰 4번)
     git show --name-only --format= <그 카드 앞 커밋들> | sort -u   ↔   git show --name-only --format= <해시>   같은 카드의 다음 커밋이면 폴더 · 구역이 갈리나 —
         갈리면(새 폴더 · 다른 구역 · 새 기능 파일) 검수 요청에 「범위 넓어짐 — 봐야 할 자리」 한 줄(2026-11-12 「커밋 지시는 그 카드의 일이 끝날 때까지 산다」 1번 · 막지 않는다 · 판정은 검수 둘 · 재권님)
     세션 메시지의 「이 카드 마지막 커밋」 · 「더 옴」 — 「더 옴」 이면 합치고 8767 까지만 하고 검수 요청은 마지막 커밋이 온 뒤 묶어 한 번(같은 룰 2번 · 급함 표시가 있으면 바로)
