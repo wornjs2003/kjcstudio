@@ -32,10 +32,6 @@
                 그래서 쓰는 서버는 첫 봉이 끝나는 순간(+FIRST_GRACE_SEC) 대상 중 아직 끝난 뒤 안 받은 종목의 분봉을 차례로 받는다(5분봉 길 · 1분봉 함께 저장) —
                 미리받기와 같은 get_chart(「지금 칸」 · 받은 분 표시) · 대상 수만큼 KIS(약 300종목) · FIRST_UNTIL_MIN 지나면 그만
                 (재권님 「9시부터 9시5분까지 미리 받게 하면 되지않아?」 → 덜 찬 봉이라 09:05 뒤에 받아야 함 → 「응 그렇게 해」 11-12)
-    봉 끝 시세   그 받기가 종목마다 하나씩이라 600종목 남짓에 6분쯤 걸려 칩이 09:01:30 ~ 09:05 에 붙고 2 · 3분 셈은 09:06 넘어 붙었다(11-30 로그).
-                그래서 쓰는 서버는 봉이 끝나는 순간(+SNAP_GRACE_SEC) 대상 전부를 묶음 시세(30종목씩 · 20번 남짓)로 한 번 받아 그 값을 그 봉의 끝 값으로 쓴다 —
-                시가는 묶음 시세의 시가(= 첫 봉 시가). 1분봉이 끝난 뒤 받아지면 1분봉이 이긴다(기록 · 다시 셈은 1분봉) · 줄의 src 「봉 끝 시세」 ·
-                묶음 값과 1분봉 종가가 한두 호가 다를 수 있다(문턱 바로 위 · 아래 종목은 갈릴 수 있음 — 아직 못 잼) — 재권님 「응」(11-30 13:4x)
 """
 
 from datetime import datetime, timedelta, timezone
@@ -60,69 +56,8 @@ FIRST_GRACE_SEC = 3      # 첫 봉이 끝난 뒤 이만큼 기다렸다 받는�
 FIRST_RETRY_SEC = 10     # 먼저 받기에서 못 받은 종목이 있으면 이만큼 뒤 다시 받는다(받기 창 FIRST_UNTIL_MIN 안에서만)
 FIRST_UNTIL_MIN = 10     # 첫 봉 끝에서 이 분이 지나면 먼저 받기를 그만둔다(남은 것은 미리받기 몫)
 T_RECHECK_SEC = 60       # 먼저 받기 고리가 그날 장 시각(market_hours.today)을 다시 읽는 간격(초) — 늦게 여는 날을 알아보려고
-SNAP_GRACE_SEC = 1       # 봉이 끝난 뒤 이만큼 뒤 묶음 시세를 받는다 — 늦을수록 그 뒤 체결이 섞인다
-SNAP_LATE_SEC = 30       # 봉 끝에서 이만큼 넘게 지났으면 그 봉 시세는 안 받는다(서버가 늦게 떴을 때 — 그 뒤 값은 봉 끝 값이 아니다)
 
 _st = {"at": 0.0, "data": None}
-_snap = {"day": None, "k": {}}   # 봉 끝 묶음 시세 — k(시가부터 k+1분 봉) → {"at": 「HH:MM:SS」 받기 끝, "px": {code: (현재가, 시가)}}
-
-
-def _by(pct, pre_pct, mp, pcts):
-    """걸린 셈 목록 — open 첫 봉 시가 대비 · pre 프리장 대비 · m2 · m3 시가부터 2 · 3분(build · decided_at 한 셈)."""
-    rise_pct, pre_rise_pct, m_pcts = pcts
-    return [k for k, ok in (("open", pct >= rise_pct), ("pre", pre_pct is not None and pre_pct >= pre_rise_pct),
-                            ("m2", 1 in mp and mp[1] >= m_pcts[1]), ("m3", 2 in mp and mp[2] >= m_pcts[2])) if ok]
-
-
-def _pcts():
-    return (chip_rules.get("초반상승", "risePct"), chip_rules.get("초반상승", "preRisePct"),
-            {1: chip_rules.get("초반상승", "rise2Pct"), 2: chip_rules.get("초반상승", "rise3Pct")})
-
-
-def decided_at(proxy, day, codes, open_min):
-    """그날 초반상승을 정한 봉이 끝난 때 {code: 「HH:MM:00」} — 1분봉으로(시가부터 1분 봉이 open · pre 로 걸리면 +1분 · 아니면 2분 m2 +2 · 3분 m3 +3).
-    오늘이면 그 봉을 끝난 뒤 받은 종목만 · 1분봉이 없으면 안 냄(붙인 시각 그대로 — dt30 조합 된 때)."""
-    codes = [c for c in codes if c]
-    if not codes:
-        return {}
-    hms = ["%02d%02d" % divmod(open_min + k, 60) for k in range(LAST_MIN)]
-    bars = {}
-    with proxy._db_lock, proxy.db_conn() as conn:
-        for r in conn.execute("SELECT code, ts, open, close FROM candles WHERE period = ? AND ts IN (%s) AND code IN (%s)"
-                              % (",".join("?" * len(hms)), ",".join("?" * len(codes))), [BAR_PERIOD] + [day + h for h in hms] + codes):
-            bars.setdefault(r["code"], {})[hms.index(r["ts"][8:12])] = (r["open"], r["close"])
-    import nxt_pre
-    try:
-        pre, _d, _src = nxt_pre.last_prices(proxy, day)
-    except Exception:
-        pre = None
-    today = day == proxy._minutes_trade_day() and day == datetime.now(KST).strftime("%Y%m%d")
-    pcts = _pcts()
-    out = {}
-    for c, bs in bars.items():
-        if 0 not in bs or not bs[0][0] or bs[0][1] is None:
-            continue
-        fresh = proxy._minutes_fresh_upto(c) if today else None
-        op, cl0 = bs[0]
-        pp = (pre or {}).get(c)
-        for k in range(LAST_MIN):
-            end = open_min + k + 1
-            if today and (fresh is None or fresh < end):
-                break
-            mp = {j: (bs[j][1] - op) / op * 100 for j in (1, 2) if j <= k and j in bs and bs[j][1] is not None}
-            by = _by((cl0 - op) / op * 100, (cl0 - pp) / pp * 100 if pp else None, mp, pcts)
-            if by:
-                out[c] = "%02d:%02d:00" % divmod(end, 60)
-                break
-    return out
-
-
-def _snap_get(day, k, code):
-    """봉 끝 묶음 시세 (현재가, 시가) | None."""
-    if _snap.get("day") != day:
-        return None
-    v = ((_snap["k"].get(k) or {}).get("px") or {}).get(code)
-    return v if v and v[0] and v[1] else None
 
 
 def _universe(proxy):
@@ -181,9 +116,10 @@ def build(proxy, now=None):
                     bars[r["code"]] = dict(r)
                 else:
                     later.setdefault(r["code"], {})[k] = r["close"]
-    rows, pending, no_bar, pending_later, snap_used = [], 0, 0, 0, 0
-    pcts = _pcts()
-    rise_pct, pre_rise_pct, m_pcts = pcts                  # 시가 대비 · 프리장 대비 · 시가부터 2분 · 3분 문턱
+    rows, pending, no_bar, pending_later = [], 0, 0, 0
+    rise_pct = chip_rules.get("초반상승", "risePct")
+    pre_rise_pct = chip_rules.get("초반상승", "preRisePct")
+    m_pcts = {1: chip_rules.get("초반상승", "rise2Pct"), 2: chip_rules.get("초반상승", "rise3Pct")}   # 시가부터 2분 · 3분 문턱
     now_min = now.hour * 60 + now.minute
     import nxt_pre
     try:                                   # 그날 프리장 마지막 값 — 08:51 저장 표 · 거래량 0 은 체결 없음이라 「프리장 대비」 를 안 센다
@@ -192,19 +128,14 @@ def build(proxy, now=None):
         pre = None                         # 못 읽음 — 「시가 대비」 만 센다 · 응답 preMissing 으로 알린다
     for u in cand:
         b = bars.get(u["code"])
-        fresh = proxy._minutes_fresh_upto(u["code"]) if live_today else None
-        snapped = False
-        if live_today and (fresh is None or fresh < bar_end or not b or not b["open"] or b["close"] is None):
-            s0 = _snap_get(day, 0, u["code"])   # 1분봉을 아직 끝난 뒤 못 받았다 — 봉이 끝난 순간 받은 묶음 시세가 있으면 그 값(현재가 = 끝 값 · 시가)
-            if s0:
-                b = {"open": (b or {}).get("open") or s0[1], "close": s0[0], "high": None, "volume": None}
-                snapped = True
-            elif b and b["open"] and b["close"] is not None:
-                pending += 1                 # 그 봉을 끝난 뒤에 아직 안 받았다 — 덜 찬 값일 수 있다
-                continue
         if not b or not b["open"] or b["close"] is None:
             no_bar += 1
             continue
+        fresh = proxy._minutes_fresh_upto(u["code"]) if live_today else None
+        if live_today:
+            if fresh is None or fresh < bar_end:
+                pending += 1                 # 그 봉을 끝난 뒤에 아직 안 받았다 — 덜 찬 값일 수 있다
+                continue
         pct = (b["close"] - b["open"]) / b["open"] * 100
         pp = (pre or {}).get(u["code"])
         pre_pct = (b["close"] - pp) / pp * 100 if pp else None
@@ -214,19 +145,15 @@ def build(proxy, now=None):
                 continue                     # 그 봉이 아직 안 끝났다
             c = (later.get(u["code"]) or {}).get(k)
             if live_today and (fresh is None or fresh < bar_end + k):
-                sk = _snap_get(day, k, u["code"])
-                if sk:
-                    c, snapped = sk[0], True     # 그 봉이 끝난 순간 묶음 시세
-                else:
-                    late = True              # 끝났는데 아직 안 받았다 — 먼저 받기가 곧 채운다
-                    continue
+                late = True                  # 끝났는데 아직 안 받았다 — 먼저 받기가 곧 채운다
+                continue
             if c is not None:
                 mp[k] = (c - b["open"]) / b["open"] * 100
         pending_later += late                # 종목 수로 센다(분마다 따로 세지 않는다 · 개념정의 검수 11-23)
-        by = _by(pct, pre_pct, mp, pcts)
-        snap_used += snapped
+        by = [k for k, ok in (("open", pct >= rise_pct), ("pre", pre_pct is not None and pre_pct >= pre_rise_pct),
+                              ("m2", 1 in mp and mp[1] >= m_pcts[1]), ("m3", 2 in mp and mp[2] >= m_pcts[2])) if ok]
         if by:                             # 하나라도 걸리면 든다 · by = 걸린 셈(open 시가 대비 · pre 프리장 대비 · m2 2분 · m3 3분)
-            rows.append({"src": "봉 끝 시세" if snapped else "1분봉","code": u["code"], "name": u["name"], "market": u["market"], "cap": u["cap"],
+            rows.append({"code": u["code"], "name": u["name"], "market": u["market"], "cap": u["cap"],
                          "open": b["open"], "close": b["close"], "high": b["high"], "volume": b["volume"],
                          "pct": round(pct, 2), "pre": pp, "prePct": round(pre_pct, 2) if pre_pct is not None else None,
                          "m2Pct": round(mp[1], 2) if 1 in mp else None, "m3Pct": round(mp[2], 2) if 2 in mp else None, "by": by})
@@ -235,7 +162,6 @@ def build(proxy, now=None):
     return dict(head, phase=phase, rows=rows, candidates=len(cand), pending=pending, noBar=no_bar, capMissing=cap_missing, etfOut=etf,
                 risePct=rise_pct, preRisePct=pre_rise_pct, preMissing=pre is None, preCount=len(pre) if pre is not None else None,
                 rise2Pct=m_pcts[1], rise3Pct=m_pcts[2], lastMin=LAST_MIN, pendingLater=pending_later,
-                snapUsed=snap_used if live_today else None, snapAt={k: v.get("at") for k, v in _snap["k"].items()} if live_today and _snap.get("day") == day else {},
                 lastTo="%02d:%02d" % divmod(open_min + LAST_MIN, 60))
 
 
@@ -305,38 +231,6 @@ def _first_once(proxy, now):
     return _first["left"]
 
 
-def _snap_once(proxy, now):
-    """시가부터 1 · 2 · 3분 봉이 끝나는 순간(+SNAP_GRACE_SEC) 대상 전부의 묶음 시세를 한 번 받는다 → 받은 봉 k | None."""
-    day = proxy._minutes_trade_day()
-    if day != now.strftime("%Y%m%d"):
-        return None
-    t = _first.get("t") if _first.get("tday") == day else None
-    if t is None:
-        t = market_hours.today(proxy, day=day, now=now)
-    if t["open"] is False:
-        return None
-    open_min = int(t["reg"][0][:2]) * 60 + int(t["reg"][0][2:])
-    sec = now.hour * 3600 + now.minute * 60 + now.second
-    if _snap.get("day") != day:
-        _snap.update(day=day, k={})
-    for k in range(LAST_MIN):
-        end = (open_min + k + 1) * 60
-        if k in _snap["k"] or not (end + SNAP_GRACE_SEC <= sec < end + SNAP_LATE_SEC):
-            continue
-        uni, _ = _universe(proxy)
-        cap_min = dart.rank_min_cap_eok()
-        codes = [u["code"] for u in uni if u["cap"] is not None and u["cap"] >= cap_min]
-        with proxy._multi_lock:
-            for c in codes:
-                proxy._quote_cache.pop(c, None)       # 봉 끝 앞에 받아 둔 값(2초 캐시)을 안 쓰게 — 이 순간 값만
-        q, err = proxy.fetch_quotes_multi(proxy.load_secrets(), codes, max_age=0)
-        _snap["k"][k] = {"at": datetime.now(KST).strftime("%H:%M:%S"), "from": now.strftime("%H:%M:%S"), "err": len(err or {}),
-                         "px": {c: (v.get("price"), v.get("open")) for c, v in (q or {}).items()}}
-        _st["at"] = 0.0                               # 판을 바로 다시 센다
-        return k
-    return None
-
-
 def start(proxy):
     """쓰는 서버가 뜰 때 한 번 — 날마다 첫 봉이 끝나는 순간 대상 종목 첫 봉을 먼저 받는다."""
     import threading
@@ -355,18 +249,5 @@ def start(proxy):
                 _first["error"] = type(e).__name__
             time.sleep(1)
 
-    def snap_loop():
-        while True:
-            now = datetime.now(KST)
-            try:
-                k = _snap_once(proxy, now)               # 봉 끝 묶음 시세 — 1분봉 받기(위 고리 · 몇 분 걸림)와 따로 돈다
-                if k is not None:
-                    v = _snap["k"][k]
-                    print("  [초반상승] 시가부터 %d분 봉 끝 시세 %s~%s — %d종목 · 못 받음 %d" % (k + 1, v["from"], v["at"], len(v["px"]), v["err"]), flush=True)
-            except Exception as e:
-                print("  [초반상승] 봉 끝 시세 못 받음 — %s" % type(e).__name__, flush=True)
-            time.sleep(0.25)
-
     threading.Thread(target=loop, daemon=True, name="open-rise-first").start()
-    threading.Thread(target=snap_loop, daemon=True, name="open-rise-snap").start()
     return True
