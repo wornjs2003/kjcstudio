@@ -2078,7 +2078,9 @@ def combo_buy_fill(proxy, b):
         if best is None:
             return None
         _, k, ch, t, cat = best
-        nk = sum(1 for _k, c2 in cand if all(seen.get(c) for c in c2) and on_at(log.get(r["code"]), c2, t, raw_on))   # 그 순간 맞은 고른 조합 묶음 수(재권님 「조합칩의 묶음이 많은순」 11-30 14:3x)
+        hk = [_k for _k, c2 in cand if all(seen.get(c) for c in c2) and on_at(log.get(r["code"]), c2, t, raw_on)]   # 그 순간 맞은 고른 조합들(재권님 「조합칩의 묶음이 많은순」 11-30 14:3x)
+        nk = len(hk)
+        ua = [ups[_k] for _k in hk if ups.get(_k) is not None] or ([ups[k]] if ups.get(k) is not None else [])
         mx = max(seen[c] for c in ch)
         rt = max(raw.get(c) or t for c in ch) if t == mx else t   # 실제로 붙인 시각 — 다시 찬 때(held 가 미룸)면 그 시각
         if t < p1s:
@@ -2090,7 +2092,8 @@ def combo_buy_fill(proxy, b):
                 px = (r.get("seenPx") or {}).get(t) or (r.get("chipPx") or {}).get(t[:5])
                 src = "그 순간 본 값" if (r.get("seenPx") or {}).get(t) else ("그 분 1분봉 종가" if px else "산 값 없음")
         bt = max(t, p1s)[:5]
-        return {"key": k, "chips": ch, "at": t, "seenAt": rt, "nCombo": max(1, nk), "buyAt": bt, "px": px, "src": src, "upPct": ups.get(k), "chipAt": cat}
+        return {"key": k, "chips": ch, "at": t, "seenAt": rt, "nCombo": max(1, nk), "upAvg": round(sum(ua) / len(ua), 2) if ua else None,
+                "buyAt": bt, "px": px, "src": src, "upPct": ups.get(k), "chipAt": cat}
 
     def first(r, ev, cand):
         """그 줄이 cand 조합 중 하나를 처음 품은 순간 — {key · chips · at · buyAt · px · src · upPct} | None."""
@@ -2102,7 +2105,9 @@ def combo_buy_fill(proxy, b):
             p, _cut = _ct_px(r, b, t, o, hit[1])       # 고른 조합의 칩만으로 다 찬 순간(같은 분에 붙은 다른 칩 시각에 끌려가지 않게)
             ct = {c: _hm4(v) for c, v in (r.get("chipTime") or {}).items()}
             _v, sec, src = _moment_px(r, ct, hit[1], t) if t >= _hhmm(o + 1).replace(":", "") else (None, None, "9시 1분 값")
-            return {"key": hit[0], "chips": hit[1], "nCombo": sum(1 for _k, c2 in cand if set(c2) <= has), "at": sec or "%s:%s:00" % (t[:2], t[2:]), "buyAt": "%s:%s" % (t[:2], t[2:]),
+            ua = [ups[_k] for _k, c2 in cand if set(c2) <= has and ups.get(_k) is not None]
+            return {"key": hit[0], "chips": hit[1], "nCombo": sum(1 for _k, c2 in cand if set(c2) <= has), "upAvg": round(sum(ua) / len(ua), 2) if ua else None,
+                    "at": sec or "%s:%s:00" % (t[:2], t[2:]), "buyAt": "%s:%s" % (t[:2], t[2:]),
                     "px": p, "src": src if p else "산 값 없음", "upPct": ups.get(hit[0])}   # upPct — 맞은 조합 오른 비율(같은 분이면 높은 것 위 · 재권님 「고쳐」 11-27 12:0x)
         return None
 
@@ -5187,16 +5192,17 @@ def _buy_combo(proxy, bb, o, R, now_m, on, tmin):
         px = buy_px.get(r["code"]) if buy else B.get("px")   # 사는 분 뒤 된 종목(아래 칸 · 보기만)은 그 조합 된 때 값
         rise = (px / op - 1) * 100 if op and px else None
         nch = B.get("nCombo") or 1                    # 맞은 고른 조합 묶음 수
+        ua = B.get("upAvg")                            # 맞은 조합들 승률 평균(재권님 「칩조합이 묶음이 많으면 칩조합별 승률의 평균이 높은쪽이 상위로」 11-30 17:42)
         e_r = er.get(r["code"])                        # 9시(여는 시각)부터 사는 분 끝까지 상승률
         cap = cap_of.get(r["code"])
         info = {"kind": "조합", "at": _hhmm(se if buy else at), "chipAt": str(B.get("at") or "")[:5] or _hhmm(tm_), "turn": _turn_at(r, max(1, at - o)),
                 "rise": round(rise, 2) if rise is not None else None, "px": px, "pxSrc": "사는 시각 값(그때 끝난 1분봉 종가)" if buy else B.get("src"),
-                "combo": B.get("key"), "comboN": nch, "earlyRise": round(e_r, 2) if e_r is not None else None, "cap": cap,
+                "combo": B.get("key"), "comboN": nch, "upAvg": ua, "earlyRise": round(e_r, 2) if e_r is not None else None, "cap": cap,
                 "pxWhy": None if px else ("1분봉 못 읽음" if m1_err else "사는 시각 1분봉 없음"),
                 "out": bool(r.get("out")), "outAt": r.get("outAt"), "outWhy": r.get("outWhy")}   # 판에서 빠진 줄 — 자리 그대로 · 화면은 이름 파랑
-        # 차례 — ① 조합 된 분 빠른 순 ② 같은 분이면 맞은 고른 조합 묶음 많은 것 → 산 값 있는 것 → 산 값(사는 분 1분봉 종가)의 시가 대비 상승률 높은 순 ③ 9시~사는 분 상승률 → 시가총액(전일 종가 기준 기록)
+        # 차례 — ① 조합 된 분 빠른 순 ② 같은 분이면 맞은 조합들 승률 평균 높은 것 → 묶음 많은 것 → 산 값 있는 것 → 산 값(사는 분 1분봉 종가)의 시가 대비 상승률 높은 순 ③ 9시~사는 분 상승률 → 시가총액(전일 종가 기준 기록)
         #   셈 재료는 받은 정보(칩 기록 · 1분봉 · 그날 시총 기록)뿐 — 판을 다시 짓거나 서버가 다시 떠도 같은 답 · 룰 탭 값을 바꿀 때만 바뀜
-        key = (at, -nch, 0 if px else 1, -(rise if rise is not None else -1e9), -(e_r if e_r is not None else -1e9), -(cap or 0))
+        key = (at, -(ua if ua is not None else -1e9), -nch, 0 if px else 1, -(rise if rise is not None else -1e9), -(e_r if e_r is not None else -1e9), -(cap or 0))
         if not buy:
             rest.append((key, r, dict(info, below=True, why="사는 분(%s) 뒤에 조합 됨 — 아래 칸" % _hhmm(se))))
         elif not px:
@@ -5229,7 +5235,7 @@ def _buy_rule_meta(proxy, b):
                             "rest": b["meta"].pop("_comboRest", None) or [],
                             "full": b["meta"].pop("_comboFull", None) or [],   # 조합으로 사는 날 — 종목 수(top)로 자르기 전 산 종목 전체 차례 · order 는 그 앞 top
                             "sent": (b["meta"].get("tgBuy") or {}), "combo": _set_val("comboOn") is True, "sendMin": send_min(), "sendMinLo": SEND_MIN_LO, "sendMinHi": SEND_MIN_HI, "sendAt": _hhmm(_open_min(proxy, b["day"], b) + send_min()),
-                            "comboNote": "조합으로 사기(combo true) 날 — 들어옴: 고른 조합의 칩이 한 순간에 다 붙어 있을 때(칩이 더 있어도 됨 · 사는 분 전에 찼으면 사는 순간까지 안 빠져야 · 빠졌다 다시 차면 다시 찬 때) · 순위: ① 조합 된 분(9시 1분 앞이면 9시 1분) ② 같은 분이면 맞은 고른 조합 묶음 수(comboN) 많은 것 → 산 값 있는 것(매수값 미확인은 그 분 맨 뒤) → 산 값의 시가 대비 상승률 ③ 9시~사는 분 상승률(earlyRise) → 시가총액 · 뒤에 칩이 더 붙어도 그대로 · 삼: 사는 분(sendAt = 여는 시각 + sendMin)까지 조합 된 종목 중 위에서 top 종목을 그 분이 끝난 뒤 한 번(그 분 값이 없으면 안 삼) · 그 뒤 된 종목은 rest(아래 칸 · 보기만) · 보낸 종목은 order[].sent 표시만(차례는 룰 차례) · 고른 조합은 meta.comboPick(표가 없으면 안 보냄)",
+                            "comboNote": "조합으로 사기(combo true) 날 — 들어옴: 고른 조합의 칩이 한 순간에 다 붙어 있을 때(칩이 더 있어도 됨 · 사는 분 전에 찼으면 사는 순간까지 안 빠져야 · 빠졌다 다시 차면 다시 찬 때) · 순위: ① 조합 된 분(9시 1분 앞이면 9시 1분) ② 같은 분이면 맞은 고른 조합들 승률 평균(upAvg) 높은 것 → 묶음 수(comboN) 많은 것 → 산 값 있는 것 → 산 값(사는 시각에 끝난 1분봉 종가)의 시가 대비 상승률 ③ 9시~사는 분 상승률(earlyRise) → 시가총액(전일 종가 기록) · 뒤에 칩이 더 붙어도 그대로 · 삼: 사는 분(sendAt = 여는 시각 + sendMin)까지 조합 된 종목 중 위에서 top 종목을 그 분이 끝난 뒤 한 번(그 분 값이 없으면 안 삼) · 그 뒤 된 종목은 rest(아래 칸 · 보기만) · 보낸 종목은 order[].sent 표시만(차례는 룰 차례) · 고른 조합은 meta.comboPick(표가 없으면 안 보냄)",
                             "note": "서버가 보내는 차례(order) — 기준 시각 전 칩 N개 찬 순(그 분 유통 대비 거래 조건) · 기준 시각에 모자라면 칩 N−1 종목 상승률 순 · 위에서 상위 top 종목까지만 · 끈 칩은 셈 칸 chipOff · subOff · chipCols 대로 · sent 는 실제로 보낸 것"}
 
 
