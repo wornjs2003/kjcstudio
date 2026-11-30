@@ -5765,6 +5765,10 @@ SCHEMA = [
          PRIMARY KEY (code, period, ts)
        )""",
     "CREATE INDEX IF NOT EXISTS idx_candles ON candles (code, period, ts DESC)",
+    # 기간 · 시각으로 묻는 색인 — 종목 없이 「그날 5분봉 전부」 를 묻는 자리(단타 지난 판 다시 짓기 등)가 표를 통째로 훑지 않게
+    # (재권님 「응 해」 11-30 20:4x · 개발 DB 사본 잼: 그 물음 11.4 → 0.58초 · 다시 짓기 하루 76.3 → 9.2초 · 처음 만들 때 한 번 19초 · DB +0.36GB)
+    # 읽기 전용 서버는 marketdb 가 이 줄을 건너뛴다 — 쓰는 서버(8765)가 다시 뜰 때 한 번 만든다
+    "CREATE INDEX IF NOT EXISTS idx_candles_pts ON candles (period, ts)",
     """CREATE TABLE IF NOT EXISTS sync_meta (
          key TEXT PRIMARY KEY, value TEXT, updated_at TEXT
        )""",
