@@ -65,6 +65,7 @@ import docstore
 import company_profile
 import nxt_pre
 import us_sectors
+import row_hist           # 받은 정보 쌓기 — INSERT OR IGNORE 대신 insert_new (2026-11-30)
 from secrets_guard import safe_message
 
 KST = timezone(timedelta(hours=9))
@@ -263,8 +264,7 @@ def backfill(proxy, until, codes=None):
         if rows:
             with proxy._db_lock, proxy.db_conn() as conn:
                 # 멀티로 저장한 날은 덮지 않는다 — 그날 KRX 값이 원천이다
-                conn.executemany("INSERT OR IGNORE INTO auto_watch_day (day, code, idx, name, close, pct, vol, src, saved_at, open) "
-                                 "VALUES (?,?,?,?,?,?,?,?,?,?)", rows)
+                row_hist.insert_new(conn, "auto_watch_day", ("day", "code", "idx", "name", "close", "pct", "vol", "src", "saved_at", "open"), rows)
             done += 1
         time.sleep(GAP_SEC)
     _status.update(backfillAt=_now().isoformat(timespec="seconds"), backfillCodes=done)
@@ -303,8 +303,7 @@ def backfill_year(proxy, until):
                  round((b["close"] - bars[i - 1]["close"]) / bars[i - 1]["close"] * 100, 2) if i and bars[i - 1]["close"] else None,
                  b.get("volume"), "daily", stamp, b.get("open")) for i, b in enumerate(bars)]
         with proxy._db_lock, proxy.db_conn() as conn:
-            conn.executemany("INSERT OR IGNORE INTO auto_watch_day (day, code, idx, name, close, pct, vol, src, saved_at, open) "
-                             "VALUES (?,?,?,?,?,?,?,?,?,?)", rows)
+            row_hist.insert_new(conn, "auto_watch_day", ("day", "code", "idx", "name", "close", "pct", "vol", "src", "saved_at", "open"), rows)
             conn.execute("INSERT OR REPLACE INTO auto_watch_yearfill VALUES (?, ?)", (code, stamp))
         done += 1
     _status.update(yearfillAt=_now().isoformat(timespec="seconds"), yearfillCodes=done, yearfillNeed=len(need))

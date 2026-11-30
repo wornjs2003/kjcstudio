@@ -41,6 +41,8 @@ import os
 import re
 import sqlite3
 
+import row_hist
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOLDINGS_DIR = os.path.dirname(HERE)
 
@@ -95,6 +97,45 @@ class _ReadOnlyConn(sqlite3.Connection):
         return super().executescript(script)
 
 
+class _HistConn(sqlite3.Connection):
+    """쓰는 서버의 연결 — 받은 정보를 쌓기로 바꾼 표(`row_hist.TABLES`)는 이름이 보기라 색인 · 칸 더하기가 안 된다.
+    모듈마다 뜰 때 도는 「CREATE INDEX … ON <표>」 · 「ALTER TABLE <표> ADD COLUMN」 을 `_hist` 쪽으로 갈아 끼운다(2026-11-30 ·
+    CLAUDE.md 「서버는 받은 정보를 더하기만 한다」 · 재권님 「가 로하고 읽을때는 내가 정할거야」)."""
+    def execute(self, sql, *a):
+        if _is_ddl(sql):
+            alt = row_hist.ddl(self, sql)
+            if alt is not None:
+                return super().execute(alt)
+        return super().execute(sql, *a)
+
+    def executescript(self, script):
+        if _is_ddl(script) and row_hist.touches(script):
+            cur = None
+            for s in row_hist.split_script(script):
+                cur = self.execute(s)
+            return cur
+        return super().executescript(script)
+
+
+_hist_done = False
+
+
+def _ensure_hist(conn):
+    """받은 정보 표를 쌓기로 바꾼다 — 프로세스에서 한 번. 실패해도 서버는 뜬다(옛 표 그대로 · 한 줄 남김)."""
+    global _hist_done
+    if _hist_done:
+        return
+    _hist_done = True
+    try:
+        out = row_hist.ensure_all(conn)
+        changed = [t for t, v in out.items() if v == "바꿈"]
+        bad = {t: v for t, v in out.items() if v not in ("바꿈", "이미", "없음")}
+        if changed or bad:
+            print("[쌓기] 바꾼 표 %d%s" % (len(changed), " · 못 바꿈 %s" % bad if bad else ""), flush=True)
+    except sqlite3.Error as e:
+        print("[쌓기] 못 함 — %s" % str(e)[:160], flush=True)
+
+
 def connect(timeout=10):
     """`market.db` 를 연다. 읽기 전용 서버면 `mode=ro` 로 연다.
 
@@ -106,8 +147,9 @@ def connect(timeout=10):
         conn = sqlite3.connect(
             "file:%s?mode=ro" % DB_PATH, uri=True, timeout=timeout, factory=_ReadOnlyConn)
     else:
-        conn = sqlite3.connect(DB_PATH, timeout=timeout)
+        conn = sqlite3.connect(DB_PATH, timeout=timeout, factory=_HistConn)
         _ensure_journal(conn)
+        _ensure_hist(conn)
     conn.row_factory = sqlite3.Row
     return conn
 

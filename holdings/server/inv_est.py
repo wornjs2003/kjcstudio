@@ -21,6 +21,8 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
+import row_hist           # 받은 정보 쌓기 — 보기에 못 하는 쓰기(UPSERT · OR IGNORE · rowcount) 대신 (2026-11-30)
+
 KST = timezone(timedelta(hours=9))
 SLOTS_USUAL = ((9, 35), (10, 5), (11, 25), (13, 25), (14, 35))   # 보통 날 시각 — 입력 시각 + 5분(재권님 「각 5분으로」 11-25) · 늦게 여는 날 late_min 만큼 민다
 STOP_USUAL = (15, 40)              # 보통 날 시각 — 이 뒤로는 바퀴를 새로 안 돌린다(마감 뒤는 확정치 자리 · investor_confirmed_today)
@@ -91,10 +93,8 @@ def collect(proxy, cfg, day=None):
             if vals:
                 with proxy._db_lock, proxy.db_conn() as conn:
                     conn.execute(_SCHEMA)
-                    conn.executemany(
-                        "INSERT INTO inv_est (day, code, seq, frgn, inst, total, first_at, last_at) VALUES (?,?,?,?,?,?,?,?) "
-                        "ON CONFLICT(day, code, seq) DO UPDATE SET frgn=excluded.frgn, inst=excluded.inst, "
-                        "total=excluded.total, last_at=excluded.last_at", vals)
+                    row_hist.merge(conn, "inv_est", ("day", "code", "seq", "frgn", "inst", "total", "first_at", "last_at"), vals,
+                                   update=("frgn", "inst", "total", "last_at"))   # first_at 은 처음 받은 때 그대로
                 got += 1
             else:
                 empty += 1             # 회차가 하나도 없는 응답 — 쌓음으로 안 센다(개념정의 검수 덧 11-25)

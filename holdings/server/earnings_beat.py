@@ -232,7 +232,9 @@ def fetch_round(proxy):
             with proxy._db_lock, proxy.db_conn() as conn:
                 if err:     # 못 받으면 들고 있던 값은 두고 받은 시각만 — RETRY_SEC 뒤 다시(fetched_at 을 TTL 앞으로 당겨 둔다)
                     at = (_now() - timedelta(seconds=NAVER_TTL - RETRY_SEC)).isoformat(timespec="seconds")
-                    if conn.execute("UPDATE earnings_beat_naver SET error = ?, fetched_at = ? WHERE code = ?", (err, at, code)).rowcount == 0:
+                    if conn.execute("SELECT 1 FROM earnings_beat_naver WHERE code = ?", (code,)).fetchone():   # 보기라 rowcount 가 0 이다(쌓기 · 11-30)
+                        conn.execute("UPDATE earnings_beat_naver SET error = ?, fetched_at = ? WHERE code = ?", (err, at, code))
+                    else:
                         conn.execute("INSERT INTO earnings_beat_naver VALUES (?,?,?,?,?)", (code, None, None, err, at))
                 else:
                     old = conn.execute("SELECT quarter FROM earnings_beat_naver WHERE code = ?", (code,)).fetchone()

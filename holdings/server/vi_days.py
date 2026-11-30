@@ -84,7 +84,7 @@ def _put(conn, day, r, reg):
         cn.zfill(6) if cn and cn.strip("0") else None, price, stnd, _num(r.get("vi_dprt")), dmc, _num(r.get("vi_dmc_dprt")),
         int(_num(r.get("vi_count")) or 0) or None, None if not (price and base) else int(price > base),
         int(reg[0] <= at < reg[1]) if reg[2] else None))
-    return cur.rowcount or 0
+    return 1   # 보기에 넣어 rowcount 가 0 이다 — 넣은 한 줄로 센다(쌓기 · 11-30 · 같은 값이면 줄은 안 늘어도 받은 것은 하나)
 
 
 def _meta_set(conn, day, src_add=None, codes=None, error=None):

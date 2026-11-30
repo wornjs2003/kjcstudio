@@ -5352,8 +5352,7 @@ def _expect_note(rows):
         with _db_lock, db_conn() as conn:
             for sql in EXPECT_SQL:
                 conn.execute(sql)
-            conn.executemany("INSERT INTO expect_log VALUES (?,?,?,?,?,?) ON CONFLICT(day, kind, code, hhmm) "
-                             "DO UPDATE SET price=excluded.price, volume=excluded.volume", put)
+            conn.executemany("INSERT INTO expect_log VALUES (?,?,?,?,?,?)", put)   # 쌓기(11-30) — 앞 줄과 다를 때만 새 줄
     except sqlite3.Error as e:
         print("[예상] 쌓기 실패 — %s" % safe_message(e, 120), flush=True)
         return
