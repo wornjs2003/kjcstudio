@@ -134,13 +134,10 @@ def day_times(proxy, now=None):
     """그날 시각 — 첫 굳힘 · 스스로 정리(장 끝 동시호가 시작) · 다음 거래일 다시 파는 시각(정규장 첫 값) — 흐름 글 · RULES 줄이 숫자를 박지 않게(개념정의 검수 11-23)."""
     import dt30
     now = now or _now()
-    off = dt30.late_min(proxy, now)
-    o = dt30.OPEN_AT[0] * 60 + dt30.OPEN_AT[1] + off
+    o, sf, m = dt30.send_window(proxy, now.strftime("%Y%m%d"))   # 매수 알림 창 한 곳(dt30.send_window) — 처음 = 여는 시각 + sendMin · 끝 = 기준 시각(조합 날 9시 30분) + 늦음(개념정의 전수검사 ③ 11-30)
     ra = o + dt30.rule_min()                           # 매수 룰 기준 시각(여는 시각 + ruleMin · 11-24) — 그 전엔 칩 찬 때마다 · 그때 모자라면 채움
-    m = ra + dt30.BUY_SEND_LATE                        # 이때까지 정해지는 종목을 받는다(dt30.buy_send 와 같은 끝)
     clean = dt30._close_min(proxy, now) - AUCTION_MIN
     close = dt30._close_min(proxy, now)
-    sf = o + 1                                         # 칩 찬 종목은 여는 시각부터 그 분 거래 값이 적히는 대로(dt30.buy_order)
     return {"sendFrom": "%02d:%02d" % divmod(sf, 60), "ruleAt": "%02d:%02d" % divmod(ra, 60), "firstLock": "%02d:%02d" % divmod(m, 60), "cleanAt": "%02d:%02d" % divmod(clean, 60), "reopenAt": "%02d:%02d" % dt30.OPEN_AT,
             "closeAt": "%02d:%02d" % divmod(close, 60)}
 
