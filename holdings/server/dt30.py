@@ -5148,12 +5148,22 @@ def _buy_combo(proxy, bb, o, R, now_m, on, tmin):
         bb.setdefault("meta", {})["comboPick"] = {"why": "손으로 고른 조합 — 서버 알림 아직 못 셈"}
         return []
     combo_buy_fill(proxy, bb)
-    if _cm[2]:                                         # 셈 칸 comboKeep — 조합이 된 종목은 판에서 빠져도 차례에 남김(재권님 「응」 11-30 13:4x)
-        rows = rows + [r for r in ((bb.get("meta") or {}).get("outRows") or []) if r.get("comboBuy")]   # 조합 값을 채운 뒤에 고른다(앞에서 고르면 늘 비었다 · 11-30)
+    rows = rows + [r for r in ((bb.get("meta") or {}).get("outRows") or []) if r.get("comboBuy")]   # 조합이 된 종목은 판에서 빠져도 자리 그대로(재권님 「칩 빠지면 … 종목이름만 파란색」 11-30 15:4x · 판 줄 다시 뽑기와 무관 · 조합 값을 채운 뒤에 고름)
     p1 = o + 1
     se = o + send_min()                                # 사는 분 — 이 분까지 조합이 된 종목만 산다 · 그 뒤 된 종목은 아래 칸(보기만 · 재권님 룰 11-30 14:2x)
     got, seen, rest = [], set(), []
-    er = _early_rise(proxy, bb["day"], [r["code"] for r in rows if (r.get("comboBuy") or {}).get("buyAt")], o, se)
+    cand = [r["code"] for r in rows if (r.get("comboBuy") or {}).get("buyAt")]
+    er = _early_rise(proxy, bb["day"], cand, o, se)
+    # 매수가 = 사는 시각(여는 시각 + sendMin 분 0초)에 끝난 1분봉 종가 · 상승률 = 그 값 ÷ 여는 분 1분봉 시가 — 받은 정보(1분봉)로만 · sendMin 을 바꾸면 따라 바뀜(재권님 「땜빵하지말고 말한대로 지대로 만들라고. 사는시간이 바뀌면 매수가도 거기에 맞춰서 바뀌어야」(11-30 17:3x))
+    try:
+        with proxy.db_conn() as conn:
+            buy_px = _m1_px(conn, bb["day"], cand, bb["day"] + _hhmm(se - 1).replace(":", ""), "close")   # 사는 시각(se 분 0초) 값 = 그때 끝난 봉(se − 1 분) 종가 · 9시~사는 분 상승률(_early_rise)과 같은 봉
+            open_px = _m1_px(conn, bb["day"], cand, bb["day"] + _hhmm(o).replace(":", ""), "open")
+    except Exception as e:
+        print("  [단타 30] 사는 분 1분봉 못 읽음 — %s" % proxy.safe_message(e, 120), flush=True)
+        buy_px, open_px = {}, {}
+    import dart
+    cap_of = {u["stock_code"]: u["market_cap"] for u in dart.universe_rows_on(bb["day"])}   # 시가총액은 그날 전일 종가 기준 기록(판 줄 값 · 지금 목록 아님)
     for r in rows:
         if r["code"] in seen:
             continue                                   # 판 줄과 빠진 줄(outRows) 둘 다에 있는 종목 — 판 줄 하나만(두 번 들면 상위 ( )종목 한 자리를 같은 종목이 먹음 · qa 11-26 코스메카코리아 · 코스맥스)
@@ -5168,24 +5178,27 @@ def _buy_combo(proxy, bb, o, R, now_m, on, tmin):
             c = _turn_cross(r, tmin)
             if c and int(c[:2]) * 60 + int(c[2:]) > at:
                 at = int(c[:2]) * 60 + int(c[2:])
-        if now_m < at + 1:
-            continue                                   # 아직 그 분이 안 끝남
-        op = r.get("open") if isinstance(r.get("open"), (int, float)) and r.get("open") > 0 else None
-        src = str(B.get("src") or "")
-        rise = (B["px"] / op - 1) * 100 if op and B.get("px") and not ("어림" in src or "대체" in src) else None
+        buy = at <= se                                 # 사는 분까지 조합 됨 — 사는 분 1분봉 종가에 삼
+        if now_m < (se if buy else at) + 1:
+            continue                                   # 아직 그 분이 안 끝남(사는 분 1분봉이 굳은 뒤에 정함)
+        op = open_px.get(r["code"])
+        px = buy_px.get(r["code"]) if buy else B.get("px")   # 사는 분 뒤 된 종목(아래 칸 · 보기만)은 그 조합 된 때 값
+        rise = (px / op - 1) * 100 if op and px else None
         nch = B.get("nCombo") or 1                    # 맞은 고른 조합 묶음 수
         e_r = er.get(r["code"])                        # 9시(여는 시각)부터 사는 분 끝까지 상승률
-        info = {"kind": "조합", "at": _hhmm(at), "chipAt": str(B.get("at") or "")[:5] or _hhmm(tm_), "turn": _turn_at(r, max(1, at - o)),
-                "rise": round(rise, 2) if rise is not None else None, "px": B.get("px"), "combo": B.get("key"), "comboN": nch, "earlyRise": round(e_r, 2) if e_r is not None else None,
-                "pxWhy": None if B.get("px") else "매수값 미확인",
-                "out": bool(r.get("out")), "outAt": r.get("outAt"), "outWhy": r.get("outWhy")}   # 판에서 빠진 줄(comboKeep) — 빠진 때 · 까닭(화면 「빠짐」 표시)
-        # 차례 — ① 조합 된 분 빠른 순 ② 같은 분이면 맞은 고른 조합 묶음 많은 것(가산점) → 산 값 있는 것(매수값 미확인은 그 분 맨 뒤) → 산 값의 시가 대비 상승률 높은 순 ③ 9시~사는 분 상승률(초반상승) → 시가총액
-        #   뒤에 칩이 더 붙어도 그대로(조합 된 때 한 번) — 재권님 룰 글 「들어옴 · 순위 · 삼」(11-30 14:2x)
-        key = (at, -nch, 0 if B.get("px") else 1, -(rise if rise is not None else -1e9), -(e_r if e_r is not None else -1e9), -(r.get("cap") or 0))
-        if at > se:
+        cap = cap_of.get(r["code"])
+        info = {"kind": "조합", "at": _hhmm(se if buy else at), "chipAt": str(B.get("at") or "")[:5] or _hhmm(tm_), "turn": _turn_at(r, max(1, at - o)),
+                "rise": round(rise, 2) if rise is not None else None, "px": px, "pxSrc": "사는 시각 값(그때 끝난 1분봉 종가)" if buy else B.get("src"),
+                "combo": B.get("key"), "comboN": nch, "earlyRise": round(e_r, 2) if e_r is not None else None, "cap": cap,
+                "pxWhy": None if px else "사는 분 1분봉 없음",
+                "out": bool(r.get("out")), "outAt": r.get("outAt"), "outWhy": r.get("outWhy")}   # 판에서 빠진 줄 — 자리 그대로 · 화면은 이름 파랑
+        # 차례 — ① 조합 된 분 빠른 순 ② 같은 분이면 맞은 고른 조합 묶음 많은 것 → 산 값 있는 것 → 산 값(사는 분 1분봉 종가)의 시가 대비 상승률 높은 순 ③ 9시~사는 분 상승률 → 시가총액(전일 종가 기준 기록)
+        #   셈 재료는 받은 정보(칩 기록 · 1분봉 · 그날 시총 기록)뿐 — 판을 다시 짓거나 서버가 다시 떠도 같은 답 · 룰 탭 값을 바꿀 때만 바뀜
+        key = (at, -nch, 0 if px else 1, -(rise if rise is not None else -1e9), -(e_r if e_r is not None else -1e9), -(cap or 0))
+        if not buy:
             rest.append((key, r, dict(info, below=True, why="사는 분(%s) 뒤에 조합 됨 — 아래 칸" % _hhmm(se))))
-        elif not B.get("px"):
-            rest.append((key, r, dict(info, below=True, why="그 분 값이 아직 없어 안 삼")))
+        elif not px:
+            rest.append((key, r, dict(info, below=True, why="사는 분 1분봉 값이 없어 안 삼")))
         else:
             got.append((key, r, info))
     rest.sort(key=lambda x: x[0])
@@ -5198,9 +5211,8 @@ def _buy_combo(proxy, bb, o, R, now_m, on, tmin):
 
 def buy_rule_meta(proxy, b):
     """읽기 길 — 판 meta.buyRule(룰 값 · 기본 · 서버 차례)과 줄마다 rows[].buyRule. 그날 판은 지금까지 정해진 것만 · 굳힌 셈 칸이 있으면 그 값(frozenAt)."""
-    with _frozen_set(b):
-        _buy_rule_meta(proxy, b)
-        b["meta"]["buyRule"]["frozenAt"] = b["meta"].get("buySetAt") if (b.get("day") == _now().strftime("%Y%m%d") and b["meta"].get("buySet") is not None) else None
+    _buy_rule_meta(proxy, b)                           # 읽기는 지금 룰 탭 저장값 — 사는 분(sendMin)을 바꾸면 차례 · 매수가가 따라 바뀜(재권님 11-30 17:3x) · 보내기 창의 굳힌 칸(buySet)은 알림 쪽만
+    b["meta"]["buyRule"]["frozenAt"] = b["meta"].get("buySetAt") if (b.get("day") == _now().strftime("%Y%m%d") and b["meta"].get("buySet") is not None) else None
 
 
 def _buy_rule_meta(proxy, b):
