@@ -5678,9 +5678,7 @@ def _today_sig(proxy, day):
 def board_view(proxy, day=None, cfg=None):
     """주소 /api/kis/dt30 이 부르는 길 — 끝난 판(refreshMs 없음)은 들고 있던 셈 결과를 그대로 · 아니면 board 그대로.
     돌려준 판은 여럿이 함께 쓰므로 고치지 않는다(응답으로 내기만)."""
-    if not _view["warm"]:
-        _view["warm"] = True
-        threading.Thread(target=_view_warm, args=(proxy,), daemon=True, name="dt30-view-warm").start()
+    warm_start(proxy)                                  # 서버가 뜰 때 이미 시작했으면 아무 일 없음
     ds = days(proxy)
     day = day or (ds[0] if ds else None)
     if not day:
@@ -5707,13 +5705,26 @@ def board_view(proxy, day=None, cfg=None):
 
 
 def _view_warm(proxy):
-    """처음 부를 때 한 번 — 최근 끝난 판 VIEW_WARM 날을 차례로 미리 셈(같은 날 자물쇠를 거쳐 화면 부름과 겹치지 않게)."""
+    """한 번 — 가장 최근 판(화면이 날짜 없이 처음 여는 판 · 보통 오늘)을 먼저, 그 뒤 최근 끝난 판 VIEW_WARM 날을 차례로 미리 셈
+    (같은 날 자물쇠를 거쳐 화면 부름과 겹치지 않게). 첫 판을 먼저 하는 까닭 — 지난 날 열 판을 먼저 세면 그동안 화면의 첫 판 셈이
+    CPU 를 다퉈 다시 뜬 뒤 첫 읽기가 51~86초 걸렸다(11-30 17:2x · 18:1x 잼 · 재권님 「속도 느린거」 · 개발3)."""
     try:
+        t0 = time.time()
+        board_view(proxy)
+        print("  [단타 30] 첫 판 미리 셈 %.1f초" % (time.time() - t0), flush=True)
         today = _now().strftime("%Y%m%d")
         for d in [d for d in days(proxy) if d != today][:VIEW_WARM]:
             board_view(proxy, d)
     except Exception as e:
         print("  [단타 30] 지난 판 미리 셈 못 함 — %s" % proxy.safe_message(e, 120), flush=True)
+
+
+def warm_start(proxy):
+    """서버가 뜰 때 한 번 — 화면이 처음 부르기 전에 미리 셈을 시작한다(쓰는 서버 · 읽기 전용 서버 다 · 판을 내는 곳이면).
+    전에는 첫 부름 때 시작해 그 첫 부름이 다 기다렸다."""
+    if not _view["warm"]:
+        _view["warm"] = True
+        threading.Thread(target=_view_warm, args=(proxy,), daemon=True, name="dt30-view-warm").start()
 
 
 def _snap_slim(b):

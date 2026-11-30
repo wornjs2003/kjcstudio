@@ -85,16 +85,25 @@ def sources(proxy, day):
     return out
 
 
-def _bars(proxy, code, day):
-    with proxy.db_conn() as conn:
-        return conn.execute("SELECT ts, close FROM candles WHERE code = ? AND period = '5m' AND ts LIKE ? ORDER BY ts",
-                            (code, day + "%")).fetchall()
+_BARS_SQL = "SELECT ts, close FROM candles WHERE code = ? AND period = '5m' AND ts >= ? AND ts < ? ORDER BY ts"
+# ↑ 그날 범위로 찾는다 — 「ts LIKE '그날%'」 은 색인을 code · period 까지만 써 종목마다 그 종목 5분봉 전체를 훑었다
+#   (11-30 잼 · 743종목 board 6초 · 한 번 8ms → 범위 0.1ms · 재권님 「속도 느린거」 · 개발3)
 
 
-def _prev_close(proxy, code, day):
+def _bars(proxy, code, day, conn=None):
+    if conn is not None:
+        return conn.execute(_BARS_SQL, (code, day, day + "~")).fetchall()
     with proxy.db_conn() as conn:
-        r = conn.execute("SELECT close FROM candles WHERE code = ? AND period = 'D' AND ts < ? ORDER BY ts DESC LIMIT 1",
-                         (code, day)).fetchone()
+        return conn.execute(_BARS_SQL, (code, day, day + "~")).fetchall()
+
+
+def _prev_close(proxy, code, day, conn=None):
+    q = "SELECT close FROM candles WHERE code = ? AND period = 'D' AND ts < ? ORDER BY ts DESC LIMIT 1"
+    if conn is not None:
+        r = conn.execute(q, (code, day)).fetchone()
+    else:
+        with proxy.db_conn() as conn:
+            r = conn.execute(q, (code, day)).fetchone()
     return r[0] if r else None
 
 
@@ -102,12 +111,12 @@ def _pct(a, b):
     return None if not a or b is None else round((b / a - 1) * 100, 2)
 
 
-def row(proxy, code, name, src, day):
-    """한 종목 그날 줄 — 봉이 없으면 값은 None."""
-    bars = _bars(proxy, code, day)
+def row(proxy, code, name, src, day, conn=None):
+    """한 종목 그날 줄 — 봉이 없으면 값은 None. conn 을 주면 그 연결로 읽는다(여러 종목을 한 번에 셀 때)."""
+    bars = _bars(proxy, code, day, conn)
     at = lambda t0, t1: [c for ts, c in bars if t0 <= ts[8:] < t1]
     pre, reg, aft = at("0800", PRE_END), at(PRE_END, REG_END), at(REG_END, "2400")
-    prev = _prev_close(proxy, code, day)
+    prev = _prev_close(proxy, code, day, conn)
     last = bars[-1][1] if bars else None
     return {"code": code, "name": name or code, "src": src, "prev": prev, "last": last,
             "pct": _pct(prev, last), "pre": _pct(prev, pre[-1]) if pre else None,
@@ -137,9 +146,11 @@ def board(proxy, day=None):
             saved = [json.loads(r) for (r,) in conn.execute("SELECT row FROM watch_log WHERE day = ?", (day,))]
     except Exception:
         saved = []
-    rows = saved or [row(proxy, c, nm, ss, day) for c, (nm, ss) in sources(proxy, day).items()]
-    for r in rows:
-        r["line"] = [[ts[8:12], c] for ts, c in _bars(proxy, r["code"], day)]
+    src = None if saved else sources(proxy, day)
+    with proxy.db_conn() as conn:                     # 종목마다 DB 를 새로 열지 않고 한 번 열어 다 읽는다(11-30 · 743번 열고 닫기 0.4초)
+        rows = saved or [row(proxy, c, nm, ss, day, conn) for c, (nm, ss) in src.items()]
+        for r in rows:
+            r["line"] = [[ts[8:12], c] for ts, c in _bars(proxy, r["code"], day, conn)]
     rows = _order(rows)
     cnt = {}
     for r in rows:
