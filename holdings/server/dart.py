@@ -665,10 +665,11 @@ _uni_miss = {}                 # 날 → 그날 장 열기 전 목록 기록이 
 
 
 def universe_rows_on(day, market=None):
-    """그날(YYYYMMDD) 정규장 열기(09:00) 앞에 마지막으로 받은 시가총액 목록 — 전일 종가 기준(재권님 「시가총액 덮어쓰기가 아니고 일별로 기록이 더해져야지」 · 「응 고쳐」(11-30 16:31)).
+    """그날(YYYYMMDD) 정규장 열기(market_hours.REG_OPEN) 앞에 마지막으로 받은 시가총액 목록 — 전일 종가 기준(재권님 「시가총액 덮어쓰기가 아니고 일별로 기록이 더해져야지」 · 「응 고쳐」(11-30 16:31)).
     열: stock_code · name · rank · market_cap · market · 코스피가 먼저. 그 앞 기록이 없는 날(쌓기 전 날)은 지금 목록(universe_rows)으로 읽고 universe_on_miss(day) 가 참."""
     db_init()
-    cut = "%s-%s-%sT09:00" % (day[:4], day[4:6], day[6:8])
+    import market_hours                                # 정규장 여는 보통 날 시각 한 곳 — 목록은 07:00 · 장 끝 뒤에만 받아 늦게 여는 날도 그 사이 받은 것이 없음
+    cut = "%s-%s-%sT%s:%s" % (day[:4], day[4:6], day[6:8], market_hours.REG_OPEN[:2], market_hours.REG_OPEN[2:4])
     rows = []
     with _db_lock, db_conn() as conn:
         if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'dart_universe_hist'").fetchone():   # 읽기 전용 서버는 쓰는 서버가 표를 만들기 전까지 없음
