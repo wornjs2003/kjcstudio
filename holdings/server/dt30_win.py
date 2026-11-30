@@ -434,6 +434,14 @@ def _day_bars(proxy, day, codes, end, today):
     return bars
 
 
+def bars_forget(day):
+    """그날 봉이 늦게 더해졌을 때(m1_backfill) — 들고 있던 그날 봉과 승률 셈을 버림(메모리만 · 다음 부름에 다시 셈)."""
+    with _memo_lock:
+        for k in [k for k in _bars_memo if k[0] == day]:
+            _bars_memo.pop(k, None)
+        _sum_memo.update(key=None, val=None)
+
+
 def _summary(proxy, got, fee, rule, end, caps, today):
     groups = {"chip": {}, "pair": {}, "triple": {}, "count": {}, "countRise": {}, "chipLate": {}, "buySrc": {}}
 
