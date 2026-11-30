@@ -44,6 +44,7 @@ CARD = "서버 바뀜 날마다 세기"
 PORTS = (8765, 8764)                                              # 묻고 재시작하는 둘 — 「재시작은 둘만 묻는다」
 RESTART = re.compile(r"kickstart|install\.command|service-deploy|launchctl|\bkill\b|pkill|killall|다시 띄")
 SKIP_TABLES = {"sqlite_sequence"}
+SAVED = "dt30:saved_at"                                           # counts 안 지난 판 저장 시각 칸(줄 수가 아님)
 
 
 def sh(args, cwd=ROOT):
@@ -142,6 +143,10 @@ def counts(conn):
                 out[t] = {"*": conn.execute('SELECT COUNT(*) FROM "%s"' % t).fetchone()[0]}
         except sqlite3.Error:
             out[t] = None                                             # 못 셈
+    try:                                                              # 지난 판 저장 시각 — saved_at 은 날짜 없이 「HH:MM:SS」 라 그 값만으로 날을 못 가른다(qa 11-30)
+        out[SAVED] = {str(d): str(a) for d, a in conn.execute("SELECT day, saved_at FROM dt30")}   # → 앞 셈과 견줘 바뀐 날 = 다시 저장된 날
+    except sqlite3.Error:
+        out[SAVED] = None
     return out
 
 
@@ -160,7 +165,7 @@ def past(day, conn, now_counts):
     if prev is not None:
         for t, days in prev.items():
             cur = now_counts.get(t)
-            if days is None:
+            if days is None or t == SAVED:
                 continue
             if cur is None:
                 shrunk.append({"table": t, "day": "*", "before": sum(days.values()), "now": "표가 없거나 못 셈"})
@@ -171,14 +176,9 @@ def past(day, conn, now_counts):
                 m = cur.get(d, 0)
                 if m < n:
                     shrunk.append({"table": t, "day": d, "before": n, "now": m})
-    resaved = None
-    if conn is not None:
-        try:
-            d = "%s-%s-%s" % (day[:4], day[4:6], day[6:])
-            resaved = [r[0] for r in conn.execute("SELECT day FROM dt30 WHERE day < ? AND (saved_at LIKE ? OR saved_at LIKE ?) ORDER BY day",
-                                                   (day, d + "%", day + "%"))]
-        except sqlite3.Error:
-            resaved = None
+    resaved = None                                                    # None = 못 잼 · 첫 셈
+    if prev is not None and prev.get(SAVED) is not None and now_counts.get(SAVED) is not None:
+        resaved = sorted(d for d, a in prev[SAVED].items() if d < day and now_counts[SAVED].get(d, a) != a)
     return {"against": prev_path, "first": prev is None, "shrunk": shrunk, "resavedBoards": resaved}
 
 
@@ -216,15 +216,15 @@ def main(argv):
         n_pa = "첫 셈 — 견줄 것 없음"
     else:
         n_pa = "줄어든 날 %d곳" % len(p["shrunk"])
-    rs = "못 잼" if p is None or p["resavedBoards"] is None else ("%d날" % len(p["resavedBoards"]) + (("(" + " · ".join(p["resavedBoards"][:6]) + ")") if p["resavedBoards"] else ""))
+    rs = "첫 셈 — 견줄 것 없음" if p is not None and p["first"] else "못 잼" if p is None or p["resavedBoards"] is None else ("%d날" % len(p["resavedBoards"]) + (("(" + " · ".join(p["resavedBoards"][:6]) + ")") if p["resavedBoards"] else ""))
     line = ("%s 서버 바뀜 — 재시작 · 옮김(허락 표시) %s · 개발 서버 새 코드 올라감 %s · 서버 코드 커밋 %s · 룰 탭 저장 %s · 지난 기록 %s · 지난 판 다시 저장 %s · 보고 logs/server-watch/%s.json%s"
             % (day, n_re, n_ld, n_cm, n_ru, n_pa, rs, day, (" · " + err) if err else ""))
     print(line)
     for x in (r["byLog"] or []):
         print("  재시작 · 옮김 %s %s(%s) %s" % (x["at"], x["who"], x["folder"], x["what"]))
     print("  지금 뜬 때 — " + " · ".join("%s %s" % (k, v or "못 잼") for k, v in r["liveSince"].items()))
-    for x in (c["loads"] or []):
-        print("  새 코드 %s %s" % (x["at"], x["code"]))
+    for i, x in enumerate(c["loads"] or []):
+        print("  %s %s %s" % ("그날 처음 코드" if not i else "새 코드", x["at"], x["code"]))
     for b, v in c["commits"].items():
         for x in (v or []):
             print("  커밋(%s) %s %s %s%s" % (b, x["at"], x["hash"], x["title"][:50], (" · 카드: " + x["card"]) if x["card"] else ""))
