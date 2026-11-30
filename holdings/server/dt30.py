@@ -2019,6 +2019,7 @@ def combo_buy_fill(proxy, b):
     def first_seen(r, cand):
         """서버가 칩을 실제로 붙인 시각으로 — 조합마다 그 칩들이 다 찬 때(가장 늦게 붙은 칩) · 가장 이른 조합(같으면 칩 많은 · 승률 높은 것)."""
         seen = chip_seen(log.get(r["code"]), open_s, pre, smode)
+        raw = dict(seen)                               # 서버가 실제로 붙인 시각(봉 끝으로 당기기 전) — 같은 다 찬 초면 이것이 이른 것 위(재권님 「처음 들어온 순서대로 정렬해줘」 11-30 14:0x)
         dt = o_dec.get(r["code"])
         if dt and seen.get("초반상승") and dt <= seen["초반상승"] <= _hhmm(o + open_rise_until()) + ":59":
             seen["초반상승"] = dt                       # 정한 봉 끝 ≤ 붙인 시각 · 받기 창(첫 봉 먼저 받기) 안에 붙은 것만 — 그 뒤 붙은 것은 붙인 시각 그대로   # 판에 든 때는 안 섞음 — 조합 된 때는 그 조합의 마지막 칩이 찬 때 하나(재권님 「판에 처음든때를 칩 조합으로 하면 칩조합의 마지막 칩이 찬때여야」 11-30 10:0x)
@@ -2034,6 +2035,7 @@ def combo_buy_fill(proxy, b):
         if best is None:
             return None
         _, k, ch, t, cat = best
+        rt = max(raw.get(c) or t for c in ch)
         if t < p1s:
             px, src = _p9(r), "9시 1분 값"             # 장 전 · 여는 분에 다 참 — 9시 1분 값
         else:
@@ -2043,7 +2045,7 @@ def combo_buy_fill(proxy, b):
                 px = (r.get("seenPx") or {}).get(t) or (r.get("chipPx") or {}).get(t[:5])
                 src = "그 순간 본 값" if (r.get("seenPx") or {}).get(t) else ("그 분 1분봉 종가" if px else "산 값 없음")
         bt = max(t, p1s)[:5]
-        return {"key": k, "chips": ch, "at": t, "buyAt": bt, "px": px, "src": src, "upPct": ups.get(k), "chipAt": cat}
+        return {"key": k, "chips": ch, "at": t, "seenAt": rt, "buyAt": bt, "px": px, "src": src, "upPct": ups.get(k), "chipAt": cat}
 
     def first(r, ev, cand):
         """그 줄이 cand 조합 중 하나를 처음 품은 순간 — {key · chips · at · buyAt · px · src · upPct} | None."""
@@ -5093,7 +5095,8 @@ def _buy_combo(proxy, bb, o, R, now_m, on, tmin):
         src = str(B.get("src") or "")
         rise = (B["px"] / op - 1) * 100 if op and B.get("px") and not ("어림" in src or "대체" in src) else None
         sec = str(B.get("at") or "") if seen_on else ""   # 조합이 다 찬 시각(초까지) — 같은 분이면 먼저 찬 것 위(재권님 「다 찬 시각을 기록해놔야하고 이걸 우선순위로」 11-30)
-        got.append(((at, sec, -(B.get("upPct") if isinstance(B.get("upPct"), (int, float)) else -1e9), -(rise if rise is not None else -1e9), -(r.get("rise") if isinstance(r.get("rise"), (int, float)) else -1e9), -(r.get("cap") or 0)),
+        sec2 = str(B.get("seenAt") or B.get("at") or "") if seen_on else ""   # 같은 초면 서버가 칩을 실제로 붙인 시각이 이른 것 위(재권님 「처음 들어온 순서대로 정렬해줘」 11-30 14:0x)
+        got.append(((at, sec, sec2, -(B.get("upPct") if isinstance(B.get("upPct"), (int, float)) else -1e9), -(rise if rise is not None else -1e9), -(r.get("rise") if isinstance(r.get("rise"), (int, float)) else -1e9), -(r.get("cap") or 0)),
                     r, {"kind": "조합", "at": _hhmm(at), "chipAt": str(B.get("at") or "")[:5] or _hhmm(tm_), "turn": _turn_at(r, max(1, at - o)),
                         "rise": round(rise, 2) if rise is not None else None, "px": B.get("px"), "combo": B.get("key"),
                         "pxWhy": None if B.get("px") else "매수값 미확인",
@@ -5119,7 +5122,7 @@ def _buy_rule_meta(proxy, b):
                             "turnOn": on, "turnMin": tmin, "chipOff": sorted(cf[0]), "subOff": sorted(cf[1]), "chipCols": sorted(cf[2]) if cf[2] is not None else None, "def": {"ruleMin": RULE_MIN_DEF, "turnOn": TURN_ON_DEF, "turnMin": TURN_MIN_DEF, "top": TOP_DEF},
                             "order": [{"code": r["code"], "name": r.get("name"), **r["buyRule"]} for r in rows],
                             "sent": (b["meta"].get("tgBuy") or {}), "combo": _set_val("comboOn") is True,
-                            "comboNote": "조합으로 사기(combo true) 날은 위 칩 N개 차례 대신 — 고른 조합이 된 분(9시 1분 앞이면 9시 1분) → 같은 분이면 맞은 조합 승률(upPct) 높은 것 → 그 분 산 값의 시가 대비 상승률 → 초반상승 % → 시가총액 · 9시 30분 전 · 산 값이 안 나오면 「매수값 미확인」 으로 삼 · 유통 대비 거래 문턱은 넘은 분으로 미룸(못 넘었으면 조합 된 때) · 고른 조합은 meta.comboPick(표가 없으면 안 보냄)",
+                            "comboNote": "조합으로 사기(combo true) 날은 위 칩 N개 차례 대신 — 고른 조합이 된 분(9시 1분 앞이면 9시 1분) → 같은 분이면 조합 다 찬 초(comboBuy.at) 이른 것 → 같으면 칩을 실제로 붙인 시각(comboBuy.seenAt) 이른 것 → 같으면 맞은 조합 승률(upPct) 높은 것 → 그 분 산 값의 시가 대비 상승률 → 초반상승 % → 시가총액 · 9시 30분 전 · 산 값이 안 나오면 「매수값 미확인」 으로 삼 · 유통 대비 거래 문턱은 넘은 분으로 미룸(못 넘었으면 조합 된 때) · 고른 조합은 meta.comboPick(표가 없으면 안 보냄)",
                             "note": "서버가 보내는 차례(order) — 기준 시각 전 칩 N개 찬 순(그 분 유통 대비 거래 조건) · 기준 시각에 모자라면 칩 N−1 종목 상승률 순 · 위에서 상위 top 종목까지만 · 끈 칩은 셈 칸 chipOff · subOff · chipCols 대로 · sent 는 실제로 보낸 것"}
 
 
