@@ -388,14 +388,35 @@ def summary(proxy, days=DAYS_DEFAULT):
     today = _now().strftime("%Y%m%d")
     key = (tuple((d, zlib.crc32(raw.encode("utf-8"))) for d, raw in got), fee, json.dumps(rule, sort_keys=True, default=str), end,
            dt30.buy_need(), dt30.buy_until(), dt30.buy_mode(), dt30.cap_min_eok(), tuple(dt30.ov_chips()),
-           zlib.crc32(json.dumps(sorted(caps.items()), default=str).encode()), _status["at"], _status["error"])
+           zlib.crc32(json.dumps(sorted(caps.items()), default=str).encode()), _status["error"])
+    # 쌓기 고리가 1분마다 찍는 시각(_status at)은 열쇠에 안 넣음 — 쌓인 줄이 바뀌면 위 crc 가 바뀐다 · 넣으면 1분마다 다시 셈(재권님 「응」 11-30 18:1x)
+    live = any(d >= today for d, _ in got) and _now().strftime("%H%M") < end   # 오늘 줄이어도 매도 시각이 지나면 봉이 안 바뀜 — 지난 날처럼 들고 있음
     with _memo_lock:
-        if _sum_memo["key"] == key and (not any(d >= today for d, _ in got) or time.time() - _sum_memo["at"] < SUM_LIVE_SEC):
-            return _sum_memo["val"]
+        if _sum_memo["key"] == key and (not live or time.time() - _sum_memo["at"] < SUM_LIVE_SEC):
+            return _with_filled(_sum_memo["val"])
     val = _summary(proxy, got, fee, rule, end, caps, today)
     with _memo_lock:
         _sum_memo.update(key=key, val=val, at=time.time())
-    return val
+    return _with_filled(val)
+
+
+def _with_filled(val):
+    """들고 있던 셈에 지금 쌓기 시각만 얹어 냄 — 들고 있는 값은 안 고침(여럿이 함께 씀)."""
+    out, meta = val
+    return out, dict(meta, filledAt=_status["at"], error=_status["error"])
+
+
+def warm(proxy):
+    """서버가 뜬 뒤 한 번 — 기본 날 수로 미리 셈해 메모리에 들고 있음(저장 안 함) · 첫 화면 부름이 30날 1분봉을 다 읽어 8초 걸리던 것(11-30 18:0x 8765 잼)."""
+    def run():
+        time.sleep(90)                                 # 쌓기 고리 첫 바퀴(45초 뒤) 다음
+        try:
+            t = time.time()
+            summary(proxy)
+            print("  [단타 승률] 미리 셈 %.1f초" % (time.time() - t), flush=True)
+        except Exception as e:
+            print("  [단타 승률] 미리 셈 못 함 — %s" % proxy.safe_message(e, 120), flush=True)
+    threading.Thread(target=run, daemon=True, name="dt30-win-warm").start()
 
 
 def _day_bars(proxy, day, codes, end, today):
@@ -405,7 +426,7 @@ def _day_bars(proxy, day, codes, end, today):
     if hit is not None:
         return hit
     bars = dt30.bars_get(proxy, day, codes, "0900", end)
-    if day < today:
+    if day < today or _now().strftime("%H%M") >= end:   # 오늘도 매도 시각이 지나면 그 창 봉은 안 바뀜
         with _memo_lock:
             _bars_memo[k] = bars
             while len(_bars_memo) > BARS_MEMO_DAYS:
