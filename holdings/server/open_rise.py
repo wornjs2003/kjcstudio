@@ -49,7 +49,7 @@ KST = timezone(timedelta(hours=9))
 
 BAR_MIN = 1              # 첫 봉의 길이(분) — 첫 1분봉(09:00~09:01) · 재권님 「초반상승을 첫 1분봉으로」 → 문턱 「나」 1.5%(11-18 20:0x · 그날 1분봉으로 센 하루 평균 40종목 — 5분봉 2% 셈과 비슷)
 BAR_PERIOD = "1m"        # 그 봉을 읽는 기간 — 5분봉을 받을 때 1분봉도 함께 저장된다(kis_proxy get_chart · 2026-11-11)
-RISE_BANDS = (3000, 5000, 10000, 50000, 100000, 500000)   # 초반상승 문턱 시가총액 구간 아래 끝(억원) — 칩 룰 표 열쇠 risePct<아래 끝> · 아래 끝 넣음 · 위 끝 뺌 · 맨 아래보다 작으면 첫 구간
+RISE_BANDS = tuple(b for b, _n in chip_rules.RISE_BANDS)   # 초반상승 문턱 시가총액 구간 아래 끝(억원) — 칩 룰 표 한 곳(chip_rules.RISE_BANDS) · 아래 끝 넣음 · 위 끝 뺌 · 맨 아래보다 작으면 첫 구간
 RISE_PCT = chip_rules.RULES["초반상승"]["risePct3000"][0]   # 기본값(1.5%) — 구간마다 chip_rules.get(「초반상승」, risePct<아래 끝>) · 재권님 구간별(11-30)
 
 
