@@ -166,8 +166,21 @@ export function mountClaudeRail() {
   const body = panel.querySelector('.kh-rail-body');
   const st = panel.querySelector('.kh-rail-st');
   const input = panel.querySelector('.kh-rail-in textarea');
-  /* 글이 늘면 칸도 늘림 — 몇 줄까지인지는 CSS max-height 한 곳 · 넘으면 칸 안에서 스크롤 */
-  const fit = () => { input.style.height = 'auto'; input.style.height = `${input.scrollHeight + input.offsetHeight - input.clientHeight}px`; };
+  /* 한 줄 높이는 화면마다 옛 한 줄 칸(input)과 같게 — 글꼴 · 글자 크기가 화면마다 달라 숫자로 못 박는다(qa 11-30 — 홀딩스 41.3 → 43.1px).
+     처음 보일 때 같은 모양의 숨은 input 을 재어 줄 높이로 삼고, 여섯 줄 넘으면 칸 안 스크롤 · 못 재면 CSS 값(line-height · max-height) 그대로 */
+  let lineH = 0;
+  const measure = () => {
+    if (lineH || !input.offsetHeight) return;
+    const probe = document.createElement('input');
+    probe.type = 'text'; probe.placeholder = input.placeholder; probe.style.cssText = 'position: absolute; visibility: hidden;';
+    input.parentElement.append(probe);
+    const h = parseFloat(getComputedStyle(probe).height); probe.remove();   // 소수까지(offsetHeight 는 반올림 · 배율 안 탐)
+    const cs = getComputedStyle(input), ex = parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth) + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+    if (h > ex) { lineH = h - ex; input.style.lineHeight = `${lineH}px`; input.style.maxHeight = `${lineH * 6 + ex}px`; }
+  };
+  /* 글이 늘면 칸도 늘림 */
+  const fit = () => { measure(); input.style.height = ''; if (input.scrollHeight > input.clientHeight) input.style.height = `${input.scrollHeight + input.offsetHeight - input.clientHeight}px`; };   // 한 줄이면 높이를 안 줌(옛 칸과 소수까지 같게)
+  new ResizeObserver(() => { if (!lineH) fit(); }).observe(input);   // 접힌 창이 처음 열려 보일 때 잼
   const sendBtn = panel.querySelector('.kh-rail-send');
   const ordBtn = panel.querySelector('.kh-rail-ord');
   let ordOn = false;
@@ -273,10 +286,10 @@ export function mountClaudeRail() {
   const send = () => (ordOn ? order(input.value) : ask(input.value));
   ordBtn.addEventListener('click', () => { setOrd(!ordOn); input.focus(); });
   sendBtn.addEventListener('click', send);
-  /* 엔터는 보내기 · 컨트롤+J 는 줄바꿈(맥 Claude Code 와 같게 — 재권님 「컨트롤 j 가 줄바꿈 으로 해줘. 맥키보드랑 똑같이」 11-30 15:0x) · 한글 조합 중 엔터는 안 보냄 */
+  /* 엔터는 보내기 · 컨트롤+J 는 줄바꿈(맥 Claude Code 와 같게 — 재권님 「컨트롤 j 가 줄바꿈 으로 해줘. 맥키보드랑 똑같이」 11-30 15:0x) · 한글 조합 중 엔터는 안 보냄 · 한글 자판이어도 잡히게 자판 자리(KeyJ)로도 봄(qa) */
   input.addEventListener('keydown', (e) => {
     if (e.isComposing) return;
-    if (e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'j' || e.key === 'J')) { e.preventDefault(); input.setRangeText('\n', input.selectionStart, input.selectionEnd, 'end'); fit(); return; }
+    if (e.ctrlKey && !e.metaKey && !e.altKey && (e.code === 'KeyJ' || e.key === 'j' || e.key === 'J')) { e.preventDefault(); input.setRangeText('\n', input.selectionStart, input.selectionEnd, 'end'); fit(); return; }
     if (e.key === 'Enter') { e.preventDefault(); send(); }
   });
   input.addEventListener('input', fit);
