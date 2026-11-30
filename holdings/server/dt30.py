@@ -160,7 +160,7 @@ def chips_now(proxy, cfg, early=True, pre=False):
     """지금 걸린 칩 — ({코드: {이름, 칩 집합}}, 못 받은 칩 이름 목록, 시가총액 {코드: 억원}).
     pre — 09:00 전: PRE_WAIT 칩(매수 · 초반상승)과 볼린저는 안 부르고 못 받음에도 안 넣는다(build 가 meta.wait 로) · VI·급등 은 장 전 것(pre_vi_surge)."""
     import dart, docstore, intraday_alerts, open_rise, pre_flow, signal_watch
-    uni = dart.universe_rows(None)
+    uni = dart.universe_rows_on(_now().strftime("%Y%m%d"))   # 그날 장 열기 전 목록(전일 종가 기준 · 11-30)
     cap = {r["stock_code"]: r["market_cap"] for r in uni}
     mkt = {r["stock_code"]: r["market"] for r in uni}
     try:                                   # 순위 목록 밖은 KIS 종목 마스터(nxt_pre 가 받아 둔 전 종목 시장 표)로 채운다
@@ -351,7 +351,7 @@ def drop_small(proxy, b):
     """그날 판(굳힌 줄 포함)에서 시가총액 문턱 밖 종목을 뺀다 — 감시 목록에 없거나 문턱 아래 · 감시 목록을 못 읽으면 안 뺌.
     뺀 줄은 meta.capDrop [{code, name, at}] 에 남기고 남은 줄 rank 를 다시 1부터 → 뺀 수(재권님 「빼고 굳힌거에도 빠져야돼」 11-23)."""
     import dart
-    cap = {r["stock_code"]: r["market_cap"] for r in dart.universe_rows(None)}
+    cap = {r["stock_code"]: r["market_cap"] for r in dart.universe_rows_on(b["day"])}   # 그날 전일 종가 기준(11-30)
     if not cap:
         return 0
     lo = cap_min_eok()
@@ -3606,7 +3606,7 @@ def vol_past_attach(proxy, day, b):
     prev = (_trade_days(proxy, day, 1) or [None])[0]
     if not prev:
         return None
-    cap = {r["stock_code"]: r["market_cap"] for r in dart.universe_rows(None)}
+    cap = {r["stock_code"]: r["market_cap"] for r in dart.universe_rows_on(day)}   # 그날 전일 종가 기준(11-30)
     for r in b.get("rows") or []:
         cap.setdefault(r.get("code"), r.get("cap"))   # 감시 목록에서 빠진 종목도 판 줄에 적힌 시가총액으로(판 줄만 보므로 문턱은 안 다시 봄)
     codes = {r.get("code") for r in b.get("rows") or []}
@@ -3668,7 +3668,7 @@ def vol_past_sweep(proxy, today):
 def rebuild(proxy, day, prev, cfg=None):
     """day 의 09:06 판을 쌓인 값으로 다시 센다(prev = 앞 거래일). 5분봉이 없으면 None. cfg 를 주면 VI 를 KIS 에서 받는다."""
     import auto_watch, company_profile, dart, intraday_alerts, market_hours, open_rise, pre_flow
-    uni = dart.universe_rows(None)
+    uni = dart.universe_rows_on(day)                   # 그날 전일 종가 기준(11-30)
     cap = {r["stock_code"]: r["market_cap"] for r in uni}
     if not cap:
         return None                                    # 감시 목록을 못 읽으면 다시 짓지 않는다 — 다 「시총 모름」 으로 빠진 빈 판이 allRows 로 굳지 않게(개념정의 덧 11-23)
@@ -4110,7 +4110,7 @@ def us_live_fill(proxy, day, b):
     import dart
     if not proxy.marketdb.writable():
         return None
-    cap = {r["stock_code"]: r["market_cap"] for r in dart.universe_rows(None)}
+    cap = {r["stock_code"]: r["market_cap"] for r in dart.universe_rows_on(day)}   # 그날 전일 종가 기준(11-30)
     if not cap:
         return None
     uh, why = us_strong(proxy, day, [c for c, v in cap.items() if v is not None and v >= cap_min_eok()])
@@ -4154,7 +4154,7 @@ def money_log_fill(proxy, day, b):
     if not proxy.marketdb.writable():
         return None
     ch = money_chip.CHIP
-    cap = {r["stock_code"]: r["market_cap"] for r in dart.universe_rows(None)}
+    cap = {r["stock_code"]: r["market_cap"] for r in dart.universe_rows_on(day)}   # 그날 전일 종가 기준(11-30)
     if not cap:
         return None
     o = _hhmm(_open_min(proxy, day, b))
@@ -5437,7 +5437,7 @@ def board(proxy, day=None, cfg=None):
         miss = [r for r in b.get("rows") or [] if r.get("cap") is None or not r.get("market") or not r.get("sector")]
         if miss:
             import company_profile
-            uni = {u["stock_code"]: dict(u) for u in dart.universe_rows(None)}   # sqlite3.Row — get 이 없어 dict 로(qa 걸림)
+            uni = {u["stock_code"]: dict(u) for u in dart.universe_rows_on(b["day"])}   # sqlite3.Row — get 이 없어 dict 로(qa 걸림)
             sec = company_profile.sectors()
             for r in miss:
                 u = uni.get(r["code"]) or {}

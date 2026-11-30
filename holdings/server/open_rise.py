@@ -126,7 +126,7 @@ def decided_at(proxy, day, codes, open_min):
     wr = window_rise(proxy, day, codes, open_min, n, fresh_check=today)
     at = "%02d:%02d:00" % divmod(open_min + n, 60)
     import dart
-    cap = {r["stock_code"]: r["market_cap"] for r in dart.universe_rows(None)} if wr else {}
+    cap = {r["stock_code"]: r["market_cap"] for r in dart.universe_rows_on(day)} if wr else {}   # 그날 전일 종가 기준(11-30)
     return {c: at for c, p in wr.items() if p >= rise_pct_of(cap.get(c))}   # 그 종목 시가총액 구간 문턱(11-30)
 
 
@@ -144,7 +144,7 @@ def _universe(proxy):
     with proxy._db_lock, proxy.db_conn() as conn:
         corps = {r[0] for r in conn.execute("SELECT stock_code FROM dart_corps WHERE stock_code <> ''")}
     out, etf = [], 0
-    for r in dart.universe_rows(None):
+    for r in dart.universe_rows_on(datetime.now(KST).strftime("%Y%m%d")):   # 그날 장 열기 전 목록(전일 종가 기준 · 11-30)
         code = r["stock_code"] or ""
         if not (code.isdigit() and len(code) == 6):
             continue
