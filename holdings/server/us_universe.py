@@ -24,6 +24,7 @@ import zipfile
 from datetime import datetime
 
 import dart
+import list_batch
 import marketdb
 from dart import KST
 from secrets_guard import safe_message
@@ -79,10 +80,12 @@ _lock = threading.Lock()
 
 
 def db_init():
-    dart.db_init()                       # index_members · sync_meta 는 dart 가 만든다
+    dart.db_init()                       # index_members · sync_meta 는 dart 가 만든다(index_members 쌓는 표도)
     with dart._db_lock, dart.db_conn() as conn:
         for sql in SCHEMA:
             conn.execute(sql)
+        if marketdb.writable():
+            list_batch.ensure(conn, "us_symbols")      # 미국 종목 목록은 쌓기만(us_symbols_hist) · 읽기는 us_symbols_now(11-30 · list_batch)
 
 
 def _get(url, timeout=20):
@@ -164,10 +167,8 @@ def refresh():
             break
     if syms:
         with dart._db_lock, dart.db_conn() as conn:
-            conn.execute("DELETE FROM us_symbols")
-            conn.executemany(
-                "INSERT OR REPLACE INTO us_symbols (symbol, excd, name_ko, name_en, kind, updated_at)"
-                " VALUES (?, ?, ?, ?, ?, ?)", [s + (now,) for s in syms])
+            list_batch.save(conn, "us_symbols", ("symbol", "excd", "name_ko", "name_en", "kind", "updated_at"),
+                            list({s[0]: s + (now,) for s in syms}.values()), at=now)   # 갈아끼우지 않고 벌 하나로 더함(11-30 「지우는것도 절대 안된다」)
         out["symbols"] = len(syms)
     known = symbol_map()
     out["missing"] = []
@@ -182,10 +183,8 @@ def refresh():
         # 한글 이름이 있으면 그것을 쓴다 — 국내 구성종목도 한글 이름으로 들어 있다
         rows = [(s, index_code, (known.get(s) or {}).get("name_ko") or n, now) for s, n in members]
         with dart._db_lock, dart.db_conn() as conn:
-            conn.execute("DELETE FROM index_members WHERE index_code = ?", (index_code,))
-            conn.executemany(
-                "INSERT INTO index_members (stock_code, index_code, name, updated_at) VALUES (?, ?, ?, ?)",
-                rows)
+            list_batch.save(conn, "index_members", ("stock_code", "index_code", "name", "updated_at"),
+                            rows, part=index_code, at=now)   # 지수마다 벌 하나로 더함 · 갈아끼우지 않음(11-30)
         out[index_code] = len(members)
         out["missing"] += [s for s, _ in members if s not in known]
     if out.get("symbols") and out.get(NDX100) and out.get(SPX500):
@@ -197,7 +196,7 @@ def symbol_map():
     """{티커: {"excd", "name_ko", "name_en", "kind"}} — 시세를 부를 때 거래소 코드를 여기서 찾는다."""
     with dart._db_lock, dart.db_conn() as conn:
         try:
-            rows = conn.execute("SELECT symbol, excd, name_ko, name_en, kind FROM us_symbols").fetchall()
+            rows = conn.execute("SELECT symbol, excd, name_ko, name_en, kind FROM %s" % list_batch.src(conn, "us_symbols")).fetchall()
         except Exception:
             return {}                    # 아직 표가 없다(읽기 전용 서버가 먼저 떴을 때)
     return {r["symbol"]: {"excd": r["excd"], "name_ko": r["name_ko"],
@@ -227,7 +226,7 @@ def in_premarket(now=None):
 def members(index_code=NDX100):
     """그 묶음의 티커 목록 (지수 구성 표 순서 그대로)."""
     with dart._db_lock, dart.db_conn() as conn:
-        rows = conn.execute("SELECT stock_code FROM index_members WHERE index_code = ?",
+        rows = conn.execute("SELECT stock_code FROM %s WHERE index_code = ?" % list_batch.src(conn, "index_members"),
                             (index_code,)).fetchall()
     return [r["stock_code"] for r in rows]
 

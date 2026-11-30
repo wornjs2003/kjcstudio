@@ -47,6 +47,7 @@ from datetime import datetime, timedelta, timezone
 # 파일을 안전하게 쓴다 — 쓰다 죽어도 옛 내용이 남는다 (2026-09-22)
 from docstore import write_json_atomic
 import docstore
+import list_batch
 import marketdb
 import re
 import signal_watch
@@ -2669,7 +2670,7 @@ def _daily_strong(cfg):
     names = {}
     try:
         with dart._db_lock, dart.db_conn() as conn:
-            for r in conn.execute("SELECT stock_code, index_code, name FROM index_members"):
+            for r in conn.execute("SELECT stock_code, index_code, name FROM %s" % list_batch.src(conn, "index_members")):
                 names.setdefault(r["index_code"], []).append((r["stock_code"], r["name"]))
     except Exception:
         names = {}
@@ -7048,8 +7049,8 @@ def _dwmy_codes():
     try:
         with dart._db_lock, dart.db_conn() as conn:
             rows = conn.execute(
-                "SELECT DISTINCT stock_code FROM index_members WHERE index_code IN (%s) "
-                "ORDER BY stock_code" % ",".join("?" * len(codes)), codes).fetchall()
+                "SELECT DISTINCT stock_code FROM %s WHERE index_code IN (%s) "
+                "ORDER BY stock_code" % (list_batch.src(conn, "index_members"), ",".join("?" * len(codes))), codes).fetchall()
         return [r["stock_code"] for r in rows]
     except Exception:
         return []
