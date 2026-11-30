@@ -3706,6 +3706,69 @@ def vol_past_sweep(proxy, today):
     return k
 
 
+def _vi_day_get(proxy, day, codes):
+    """쌓인 VI → {code: [(「HHMMSS」, 발동가 | None) …] 시각 순} · 그날 받아 둔 기록이 없으면(vi_day_meta 에 그날 없음 · 표 없음 · 못 읽음) None.
+    vi_days.py 가 날마다 KIS 「VI 현황」 을 받아 vi_day 에 쌓는다 — 지난 판 다시 짓기는 이것을 읽고 증권사에 다시 묻지 않는다."""
+    try:
+        with proxy.db_conn() as conn:
+            if not conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'vi_day_meta'").fetchone():
+                return None
+            if not conn.execute("SELECT 1 FROM vi_day_meta WHERE day = ? AND error IS NULL", (day,)).fetchone():
+                return None
+            out = {}
+            if codes:
+                for c, at, px, up in conn.execute("SELECT code, at, price, up FROM vi_day WHERE day = ? AND code IN (%s) ORDER BY at" % ",".join("?" * len(codes)),
+                                                  [day] + list(codes)).fetchall():
+                    out.setdefault(c, []).append((str(at or "").strip().zfill(6), float(px) if px else None, None if up is None else bool(up)))
+            return out
+    except Exception:
+        return None
+
+
+def _vi_events_get(proxy, day, codes):
+    """장중 VI 기록(vi_events — intraday_alerts 가 정규장 동안 쌓음) → {code: [「HHMMSS」 …] 시각 순} · 못 읽으면 {}."""
+    try:
+        with proxy.db_conn() as conn:
+            if not codes or not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'vi_events'").fetchone():
+                return {}
+            out = {}
+            for c, at in conn.execute("SELECT code, at FROM vi_events WHERE day = ? AND code IN (%s) ORDER BY at" % ",".join("?" * len(codes)),
+                                      [day] + list(codes)).fetchall():
+                out.setdefault(c, []).append(str(at or "").replace(":", "").strip().zfill(6)[:6])
+            return out
+    except Exception:
+        return {}
+
+
+_VA_SCHEMA = "CREATE TABLE IF NOT EXISTS dt30_vi_asked (day TEXT, code TEXT, at TEXT, n INTEGER, PRIMARY KEY (day, code))"   # 지난 판 다시 짓기가 KIS 에 VI 를 물어 둔 종목 — 답이 0건이어도 적어 다시 안 물음(더하기만)
+
+
+def _vi_asked(proxy, day):
+    """그날 VI 를 이미 물어 둔 종목 집합 — 표가 없거나 못 읽으면 빈 집합(그때는 쌓인 기록에 없는 종목을 물음)."""
+    try:
+        with proxy.db_conn() as conn:
+            if not conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'dt30_vi_asked'").fetchone():
+                return set()
+            return {r[0] for r in conn.execute("SELECT code FROM dt30_vi_asked WHERE day = ?", (day,)).fetchall()}
+    except Exception:
+        return set()
+
+
+def _vi_keep(proxy, day, code, out):
+    """다시 짓기가 KIS 에 물은 VI 답을 vi_day 에 더하고(vi_days._put 한 셈 · 쌓기만 표) 물어 둔 종목에 적는다 — 쓰는 서버만 · 못 쓰면 다음에 또 물음."""
+    try:
+        if not proxy.marketdb.writable():
+            return
+        import vi_days
+        reg = vi_days._reg_of(proxy, day)
+        with proxy._db_lock, proxy.db_conn() as conn:
+            n = sum(vi_days._put(conn, day, r, reg) for r in out or [])
+            conn.execute(_VA_SCHEMA)
+            conn.execute("INSERT OR IGNORE INTO dt30_vi_asked (day, code, at, n) VALUES (?,?,?,?)", (day, code, _now().strftime("%Y-%m-%d %H:%M:%S"), n))
+    except Exception as e:
+        print("  [단타 30] 물은 VI 못 쌓음 %s %s — %s" % (day, code, type(e).__name__), flush=True)
+
+
 def rebuild(proxy, day, prev, cfg=None):
     """day 의 09:06 판을 쌓인 값으로 다시 센다(prev = 앞 거래일). 5분봉이 없으면 None. cfg 를 주면 VI 를 KIS 에서 받는다."""
     import auto_watch, company_profile, dart, intraday_alerts, market_hours, open_rise, pre_flow
@@ -3783,14 +3846,52 @@ def rebuild(proxy, day, prev, cfg=None):
             put(c, "VI·급등", "급등", surgeAt=first[:2] + ":" + first[2:] + "~", surgeApprox=True)   # 5분봉이라 그 봉 시작 시각(5분 단위 어림 · 「~」)
             if c not in pv:
                 approx_base["급등"] += 1                   # 어림 종가(앞 날 5분봉)로 센 급등
-    if cfg:                                                # VI — KIS 「VI 현황」 에 날짜 · 종목을 넣으면 그 종목의 그날 VI(최근 것부터 30건)가 온다(19:4x 잼)
-        vt = "%02d%02d00" % _sh(PAST_LATE, off)
-        probe = []
-        for c, d in bars.items():
-            base = base_of(c)
-            hi = max([d[hm][1] for hm in vi_bars if hm in d and d[hm][1]] or [0])
-            if base and hi and (hi / base - 1) * 100 >= VI_PROBE_PCT:
-                probe.append(c)                        # BUY_LATE 까지 VI_PROBE_PCT % 도 안 오른 종목은 묻지 않는다(상승 VI 문턱 아래)
+    vt = "%02d%02d00" % _sh(PAST_LATE, off)
+    probe = []
+    for c, d in bars.items():
+        base = base_of(c)
+        hi = max([d[hm][1] for hm in vi_bars if hm in d and d[hm][1]] or [0])
+        if base and hi and (hi / base - 1) * 100 >= VI_PROBE_PCT:
+            probe.append(c)                            # BUY_LATE 까지 VI_PROBE_PCT % 도 안 오른 종목은 안 본다(상승 VI 문턱 아래 · 묻던 때와 같은 종목)
+    # VI — 쌓인 기록(vi_days.py 가 날마다 받아 둔 vi_day)으로 셈 · 증권사에는 쌓인 기록에도 「물어 둔 종목」 표에도 없는 종목만 한 번 묻고 그 답도 쌓는다(다음부터 안 물음)
+    #   (재권님 「이미 다 받은 서버데이터를 왜 또 다시 물어봐 · 있는 정보에서 계산만 다시해야지」 · 「vi도 언제 발동하는지 쌓아노라고 했잖아」 11-30 19:0x)
+    vi_kept = _vi_day_get(proxy, day, probe)
+    asked = _vi_asked(proxy, day) if vi_kept is not None else set()
+    have_c = [c for c in probe if vi_kept is not None and (c in vi_kept or c in asked)]
+    ask_codes = [c for c in probe if c not in set(have_c)]
+    if not ask_codes and "VI" in missing:
+        missing.remove("VI")
+    lo_ = S("0900") + "00"
+    for c in have_c:
+        hs = [r for r in vi_kept.get(c) or [] if lo_ <= r[0] <= vt and r[2] is not False]   # 시각 순 · 그날 그 종목 오르는 VI 중 가장 이른 것(묻던 때 「상승」 갈래와 같게)
+        if hs:
+            h0, p0 = hs[0][0], hs[0][1]
+            at0 = "%s:%s:%s" % (h0[0:2], h0[2:4], h0[4:6])
+            put(c, "VI·급등", "VI", viAt=at0, viPx={"at": at0, "px": p0, "src": "vi"} if p0 else None)
+            if c not in pv:
+                approx_base["VI"] += 1
+    if ask_codes:                                          # 쌓인 날 기록(vi_day)에 없는 종목 — 장중 VI 기록(vi_events) → 전에 지은 그날 판에 적힌 VI(그때 받은 답) 차례로 · 증권사에 다시 안 물음
+        ev = _vi_events_get(proxy, day, ask_codes)        # (재권님 「이걸 다시 왜 증권사에 물어보나」 11-30 19:3x)
+        old = {r["code"]: r for r in (((_load(proxy, day) or (None,))[0] or {}).get("rows") or []) if r.get("viAt") and "VI" in ((r.get("subs") or {}).get("VI·급등") or [])}
+        left = []
+        for c in ask_codes:
+            hs = [x for x in ev.get(c) or [] if lo_ <= x <= vt]
+            o_ = old.get(c)
+            if hs:
+                h0 = hs[0]
+                at0 = "%s:%s:%s" % (h0[0:2], h0[2:4], h0[4:6])
+                put(c, "VI·급등", "VI", viAt=at0, viPx=(o_ or {}).get("viPx") if (o_ or {}).get("viAt") == at0 else None)
+            elif o_ and lo_ <= o_["viAt"].replace(":", "") <= vt:
+                put(c, "VI·급등", "VI", viAt=o_["viAt"], viPx=o_.get("viPx"))
+            else:
+                left.append(c)
+                continue
+            if c not in pv:
+                approx_base["VI"] += 1
+        ask_codes = [c for c in left if c not in old and vi_kept is None]   # 그날 VI 를 한 번도 받은 적 없는 날(날 기록 · 판 둘 다 없음)만 남김
+        if not ask_codes and "VI" in missing:
+            missing.remove("VI")
+    if cfg and ask_codes:                                  # 그날 VI 를 받은 적이 아예 없는 날만 — KIS 「VI 현황」 에 물음(그 종목의 그날 VI 최근 것부터 30건 · 19:4x 잼) · 답은 vi_day 에 더하고 물어 둔 종목에 적음
 
         def ask(c):
             return c, proxy.kis_get(cfg, intraday_alerts.VI_PATH,
@@ -3800,13 +3901,14 @@ def rebuild(proxy, day, prev, cfg=None):
 
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=VI_WORKERS) as ex:      # 한 건 왕복이 1초 남짓이라 겹쳐 묻는다 — 초당 한도는 kis_get 이 지킨다
-            for fut in [ex.submit(ask, c) for c in probe]:
+            for fut in [ex.submit(ask, c) for c in ask_codes]:
                 try:
                     c, out = fut.result()
                 except Exception:
                     if "VI" not in missing:
                         missing.append("VI")
                     continue
+                _vi_keep(proxy, day, c, out)           # 받은 답은 쌓음(더하기만) · 물어 둔 종목에 적어 다음 다시 짓기는 안 물음
                 hs = sorted(((h, r) for h, r in ((str(r.get("cntg_vi_hour") or "").strip().zfill(6), r) for r in out if r.get("bsop_date") == day)
                              if S("0900") + "00" <= h <= vt), key=lambda x: x[0])   # 앞 0 이 빠진 시각(「93012」)도 맞게 견준다(qa 덧 11-18)
                 if hs:
@@ -4031,7 +4133,7 @@ def m1_fill(proxy, cfg, limit=BACKFILL_DAYS):
 
 SIG_SKIP = {("단타", "dayChips")}   # 판을 읽을 때만 쓰는 칸(하루 고정 칩 — chip_prec · 들고 남 읽기) — 판 짓기를 안 바꾸므로 지문에서 뺌(넣으면 「단타」 바뀜 → 지난 판 전부 다시 지음 · qa 11-26)
 RULE_GLOBAL = ("순위", "단타")   # 이 칸이 바뀌면 모든 칩이 바뀐 것으로 본다(시가총액 문턱 · 단타가 세는 칩 목록 · 하락 뺌)
-RULE_SETTLE_SEC = 600         # 룰 값이 바뀐 뒤 이만큼 더 안 바뀌면 지난 판을 다시 셈 — 룰 탭에서 값을 이어 고치실 때 판마다 여러 번 다시 짓지 않게(장중 · 넥장은 QUIET 로 미룸)
+RULE_SETTLE_SEC = 60          # 룰 값이 바뀐 뒤 이만큼 더 안 바뀌면 지난 판을 다시 셈 — 룰 탭에서 값을 이어 고치실 때 판마다 여러 번 다시 짓지 않게(11-30 · 600 → 60 · 장중에도 바로)
 
 
 def rule_sig(proxy):
@@ -5998,8 +6100,9 @@ def start(proxy):
                         _status["ruleSeen"], _status["ruleSeenAt"] = k, time.time()
                         if _status.get("ruleRan") is None:
                             _status["ruleRan"] = k   # 서버가 뜬 때 값 — 그날 되채우기가 이미 이 값으로 셈
-                    elif (filled == day and _status.get("ruleRan") != k and time.time() - _status["ruleSeenAt"] >= RULE_SETTLE_SEC
-                          and not (QUIET[0][0] * 60 + QUIET[0][1] <= hm < QUIET[1][0] * 60 + QUIET[1][1])):
+                    elif (_status.get("ruleRan") != k and time.time() - _status["ruleSeenAt"] >= RULE_SETTLE_SEC):
+                        # 장중 · 넥장에도 바로 — 다시 짓기는 쌓인 정보(1 · 5분봉 · 칩 기록 · 쌓인 VI)로만 셈하고 증권사에는 한 번도 안 물어 둔 종목 VI 만 물음(그 답도 쌓음)
+                        #   (재권님 「이미 다 받은 서버데이터를 왜 또 다시 물어봐 · 있는 정보에서 계산만 다시해야지」 · 「이미 그러라고 계속 말했잖아」 11-30 19:0x · 전에는 QUIET(20:10)까지 미룸)
                         _status["ruleRan"] = k
                         n = backfill(proxy, day)
                         print("  [단타 30] 칩 룰 값이 바뀌어 지난 판 %d일 다시 셈" % n, flush=True)
