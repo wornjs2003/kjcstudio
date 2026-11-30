@@ -328,14 +328,23 @@ const comboAutoSel = () => { const C = st.cbStat, S = st.set; if (!C || C.busy |
 // 저장된 칩 칸(서버 룰 문서 set.chipOff · subOff · chipCols — 서버 조합 표 · 매수 셈이 쓰는 값)과 지금 화면 칩을 바로 견줌 · 차례는 안 봄(11-27 재권님 「이거 왜 또 바뀐거지?」 → 「응 해」 — 화면을 연 때 값과 견주다 칩 칸이 뒤에 채워지며 갈려 서버 표를 안 쓰고 지난 판 35날을 다 받아 1분 넘게 「셈하는 중」)
 //   문서에 칩 칸이 없으면(옛 저장) 예전처럼 화면을 연 때 값과
 const chipsSaved = () => { const D = st.setSaved; if (!D || !Array.isArray(D.chipCols)) return st.chipSig == null || chipSig() === st.chipSig; const C = chipSave(), k = (x) => JSON.stringify([...(x || [])].map(String).sort()); return k(C.chipOff) === k(D.chipOff) && k(C.subOff) === k(D.subOff) && k(C.chipCols) === k(D.chipCols); };   // 켠 칩 · 하위 칩이 불러온(저장된) 그대로인가 — 서버 sig 글자와 견주면 칩 목록(장외 · 수급 등) 차이로 늘 갈렸음(qa 11-26 d58efb2 크로스 검수 · 서버 고르기는 저장 문서로 셈)
-const svPick = () => { const P = ((curD() || {}).meta || {}).comboPick, S = st.set; return !st.setDirty && S.comboAuto !== false && P && Array.isArray(P.keys) && P.keys.length && Number(S.comboUp) === Number(P.up) && Number(S.comboN) === Number(P.n) && chipsSaved() ? P : null; };
-const svKey = (k) => String(k || '').split(' + ').map(chipName).join(' + ');   // 서버 칩 이름 → 화면 이름
+// 한 번 셈하는 동안(같은 작업 안)만 기억 — 날짜 하나를 그릴 때 줄 · 분마다 같은 셈을 수천 번 되풀이해 4초 멈췄음(11-30 재권님 「1분봉이 있고 가격이 다 있는데 4초가 걸리는게 정상이 아닌거 같은데?」 → 「응」) · 작업이 끝나면 비워 칩 · 룰을 바꾸면 다음 그리기에서 새로 셈
+let tkN = 0, tkOn = false;
+const tick = () => { if (!tkOn) { tkOn = true; tkN++; queueMicrotask(() => { tkOn = false; }); } return tkN; };
+let svPM = {};
+const svPick = () => { const D = curD(), S = st.set, t = tick(); if (svPM.t === t && svPM.d === D && svPM.s === S && svPM.sv === st.setSaved && svPM.dirty === st.setDirty) return svPM.v;
+  const P = ((D || {}).meta || {}).comboPick; const v = !st.setDirty && S.comboAuto !== false && P && Array.isArray(P.keys) && P.keys.length && Number(S.comboUp) === Number(P.up) && Number(S.comboN) === Number(P.n) && chipsSaved() ? P : null;
+  svPM = { t, d: D, s: S, sv: st.setSaved, dirty: st.setDirty, v }; return v; };
+const svKeyM = new Map();
+const svKey = (k) => { k = String(k || ''); let v = svKeyM.get(k); if (v === undefined) { v = k.split(' + ').map(chipName).join(' + '); svKeyM.set(k, v); } return v; };   // 서버 칩 이름 → 화면 이름(이름 바꾸기 표는 고정이라 한 번 바꾼 것은 그대로)
 // 조합 승률 색(11-27 재권님 「90~100 은 보라색」 → 「응」 · 70~90 빨강 · 65~70 노랑) — 가르는 값은 서버 meta.comboPick.top(보라) · up(고르는 문턱) · low(노랑 아래 끝) · 못 받으면 칠하지 않음
 const cbPickM = () => ((curD() || {}).meta || {}).comboPick || {};
 const cbNum = (v) => { const x = v == null || v === '' ? NaN : Number(v); return Number.isFinite(x) ? x : null; };
 const cbUpRow = (key) => { const C = st.cbStat; if (!C || !Array.isArray(C.rows)) return null; const o = C.rows.find((x) => x.key === key); return o ? o.upPct : null; };
 const cbTier = (r, key) => { const B = r && r.comboBuy; if (B && B.tier) return B.tier === '보라' ? 'top' : ''; const t = cbNum(cbPickM().top), u = cbUpRow(key); return t != null && u != null && u >= t ? 'top' : ''; };   // 서버 comboBuy.tier 가 있으면 그것 · 없는 판(화면 셈)은 조합 표 오른 비율로
-const comboSel = () => { const P = svPick(); if (P) return new Set(P.keys.map(svKey)); return st.set.comboAuto !== false ? comboAutoSel() : new Set(Array.isArray(st.set.combos) ? st.set.combos : []); };
+let cbSM = {};   // 고른 조합 목록 — 같은 서버 고르기 · 같은 손 고르기면 같은 목록(새로 만들면 아래 comboSelArr 기억이 늘 빗나가 줄 · 분마다 다시 쪼개고 줄 세웠음)
+const comboSel = () => { const P = svPick(); if (P) { if (cbSM.p !== P) cbSM = { p: P, v: new Set(P.keys.map(svKey)) }; return cbSM.v; }
+  if (st.set.comboAuto !== false) return comboAutoSel(); const A = st.set.combos; if (!cbSM.v || cbSM.p || cbSM.a !== A) cbSM = { a: A, v: new Set(Array.isArray(A) ? A : []) }; return cbSM.v; };
 const comboPending = () => !!st.set.comboOn && st.set.comboAuto !== false && (!st.cbStat || !!st.cbStat.busy);   // 자동 조합으로 사는데 지난 판 셈이 아직 — 그동안은 아무것도 안 삼(칩 N개로 샀다가 바뀌어 보이지 않게 · 개념정의 덧 11-26)
 const comboMode = () => !!st.set.comboOn && (comboSel().size > 0 || comboPending());
 // 조합이 됐다 = 그 시각 붙어 있던 켜진 칩이 고른 조합의 칩을 다 품음 — 칩이 더 있어도 됨(11-26 재권님 「「고른 조합을 다 품으면 됨(칩이 더 있어도 됨)」당연히 이렇게 되야할거같은데」 · 11-03 한진칼이 09:00 에 셋이 한꺼번에 붙어 둘짜리 조합을 안 거쳤음)
