@@ -913,7 +913,9 @@ function paint0(d) {
   const resTd = (x) => { const nt = nowTxt(x.r), top = x.s.k >= 0 ? `${hmTxt(x.s.at || times[x.s.k])} ${x.s.why}` : x.now ? `지금 ${esc(String(d.nowAt || '').slice(0, 5))}` : `${hmTxt(times[times.length - 1])} 끝까지`;
     return `<td class="dt-res"><small style="${WHEN}">${top}</small>${Number.isFinite(Number(x.sellPx)) && Number(x.sellPx) > 0 ? `<span class="${signClass(x.res, NUM) || ''}" style="display: block; line-height: 1.25;">${num(Number(x.sellPx))}</span>` : ''}${pct(x.res)}${x.s.k >= 0 && nt ? `<small>${nt}</small>` : ''}</td>`; };
   // 산 때를 산 가격 위에(같은 말씀 「매수를 시간으로 하거나 칩이 들어온때로」) — 위 줄 산 시각 · 아래 출처 글은 그대로
-  const buyCell = (B, r) => `<td class="dt-buy">${/^\d{4}$/.test(String(B.at || '')) ? `<small style="${WHEN}">${hmS(String(B.at))} ${HYPO.has(r) ? (/든 때/.test(String(HYPO.get(r).src || '')) ? '든 때(가정)' : `${comboMode() ? '조합 된 때' : '칩 찬 때'}(가정)`) : '삼'}</small>` : ''}${num(B.px)}<small>${esc(B.src)}</small></td>`;
+  // 산 시각 — 조합으로 산 줄은 서버가 조합 된 초(rows[].comboBuy.at)에 샀으면 초까지(11-30 재권님 「조합으로 들어온 시간보다 산 시간이 빠른건 잘못된거 아닌가?」 → 「응 해」 · 분만 적어 30초 앞선 것처럼 보였음)
+  const buyHM = (B, r) => { const a = String(B.at), c = r && r.comboBuy && String(r.comboBuy.at || ''); return c && /^\d{2}:?\d{2}:?\d{2}$/.test(c) && c.replace(/:/g, '').slice(0, 4) === a ? c.replace(/:/g, '').replace(/^(\d{2})(\d{2})(\d{2})$/, '$1:$2:$3') : hmS(a); };
+  const buyCell = (B, r) => `<td class="dt-buy">${/^\d{4}$/.test(String(B.at || '')) ? `<small style="${WHEN}">${buyHM(B, r)} ${HYPO.has(r) ? (/든 때/.test(String(HYPO.get(r).src || '')) ? '든 때(가정)' : `${comboMode() ? '조합 된 때' : '칩 찬 때'}(가정)`) : '삼'}</small>` : ''}${num(B.px)}<small>${esc(B.src)}</small></td>`;
   const rk = (r, i) => `<td class="dt-rk">${i + 1}</td>`;
   // 매수가 (11-18 서버 바뀜) — 정규장 전에 든 종목은 buy null + buyWait → 「09:00 시가 기다림」 · 채워지면 buySrc(시가 · 지금 값) · 그 시각
   const NM0 = d.meta || {};
