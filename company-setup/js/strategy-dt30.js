@@ -704,7 +704,10 @@ const live = d.flat930 || comboMode() ? live0.map((r, i) => [r, cbOrdAt(r), i, c
   // 장중 줄 먼저 · 다시 지으며 더한 줄은 아래(11-24 재권님 「나」 — 장중 종목은 장중 값 · 3천억 이상 칩 하나라도 든 종목은 아래에 더함) — 서버 rows[].live 가 있는 판만 · 각 묶음 안 차례는 그대로
   const liveP0 = all.some((r) => r.live) ? [...live.filter((r) => r.live), ...live.filter((r) => !r.live)] : live;
   const liveP = comboMode() ? [...liveP0.filter((r) => sentOrdOf(d, r) != null).sort((a, b) => sentOrdOf(d, a) - sentOrdOf(d, b)), ...liveP0.filter((r) => sentOrdOf(d, r) == null)] : liveP0;   // 조합으로 살 때 — 알림 보낸 종목이 보낸 차례대로 맨 위 · 그 뒤로 들어온 종목은 조합 된 때 순(11-30 재권님 「처음 들어온 종목은 빼지않는다. 추가로 들어온 종목 순서대로 하위로 정렬한다」)
-  const rows1 = st.only ? liveP.filter((r) => liveChip(r, st.only)) : liveP;   // 거르고 나서 순번 · 상위 N · 평균을 다시 셈
+  // 「판에서 빠지면」 칸 — 남김이면 빠진 줄도 든 차례 그대로 · 뺌이면 빠진 줄을 맨 아래로(줄은 남김 · 이름 파랑 그대로) — 재권님 「남겨놔 소팅하게 해놓으면돼」(11-30 12:3x)
+  const keepOut = !!(S.comboKeep ?? SELL_DEF.comboKeep);
+  const liveK = keepOut ? liveP : [...liveP.filter((r) => !r.out), ...liveP.filter((r) => r.out)];
+  const rows1 = st.only ? liveK.filter((r) => liveChip(r, st.only)) : liveK;   // 거르고 나서 순번 · 상위 N · 평균을 다시 셈
   const rows0 = comboMode() ? rows1.filter((r) => comboHit(r)) : S.minChip > 0 ? rows1.filter((r) => nEver(r) >= S.minChip) : rows1;   // 조합으로 사기면 고른 조합이 된 종목만(11-26)   // 칩 N개 이상만(11-18) — 켜진 칩으로 센 수 · 한 번 붙었다 빠진 칩도 셈(nEver · 11-24)
   // 유통 시총 거르기(11-23 재권님 「종목 옆에 유통주식 필터 넣어줘 ()억 이라고 해서 해당금액 하위로 필터링되게」) — 풀린 시총(서버 rows[].floatCap · 억원)이 넣은 값 이하인 종목만 · 못 잰 종목(우선주 등 null)은 가를 수 없어 남김 · 빈칸 = 전체
   const atLeast = (x, m) => x == null || !Number.isFinite(Number(x)) || Number(x) >= m;   // 못 잰 종목은 남김(유통 거르기와 같음)
