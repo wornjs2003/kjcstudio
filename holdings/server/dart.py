@@ -661,7 +661,6 @@ def refresh_universe():
     return out
 
 
-_uni_miss = {}                 # 날 → 그날 장 열기 전 목록 기록이 없어 지금 목록으로 읽은 시각(「못 잼」 표시 · universe_on_miss)
 
 
 def universe_rows_on(day, market=None):
@@ -679,16 +678,20 @@ def universe_rows_on(day, market=None):
                     continue
                 rows += conn.execute("SELECT stock_code, name, rank, market_cap, market FROM dart_universe_hist WHERE market = ? AND at = ? ORDER BY rank",
                                      (mk, at)).fetchall()
-    if rows:
-        _uni_miss.pop(day, None)
-        return rows
-    _uni_miss[day] = datetime.now(KST).strftime("%H:%M:%S")
-    return universe_rows(market)
+    return rows or universe_rows(market)
 
 
 def universe_on_miss(day):
-    """그날 목록 기록이 없어 지금 목록으로 읽었으면 그 시각 「HH:MM:SS」 · 아니면 None."""
-    return _uni_miss.get(day)
+    """그날 장 열기 전 목록 기록이 없으면(지금 목록으로 읽음) 잰 시각 「HH:MM:SS」 · 있으면 None — 표를 직접 봄(메모리에 기대면 그날 목록을 아직 안 읽은 서버가 「있음」 으로 냄 · 창구 짚음 11-30 16:5x)."""
+    import market_hours
+    cut = "%s-%s-%sT%s:%s" % (day[:4], day[4:6], day[6:8], market_hours.REG_OPEN[:2], market_hours.REG_OPEN[2:4])
+    try:
+        with _db_lock, db_conn() as conn:
+            has = conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'dart_universe_hist'").fetchone() \
+                and conn.execute("SELECT 1 FROM dart_universe_hist WHERE at < ? LIMIT 1", (cut,)).fetchone()
+    except Exception:
+        has = None
+    return None if has else datetime.now(KST).strftime("%H:%M:%S")
 
 
 def universe_rows(market="KOSPI", limit=None):
