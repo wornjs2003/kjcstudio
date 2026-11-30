@@ -1901,6 +1901,12 @@ def _sec(t):
     return int(t[:2]) * 3600 + int(t[3:5]) * 60 + int(t[6:8])
 
 
+def open_rise_until():
+    """초반상승이 늦게 붙을 수 있는 창(여는 시각부터 분) — 첫 봉 끝 + 먼저 받기 창(open_rise.BAR_MIN + FIRST_UNTIL_MIN)."""
+    import open_rise
+    return open_rise.BAR_MIN + open_rise.FIRST_UNTIL_MIN
+
+
 def chip_seen(log, open_s, pre, mode=("first", "first")):
     """그 종목 칩 기록 → {칩: 「HH:MM:SS」 든 시각} — 하위(sub) 줄은 뺌.
     pre 참이면 기록 그대로 · 거짓이면 여는 시각(open_s) 앞 기록은 「그때 붙어 있었나」 로만 — 붙어 있었으면 여는 시각에 붙은 것.
@@ -2001,10 +2007,21 @@ def combo_buy_fill(proxy, b):
     pk["at"], pk["preChk"], pk["chipSeen"], pk["chipSeenAt"] = mode, pre, smode[0], smode[1]
     open_s = _hhmm(o) + ":00"
     p1s = _hhmm(o + 1) + ":00"
+    o_dec = {}
+    if mode == "seen":
+        import open_rise                               # 초반상승을 정한 봉 끝(1분봉) — 서버가 첫 봉을 늦게 받아 늦게 붙인 시각 대신(재권님 「응」 11-30 13:4x)
+        try:
+            o_dec = open_rise.decided_at(proxy, b["day"], [r["code"] for r in rows if "초반상승" in (r.get("chips") or []) or "초반상승" in str(log.get(r["code"]) or "")], o)
+        except Exception as e:
+            pk["openRiseNote"] = "초반상승 봉 끝 못 셈(%s) — 붙인 시각 그대로" % type(e).__name__
+        pk["openRiseAt"] = "초반상승 든 시각 = 그 칩을 정한 봉(시가부터 1 · 2 · 3분)이 끝난 때 · 봉이 없으면 붙인 시각"
 
     def first_seen(r, cand):
         """서버가 칩을 실제로 붙인 시각으로 — 조합마다 그 칩들이 다 찬 때(가장 늦게 붙은 칩) · 가장 이른 조합(같으면 칩 많은 · 승률 높은 것)."""
-        seen = chip_seen(log.get(r["code"]), open_s, pre, smode)   # 판에 든 때는 안 섞음 — 조합 된 때는 그 조합의 마지막 칩이 찬 때 하나(재권님 「판에 처음든때를 칩 조합으로 하면 칩조합의 마지막 칩이 찬때여야」 11-30 10:0x)
+        seen = chip_seen(log.get(r["code"]), open_s, pre, smode)
+        dt = o_dec.get(r["code"])
+        if dt and seen.get("초반상승") and dt <= seen["초반상승"] <= _hhmm(o + open_rise_until()) + ":59":
+            seen["초반상승"] = dt                       # 정한 봉 끝 ≤ 붙인 시각 · 받기 창(첫 봉 먼저 받기) 안에 붙은 것만 — 그 뒤 붙은 것은 붙인 시각 그대로   # 판에 든 때는 안 섞음 — 조합 된 때는 그 조합의 마지막 칩이 찬 때 하나(재권님 「판에 처음든때를 칩 조합으로 하면 칩조합의 마지막 칩이 찬때여야」 11-30 10:0x)
         best = None
         for k, ch in cand:
             ts = [seen.get(c) for c in ch]
@@ -2471,14 +2488,17 @@ def build(proxy, cfg, day, skip=()):
     lm = lv["meta"]
     pre = bool(lm["pre"]) and _now().strftime("%Y%m%d") == day
     rows, down = [], []
+    drop = {}                                          # 단타 목록에는 있는데 판에서 뺀 종목 → 까닭(refresh 가 빠진 줄 outWhy 로 · 판에는 안 남김)
     mc = min_chips(proxy)
     for x in lv["rows"]:
         if x["code"] in skip:
             continue                                   # 들었다가 빠진 종목 — 그날 다시 안 넣음(재권님 11-12 11:3x · 11-13 「밀린건 넣지 않는다」)
         if x["n"] < mc:
+            drop[x["code"]] = {"kind": "칩수", "n": x["n"], "pct": x.get("pct"), "chips": list(x.get("chips") or [])}
             continue                                   # 문턱 — 칩 둘 이상(11-18 · 홈과 같게) · 늦게 여는 날은 하나(min_chips)
         if x["down"]:
             down.append(x["code"])                     # 하락 뺌(재권님 11-12) — 모르면 안 뺀다
+            drop[x["code"]] = {"kind": "하락", "n": x["n"], "pct": x.get("pct"), "chips": list(x.get("chips") or [])}
             continue
         r = {k: x.get(k) for k in ("code", "name", "market", "cap", "sector", "chips", "subs", "n", "pct", "rise", "open", "openRise", "viAt", "surgeAt", "viPx",
                                    "floatCap", "turn", "turnPrevPct", "turnPrevSrc") + TRADE_KEYS}
@@ -2492,10 +2512,12 @@ def build(proxy, cfg, day, skip=()):
     tab = score_table(proxy)
     off = late_min(proxy)
     order = sort_rows(rows, tab, off)
+    for r in rows[TOP_N:]:
+        drop[r["code"]] = {"kind": "종목수", "n": r.get("n"), "pct": r.get("pct"), "chips": list(r.get("chips") or [])}
     rows = rows[:TOP_N]
     for i, r in enumerate(rows):
         r["rank"] = i + 1
-    return {"day": day, "buyAt": "%02d:%02d" % BUY_AT, "times": times(off), "rows": rows, "closed": False,
+    return {"_drop": drop, "day": day, "buyAt": "%02d:%02d" % BUY_AT, "times": times(off), "rows": rows, "closed": False,
             "meta": {"rebuilt": False, "ruleSig": rule_sig(proxy), "missing": list(lm["missing"]), "wait": list(lm["wait"]) if pre else [], "liveAt": lm["at"], "openAt": "%02d:%02d" % _sh(OPEN_AT, off), "lateMin": off, "lockUntil": "%02d:%02d" % BUY_LATE, "lockDef": ["%02d:%02d" % t for t in LOCK_AT], "viSplit": vi_split(off), "watchRule": "자동", "candidates": len(ov), "dropDown": len(down), "downCodes": sorted(down), "dropBelowPct": drop_below_pct(), "rules": rules_meta(proxy), "minChips": mc,
                      "early": ["매수"] if "매수어림" in missing else [], "earlyNote": "매수 어림 — 09:00 전은 프로그램 순매수 > 0 만(외국계 창구 장 전 값 없음) · 09:00 뒤는 외국계 창구 · 프로그램 둘 다 > 0" if pre else None, "approx": ["매수"] if "매수어림" in missing else [], "topN": TOP_N, "capMinEok": cap_min_eok(),
                      "order": order, "score": tab, "scoreConflict": score_conflicts(tab),
@@ -3003,6 +3025,99 @@ def sub_track(proxy, cfg, b):
     return n
 
 
+def out_why(o, d, mc):
+    """판에서 빠진 까닭 — {kind, text, gone, n, pct} · 화면은 text 를 그대로 붙인다(시황분석1 제안 꼴 · 11-30).
+    kind  칩수(칩이 빠져 판 문턱 mc 개 아래) · 하락(등락률이 drop_below_pct() 아래) · 종목수(상위 TOP_N 밖으로 밀림) · 칩없음(단타 칩이 다 빠져 목록에서 사라짐)
+    gone  빠지기 전 줄에 있던 칩 중 지금 없는 것 · n 지금 단타 칩 수(현재상승 · 볼린저는 안 셈) · pct 그때 전일 대비 등락률(칩없음은 모름 null)"""
+    was = list(o.get("chips") or [])
+    if d is None:
+        kind, now, n, pct = "칩없음", [], 0, None
+    else:
+        kind, now, n, pct = d["kind"], d.get("chips") or [], d.get("n"), d.get("pct")
+    gone = [c for c in was if c not in now]
+    lost = " · ".join(gone)
+    if kind == "칩수":
+        text = "%s 빠져 칩 %s개(판은 %s개 이상)" % (lost, n, mc) if lost else "칩 %s개(판은 %s개 이상)" % (n, mc)
+    elif kind == "하락":
+        text = "등락률 %s · %s%% 아래라 뺌" % ("%.1f%%" % pct if isinstance(pct, (int, float)) else "모름", ("%g" % drop_below_pct()))
+    elif kind == "종목수":
+        text = "상위 %d종목 밖으로 밀림" % TOP_N
+    else:
+        text = "%s 빠져 단타 칩이 다 빠짐" % lost if lost else "단타 칩이 다 빠짐"
+    return {"kind": kind, "text": text, "gone": gone, "n": n, "pct": pct}
+
+
+def _out_why_back(proxy, b):
+    """outWhy 가 없는 빠진 줄(까닭을 적기 전에 빠짐)에 칩 기록으로 까닭을 채운다 → 채운 수. 빠진 분 + WHY_LAG_MIN 분 끝까지의 붙음 · 빠짐으로
+    그때 남은 단타 칩 수를 세어 — 0 이면 칩없음 · 판 문턱 아래면 칩수 · 아니면 빠진 분에 끝난 1분봉 종가의 전일 대비(전일 종가 = 산 값 ÷ (1 + 산 때 등락률))가
+    drop_below_pct() 아래면 하락 · 아니면 종목수(어림) · 봉이 없으면 「모름」. src 「칩 기록」(· 1분봉).
+    칩 기록의 빠짐은 판 다시 세기보다 1분 남짓 늦게 적힐 때가 있다(11-30 신성델타테크 판 09:06 · 돈몰림 빠짐 기록 09:07:39) — 그래서 창을 둔다."""
+    want = [o for o in (b.get("meta") or {}).get("outRows") or [] if "outWhy" not in o and o.get("outAt")]
+    for o in want:
+        k = (b["day"], o["code"], o["outAt"])
+        if k in _why_memo:
+            o["outWhy"] = _why_memo[k]
+    want = [o for o in want if "outWhy" not in o]
+    if not want:
+        return 0
+    if len(_why_memo) > 20000:
+        _why_memo.clear()
+    log, why = chip_log_get(proxy, b["day"], [o["code"] for o in want])
+    mc = (b.get("meta") or {}).get("minChips") or MIN_CHIPS
+    ov = set(ov_chips())
+    n = 0
+    for o in want:
+        if why or o["code"] not in log:
+            o["outWhy"] = {"kind": "모름", "text": "빠진 까닭 기록 없음(까닭을 적기 전)", "gone": [], "n": None, "pct": None, "src": "없음"}
+            continue
+        on = {}
+        lim = _hhmm(int(o["outAt"][:2]) * 60 + int(o["outAt"][3:5]) + WHY_LAG_MIN) + ":59"
+        for e in log[o["code"]]:
+            if e.get("sub") or e["at"] > lim:
+                continue
+            if e["at"] > o["outAt"] + ":59" and e["kind"] == "on":
+                continue                               # 빠진 뒤 창 안에서는 빠짐만 셈(늦게 적힌 빠짐) — 새로 붙은 것은 안 셈
+            on[e["chip"]] = e["kind"] == "on"
+        now = [c for c, v in on.items() if v]
+        cnt = len([c for c in now if c in ov])
+        d = {"kind": "칩수" if cnt else None, "n": cnt, "pct": None, "chips": now}
+        w = out_why(o, d if cnt else None, mc)
+        w["src"] = "칩 기록"
+        if cnt and cnt >= mc:
+            pct = _pct_at(proxy, b["day"], o)
+            if pct is None:
+                w = dict(w, kind="모름", text="그때 칩 %d개 — 하락 · 상위 %d종목 밖 중 무엇인지 기록 없음" % (cnt, TOP_N))
+            elif pct < drop_below_pct():
+                w = dict(out_why(o, {"kind": "하락", "n": cnt, "pct": round(pct, 2), "chips": now}, mc), src="칩 기록 · 1분봉")
+            else:
+                w = dict(out_why(o, {"kind": "종목수", "n": cnt, "pct": round(pct, 2), "chips": now}, mc), src="칩 기록 · 1분봉")
+                w["text"] += "(어림 — 칩 %d개 · 등락률 %.1f%%)" % (cnt, pct)
+        o["outWhy"] = _why_memo[(b["day"], o["code"], o["outAt"])] = w
+        n += 1
+    return n
+
+
+WHY_LAG_MIN = 2   # 빠진 줄 까닭 채우기 — 빠진 분 뒤 이만큼 안에 적힌 칩 빠짐도 그때 빠진 것으로(칩 기록이 늦게 적힘)
+
+
+def _pct_at(proxy, day, o):
+    """빠진 분(outAt)에 끝난 1분봉 종가의 전일 대비 % — 전일 종가는 산 값 ÷ (1 + 산 때 등락률) · 못 셈 None."""
+    buy, p0 = o.get("buy"), o.get("pct")
+    if not (isinstance(buy, (int, float)) and buy > 0 and isinstance(p0, (int, float))):
+        return None
+    prev = buy / (1 + p0 / 100)
+    m = int(o["outAt"][:2]) * 60 + int(o["outAt"][3:5]) - 1
+    try:
+        with proxy.db_conn() as conn:
+            r = conn.execute("SELECT close FROM candles WHERE period = '1m' AND code = ? AND ts = ?", (o["code"], day + "%02d%02d" % divmod(m, 60))).fetchone()
+    except Exception:
+        return None
+    return (r[0] / prev - 1) * 100 if r and r[0] else None
+
+
+_why_memo = {}   # (날, 종목, 빠진 때) → 칩 기록으로 센 까닭 — 읽을 때마다 칩 기록을 다시 안 읽게(그 뒤 기록은 바뀌지 않는다)
+
+
 def _gone(old_rows, new_rows, at):
     """다시 셀 때 빠진 것 — 판에서 빠진 종목(what 「종목」 · 그때 칩) · 줄은 남고 빠진 칩(what 「칩」 · 빠진 칩만). 빠진 순서대로 목록.
     재권님 「응 고쳐」(11-20 08:59 · 작업우선순위 경유) — 11-19 칩 넷 종목 · 11-02 한진칼이 덮어 저장이라 언제 빠졌는지 못 가린 일."""
@@ -3123,6 +3238,7 @@ def _buy_open_fill(proxy, b):
 def refresh(proxy, cfg, b):
     """그날 판을 지금 들어온 값으로 다시 세운다(종목 · 칩 · 순위). 바뀐 줄 수."""
     nb = build(proxy, cfg, b["day"])                   # 빠졌던 종목도 다시 셈에 든다(「한 번 빠지면 다시 안 넣음」 없앰 · 11-20)
+    drop = nb.pop("_drop", None) or {}                 # 판에서 뺀 까닭(단타 목록에 남은 종목만 · 목록에서 아예 사라지면 없음)
     _lock_keep(b["rows"], nb["rows"])                  # 굳힌 줄은 새 셈에서 빠져도 그대로(세 번 굳히기)
     old = {r["code"]: r for r in b["rows"]}
     old_out = {o["code"]: o for o in (b.get("meta") or {}).get("outRows") or []}   # 판에서 빠졌다 다시 든 종목 — 매도 기록은 빠진 줄(outRows)에 있다
@@ -3180,7 +3296,7 @@ def refresh(proxy, cfg, b):
     outs = {o["code"]: o for o in b["meta"].get("outRows") or [] if o["code"] not in have}   # 다시 든 종목은 뺀다
     for o in b["rows"]:                                # 판에서 빠진 종목은 판 줄이 아니라 meta.outRows 에 그대로 둔다 — 칩 시각 · 산 차례 · 승률이 남게
         if o["code"] not in have:                      # (재권님 「칩이 들어오는 순서를 기억하고 칩의 개수를 조절하면 순위가 소팅되어야함」 11-23 19:3x · 개념정의 덧 ⑥ —
-            outs[o["code"]] = dict(o, out=True, outAt=hm, rank=None)   #  판 줄을 도는 곳(수급 · 알림 · 매도 신호 · 차례)은 안 건드림 · 읽는 곳은 buy930_fill · 승률 표 둘)
+            outs[o["code"]] = dict(o, out=True, outAt=hm, rank=None, outWhy=out_why(o, drop.get(o["code"]), nb["meta"].get("minChips")))   #  판 줄을 도는 곳(수급 · 알림 · 매도 신호 · 차례)은 안 건드림 · 읽는 곳은 buy930_fill · 승률 표 둘)
     b["rows"] = nb["rows"]
     if b.get("times") != nb["times"] and not any(o.get("px") for o in old.values()):
         b["times"] = nb["times"]                       # 값 적는 시각 — 아직 한 칸도 안 적었으면 지금 셈(늦게 여는 날 뒤로 민 시각)으로 · 적기 시작했으면 그대로
@@ -3191,6 +3307,7 @@ def refresh(proxy, cfg, b):
         b["meta"].setdefault(k, v)
     b["meta"].pop("out", None)                         # 옛 「다시 안 넣음」 목록은 안 옮긴다(규칙 없앰 11-20)
     b["meta"]["outRows"] = list(outs.values())
+    _out_why_back(proxy, b)                            # 까닭을 적기 전(11-30 13:4x 앞)에 빠진 줄 — 칩 기록으로 한 번 채움
     _lock_order(b)
     return changed + len(_lock_due(b, nm))            # 굳힌 바퀴는 바뀐 것으로 센다 — 안 세면 저장 안 돼 다음 바퀴에 다시 고름(개념정의 덧 11-20)
 
@@ -4946,12 +5063,12 @@ def _buy_combo(proxy, bb, o, R, now_m, on, tmin):
     rows = bb.get("rows") or []                        # 판에 남아 있는 종목만 — 빠진 줄(outRows)은 화면이 안 그려 차례가 갈렸음(재권님 「판에 남아있는 종목만」 11-27 08:4x · qa 덧)
     _cm = combo_at_mode()                              # 셈 칸 한 번만 읽음(줄마다 룰 문서를 다시 읽지 않게 · 개념정의 덧 11-30)
     seen_on = _cm[0] == "seen"
-    if _cm[2]:                                         # 셈 칸 comboKeep — 조합이 된 종목은 판에서 빠져도 차례에 남김(재권님 「응」 11-30)
-        rows = rows + [r for r in ((bb.get("meta") or {}).get("outRows") or []) if r.get("comboBuy")]
     if _set_val("comboAuto") is False:                 # 손으로 고른 조합은 화면 이름(칩 이름 다리 표가 화면에만)이라 서버가 아직 못 셈 — 안 보내고 까닭만(재권님께 알림 · 11-26)
         bb.setdefault("meta", {})["comboPick"] = {"why": "손으로 고른 조합 — 서버 알림 아직 못 셈"}
         return []
     combo_buy_fill(proxy, bb)
+    if _cm[2]:                                         # 셈 칸 comboKeep — 조합이 된 종목은 판에서 빠져도 차례에 남김(재권님 「응」 11-30 13:4x)
+        rows = rows + [r for r in ((bb.get("meta") or {}).get("outRows") or []) if r.get("comboBuy")]   # 조합 값을 채운 뒤에 고른다(앞에서 고르면 늘 비었다 · 11-30)
     p1, Rc = o + 1, o + COMBO_UNTIL_MIN
     got, seen = [], set()
     for r in rows:
@@ -4979,7 +5096,8 @@ def _buy_combo(proxy, bb, o, R, now_m, on, tmin):
         got.append(((at, sec, -(B.get("upPct") if isinstance(B.get("upPct"), (int, float)) else -1e9), -(rise if rise is not None else -1e9), -(r.get("rise") if isinstance(r.get("rise"), (int, float)) else -1e9), -(r.get("cap") or 0)),
                     r, {"kind": "조합", "at": _hhmm(at), "chipAt": str(B.get("at") or "")[:5] or _hhmm(tm_), "turn": _turn_at(r, max(1, at - o)),
                         "rise": round(rise, 2) if rise is not None else None, "px": B.get("px"), "combo": B.get("key"),
-                        "pxWhy": None if B.get("px") else "매수값 미확인"}))
+                        "pxWhy": None if B.get("px") else "매수값 미확인",
+                        "out": bool(r.get("out")), "outAt": r.get("outAt"), "outWhy": r.get("outWhy")}))   # 판에서 빠진 줄(comboKeep) — 빠진 때 · 까닭(화면 「빠짐」 표시)
     got.sort(key=lambda x: x[0])
     return [(x[1], x[2]) for x in got]
 
@@ -5238,6 +5356,10 @@ def board(proxy, day=None, cfg=None):
     except Exception as e:
         print("  [단타 30] %s 여는 시각 + N분 값 못 채움 — %s" % (b.get("day"), proxy.safe_message(e, 120)), flush=True)   # 조용히 빠지지 않게(단타 리뷰 ② 11-26)
         b.setdefault("meta", {})["pxMinFail"] = type(e).__name__
+    try:
+        _out_why_back(proxy, b)                        # 까닭을 적기 전에 빠진 줄 — 칩 기록으로(읽을 때 · 다시 세기가 멈춘 뒤 판 · 지난 판) · 매수 차례(outWhy)보다 먼저
+    except Exception as e:
+        print("  [단타 30] 빠진 까닭 못 채움 — %s" % proxy.safe_message(e, 120), flush=True)
     try:
         buy930_fill(proxy, b)                          # 사는 셈 한 곳 — 칩 시각 · 09:30 까지 칩 · N번째 칩 찬 때 값(rows[].buy930 · 화면은 받기만) · 아래 봉 줄은 이 값을 씀
         try:
@@ -5605,6 +5727,7 @@ def start(proxy):
                     got = _load(proxy, day, strict=True)   # 못 읽으면 LoadFail — 이 바퀴는 안 짓고 안 덮음(아래 except)
                     if got is None and BUY_AT[0] * 60 + BUY_AT[1] <= hm < BUY_LATE[0] * 60 + BUY_LATE[1] and _status["frozen"] != day:
                         b = build(proxy, proxy.load_secrets(), day)
+                        b.pop("_drop", None)                     # 뺀 까닭은 다시 셀 때(refresh)만 씀 — 판에 안 남김
                         for r in b["rows"]:
                             _sub_keep(r, None, now.strftime("%H:%M:%S"))   # 처음 지은 판 — 하위가 붙은 시각
                         if hm < _buy_wait_cut(proxy, now):
