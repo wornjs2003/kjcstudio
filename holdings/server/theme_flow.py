@@ -19,8 +19,8 @@
     어떻게   멀티 시세(시장구분 NX) 누적 거래량을 종목 마스터 전부(nxt_pre.master_codes · 2026-10-27 2717)에 대해 30종목씩 —
              한 바퀴 90번쯤 · 앞 경계의 누적과의 차가 그 구간 거래량. 넥스트에서 안 사고파는 종목(누적 0)은 안 적는다
     빠진 구간 앞 경계가 안 적혔으면(서버가 내려가 있었음) 그 구간은 견주지 않는다 — 두 구간이 섞인다
-    저장     market.db `nx_slot`(날 · 구간 끝 HHMM · 종목 · 누적 · 구간 거래량) — 어제와 견줄 재료. KEEP_DAYS 날만 둔다
-    테마     종목이 든 테마는 `theme_member`(하루 한 번 네이버 264번) — 어느 테마에도 없으면(ETF 등) 수급 「기타」
+    저장     market.db `nx_slot`(날 · 구간 끝 HHMM · 종목 · 누적 · 구간 거래량) — 어제와 견줄 재료. 지우지 않는다 · 같은 칸은 처음 받은 것(11-30 「서버는 받은 정보를 더하기만 한다」)
+    테마     종목이 든 테마는 `theme_member_now`(하루 한 번 네이버 264번 · 받은 것은 theme_member_hist 에 날짜별로 쌓음 · list_batch) — 어느 테마에도 없으면(ETF 등) 수급 「기타」
     첫날     어제 값이 없으면 수급 종목이 0 이다 — `prevDay` 가 null 로 그것을 알린다(「없음」 을 0 으로 꾸미지 않는다)
 
 읽기(`flow` · `big`)는 어느 서버든 자기 DB · 네이버 캐시로 — 8764 · 세션 서버는 메인 DB 를 읽기 전용으로 읽는다.
@@ -30,7 +30,8 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-import market_hours
+import list_batch
+import marketdb
 import naver
 import nxt_board
 import nxt_pre
@@ -42,7 +43,6 @@ OPEN, CLOSE = (8, 0), (20, 0)       # 넥스트 프리 08:00 ~ 애프터 20:00
 SLOT_MIN = 5
 RATIO = 2.0                          # 「2배 이상」
 MIN_PREV = nxt_pre.MIN_PREV          # 어제 그 구간 거래량 문턱(주) — 장 전 알림과 같은 값을 불러 쓴다(이슈 ⑥ 안 「응」 · 개념정의 덧말)
-KEEP_DAYS = market_hours.KEEP_TRADE_DAYS   # 보관 거래일 — 1년(11-23 재권님 「전부다 1년을 쌓는다로 해줘」 · 그 전 4) · 값은 market_hours 한 곳
 TICK = 10
 FLOW_TTL = 30                        # 읽기 캐시(초) — 롱폴이 같은 값을 거듭 읽을 때 DB 를 덜 연다
 
@@ -81,6 +81,8 @@ def _init(proxy):
     with proxy._db_lock, proxy.db_conn() as conn:
         for q in _SCHEMA:
             conn.execute(q)
+        if marketdb.writable():
+            list_batch.ensure(conn, "theme_member")      # 테마 소속은 날짜별로 쌓기만(theme_member_hist) · 읽기는 theme_member_now — 옛 표 · meta 는 더 안 씀(11-30)
 
 
 def big_of(name):
@@ -110,7 +112,8 @@ def big():
 # ── 테마 소속 — 하루 한 번 ─────────────────────────────────────────
 
 def refresh_members(proxy, day):
-    """네이버 테마 전부의 종목을 받아 theme_member 를 갈아 끼운다. 받은 테마 수."""
+    """네이버 테마 전부의 종목을 받아 theme_member_hist 에 벌 하나로 더한다(앞 벌과 같으면 받은 때만) — 받은 테마 수.
+    갈아 끼우지 않는다 — 재권님 「지우는것도 절대 안된다」(11-30) · CLAUDE.md 「서버는 받은 정보를 더하기만 한다」."""
     _init(proxy)
     rows, got = [], 0
     for t in naver.groups_all("theme")["rows"]:
@@ -124,16 +127,19 @@ def refresh_members(proxy, day):
     if not got:
         return 0
     with proxy._db_lock, proxy.db_conn() as conn:
-        conn.execute("DELETE FROM theme_member")
-        conn.executemany("INSERT OR IGNORE INTO theme_member (no, code, name) VALUES (?, ?, ?)", rows)
-        conn.execute("INSERT OR REPLACE INTO theme_member_meta (k, v) VALUES ('day', ?)", (day,))
+        list_batch.save(conn, "theme_member", ("no", "code", "name"), sorted(set(rows)))
     _status.update(memberDay=day, memberThemes=got)
     return got
 
 
 def _member_day(proxy):
+    """테마 소속을 마지막으로 받은 날 — 쌓는 기록(list_batch)이 있으면 그것 · 없으면 옛 meta(읽기 전용 서버가 쓰는 서버보다 앞설 때)."""
     try:
         with proxy._db_lock, proxy.db_conn() as conn:
+            if list_batch.ready(conn, "theme_member"):
+                r = conn.execute("SELECT MAX(day) FROM list_batch WHERE name = 'theme_member' AND seed IS NULL").fetchone()
+                if r and r[0]:
+                    return r[0]
             r = conn.execute("SELECT v FROM theme_member_meta WHERE k = 'day'").fetchone()
         return r[0] if r else None
     except Exception:
@@ -182,10 +188,7 @@ def sweep(proxy, day, slot):
             else:
                 vol = None
             rows.append((day, slot, c, v, vol if (vol is None or vol >= 0) else None))
-        conn.executemany("INSERT OR REPLACE INTO nx_slot (day, slot, code, cum, vol) VALUES (?,?,?,?,?)", rows)
-        days = [r[0] for r in conn.execute("SELECT DISTINCT day FROM nx_slot ORDER BY day DESC")]
-        for d in days[KEEP_DAYS:]:
-            conn.execute("DELETE FROM nx_slot WHERE day = ?", (d,))
+        conn.executemany("INSERT OR IGNORE INTO nx_slot (day, slot, code, cum, vol) VALUES (?,?,?,?,?)", rows)   # 같은 칸은 처음 받은 것 그대로 · 지난 날은 안 지움(11-30 「서버는 받은 정보를 더하기만 한다」)
     _status.update(lastSlot=slot, lastSweepAt=_now().isoformat(timespec="seconds"), lastSweepSec=round(time.time() - t0, 1),
                    lastCodes=len(rows), error=None)
     return len(rows)
@@ -226,7 +229,7 @@ def flow(proxy):
             pass
         member = {}
         try:
-            for no, c, n in conn.execute("SELECT no, code, name FROM theme_member"):
+            for no, c, n in conn.execute("SELECT no, code, name FROM %s" % list_batch.src(conn, "theme_member")):
                 member.setdefault(c, []).append(no)
                 if n and not names.get(c):
                     names[c] = n                 # 넥장 보드 표가 없는 서버 · 그 표에 없는 종목
@@ -263,10 +266,10 @@ def status(proxy=None):
     if st.get("memberDay") is None and proxy is not None:   # 재시작 뒤 — 오늘 소속을 이미 받아 둬 refresh 를 건너뛴 때
         try:
             with proxy._db_lock, proxy.db_conn() as conn:
-                r = conn.execute("SELECT v FROM theme_member_meta WHERE k = 'day'").fetchone()
-                n = conn.execute("SELECT COUNT(DISTINCT no) FROM theme_member").fetchone()
-            if r:
-                st.update(memberDay=r[0], memberThemes=n[0] if n else None)
+                n = conn.execute("SELECT COUNT(DISTINCT no) FROM %s" % list_batch.src(conn, "theme_member")).fetchone()
+            d = _member_day(proxy)
+            if d:
+                st.update(memberDay=d, memberThemes=n[0] if n else None)
         except Exception:
             pass
     return dict(st, open="%02d:%02d" % OPEN, close="%02d:%02d" % CLOSE, slotMin=SLOT_MIN)

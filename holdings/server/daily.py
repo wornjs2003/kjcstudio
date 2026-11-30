@@ -543,8 +543,7 @@ def save_today(indices, sectors, issues, schedule=None, now=None, strong=None, n
         "night": night,
         "telegram": build_telegram(indices, sectors, issues, sch, now, strong, night),
     }
-    # `history=False` — 날짜가 키라 같은 이름을 다시 쓰는 일이 같은 날 두 번뿐이고,
-    # 그때는 덮는 것이 맞다. 열 장이 이미 이력이다.
+    # 처음 한 번만 쓴다(위에서 있으면 돌아감) — 뒤에 보낸 기록 · 빈 칸 채우기는 _add_only 로 더하기만(11-30 「서버는 받은 정보를 더하기만 한다」)
     ok = docstore.write_doc(name, data, history=False)
     return data if ok else None
 
@@ -649,7 +648,20 @@ def _send_mark(send, data, name, now, label):
         print("%s 발송 실패 — %s" % (label, err), flush=True)
     data["sent"] = sent
     data["sendError"] = err
-    docstore.write_doc(name, data, history=False)
+    _add_only(name, {"sent": sent, "sendError": err})
+
+
+def _add_only(name, extra):
+    """저장본에 칸을 더하기만 한다 — 이미 있는 칸은 안 바꾼다 · 앞 판은 history 로 남긴다(11-30 재권님 「지우는것도 절대 안된다」 ·
+    CLAUDE.md 「서버는 받은 정보를 더하기만 한다」). 더한 칸이 있으면 True."""
+    d = docstore.read_doc(name)
+    if not isinstance(d, dict):
+        return False
+    add = {k: v for k, v in extra.items() if k not in d}
+    if not add:
+        return False
+    d.update(add)
+    return bool(docstore.write_doc(name, d, history=True))
 
 
 def _loop(once, name, label):
@@ -756,6 +768,7 @@ def _fill_us_close(us_close):
     """남아 있는 미국 데일리 저장본에 마감 값 넷을 채운다 — 서버가 뜰 때 한 번 (2026-11-18 시황분석1 「지난 날도 채울 수 있으면」).
 
     넷이 다 값이 있는 저장본은 건드리지 않는다. 텔레그램 글 · 보낸 기록은 그대로 둔다 — 그날 실제로 간 글이라서다.
+    **값이 빈 줄(value null · 줄 없음)만 채운다 — 값이 있던 줄은 안 바꾼다** · 앞 판은 history 로 남긴다(11-30 「서버는 받은 정보를 더하기만 한다」).
     """
     time.sleep(30)      # 시장지표 캐시가 먼저 차게
     try:
@@ -772,8 +785,10 @@ def _fill_us_close(us_close):
         n = 0
         for name, d in todo:
             day = datetime.strptime(name[len(US_PREFIX):], "%Y%m%d").date()
-            d["indices"] = us_close.merge_into(d.get("indices"), us_close.rows_for(day, ser))
-            if docstore.write_doc(name, d, history=False):
+            old = {i.get("code"): i for i in (d.get("indices") or []) if i.get("value") is not None}
+            new = us_close.merge_into(d.get("indices"), us_close.rows_for(day, ser))
+            d["indices"] = [old.get(i.get("code"), i) for i in new]   # 값이 있던 줄은 그대로 — 빈 줄만 새 값
+            if docstore.write_doc(name, d, history=True):
                 n += 1
         print("미국 데일리 마감 값 넷 채움 — 저장본 %d장" % n, flush=True)
     except Exception as e:
