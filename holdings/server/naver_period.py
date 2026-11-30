@@ -30,15 +30,20 @@
 `SPLIT_GAP` 넘게 어긋나는 날만 등락률로 바꾼다.
     naver_period_member  kind · no · code — 묶음 안 종목
     naver_period_group   kind · no · name · rank_d(네이버 순서)
+
+    **받은 것은 쌓기만 한다 (2026-11-30)** — 셋 다 받을 때마다 <표>_hist 에 받은 날 · 때(day · at)와 함께 벌 하나로 더하고(앞 벌과 같으면 받은 때만)
+    읽기는 <표>_now(가장 최근 벌). 옛 표는 처음 한 번 벌로 옮겨 담은 뒤 더 안 쓴다 — 재권님 「지우는것도 절대 안된다」 · list_batch.py
 """
 
 import json
+import re
 import threading
 import time
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
 import dart
+import list_batch
 import marketdb
 
 KST = timezone(timedelta(hours=9))
@@ -64,6 +69,8 @@ SCHEMA = [
     """CREATE TABLE IF NOT EXISTS naver_period_group (
          kind TEXT NOT NULL, no INTEGER NOT NULL, name TEXT, pos INTEGER, PRIMARY KEY (kind, no))""",
 ]
+
+TABLES = ("naver_period_group", "naver_period_member", "naver_period_stock")
 
 _run_lock = threading.Lock()
 state = {"running": False, "last": None, "error": None, "calls": 0}
@@ -109,6 +116,8 @@ def db_init():
         for col, typ in NEW_COLS:
             if col not in have:
                 conn.execute("ALTER TABLE naver_period_stock ADD COLUMN %s %s" % (col, typ))
+        for t in TABLES:                              # 받은 것은 날짜별로 쌓기만(<표>_hist) · 읽기는 <표>_now — 옛 표는 더 안 씀(11-30 · list_batch)
+            list_batch.ensure(conn, t)
 
 
 # ── 받기 ────────────────────────────────────────────────────────────────
@@ -205,15 +214,14 @@ def run():
                            _value(cl, SPAN_BACK["w"]), _value(cl, SPAN_BACK["m"]), caps.get(code)))
         if not groups or not stocks:
             raise RuntimeError("네이버에서 받은 것이 없습니다")
-        # **다 받은 뒤에 갈아끼운다** — 반쯤 받다 끊기면 옛 값을 그대로 둔다
+        # **다 받은 뒤에 벌 하나로 더한다** — 반쯤 받다 끊기면 아무것도 안 더한다 · 갈아끼우지 않는다(지난 벌은 그대로 남음 —
+        # 재권님 「지우는것도 절대 안된다」 11-30 · 읽기는 가장 최근 벌이라 상장폐지 종목은 새 벌에 없어 안 보인다)
+        at = now
         with dart._db_lock, dart.db_conn() as conn:
-            conn.execute("DELETE FROM naver_period_group")
-            conn.execute("DELETE FROM naver_period_member")
-            conn.execute("DELETE FROM naver_period_stock")    # 상장폐지 종목이 남지 않게
-            conn.executemany("INSERT OR REPLACE INTO naver_period_group VALUES (?, ?, ?, ?)", groups)
-            conn.executemany("INSERT OR REPLACE INTO naver_period_member VALUES (?, ?, ?)", members)
-            conn.executemany("INSERT OR REPLACE INTO naver_period_stock (code, name, c0, pw, pm, ts, updated_at, vw, vm, cap) "
-                             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", stocks)
+            list_batch.save(conn, "naver_period_group", ("kind", "no", "name", "pos"), list({(g[0], g[1]): g for g in groups}.values()), at=at)
+            list_batch.save(conn, "naver_period_member", ("kind", "no", "code"), sorted(set(members)), at=at)
+            list_batch.save(conn, "naver_period_stock", ("code", "name", "c0", "pw", "pm", "ts", "updated_at", "vw", "vm", "cap"),
+                            list({x[0]: x for x in stocks}.values()), at=at)
         dart._meta_set("naver_period_date", datetime.now(KST).strftime("%Y%m%d"))
         out = {"groups": len(groups), "stocks": len(stocks), "calls": state["calls"] - c0,
                "sec": round(time.time() - t0)}
@@ -230,7 +238,7 @@ def run():
 def _due():
     try:
         with dart._db_lock, dart.db_conn() as conn:
-            have = conn.execute("SELECT COUNT(*) FROM naver_period_stock").fetchone()[0]
+            have = conn.execute("SELECT COUNT(*) FROM %s" % list_batch.src(conn, "naver_period_stock")).fetchone()[0]
     except Exception:
         have = 0
     if not have:
@@ -269,8 +277,11 @@ def _pct(row, span):
 
 
 def _read(sql, args=()):
+    """표 이름(naver_period_*)은 쌓은 표의 가장 최근 벌(<표>_now)로 바꿔 읽는다 — 보기가 아직 없으면(읽기 전용 서버) 옛 표."""
     try:
         with dart._db_lock, dart.db_conn() as conn:
+            for t in TABLES:
+                sql = re.sub(r"\b%s\b" % t, list_batch.src(conn, t), sql)
             return [dict(r) for r in conn.execute(sql, args).fetchall()]
     except Exception:
         return None                                  # 표가 아직 없다 — 「못 쟀다」

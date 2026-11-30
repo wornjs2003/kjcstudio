@@ -28,9 +28,9 @@
               한 종목이 여러 테마면 각 테마에 다 센다
     pct       칸 끝 사진의 값으로 그 묶음 평균 등락률(%) — 전날 KRX 정규장 종가(nxt_board 15:41 저장) 대비
               08:50 까지는 넥스트 현재가(그날 넥스트 체결이 있는 종목만) · 09:10 부터는 KRX 현재가(체결이 있는 종목만)
-    굳힘      끝 사진(15:31) 다음 분 한 번 — 그날 판(업종 · 테마)을 sector_flow_day 에 남긴다(지우지 않는다). 사진(sector_snap)은 KEEP_SNAP_DAYS 날만
+    굳힘      끝 사진(15:31) 다음 분 한 번 — 그날 판(업종 · 테마)을 sector_flow_day 에 처음 한 번만 남긴다(고치지도 지우지도 않는다). 사진(sector_snap)도 안 지운다 · 같은 칸은 처음 받은 것(11-30)
     되채움    사진이 없는 날(이 서버 전 · 내려가 있던 날)은 개발 DB 5분봉으로 셈해 남긴다(src 5m · 봉 있는 종목만) — 서버가 뜰 때
-              5분봉이 있는 지난 평일 전부 · 그날 사진이 없으면 굳힘 때 · 칸이 모자란 옛 되채움 판(09:30 까지 판)도 다시 채운다 · 14:00 까지 판은 뒤 칸만 5분봉으로 덧붙인다(tail_fill · 11-26). 재권님 「지난날들도 다 되채워야돼」(11-18 17:0x)
+              5분봉이 있는 지난 평일 전부 · 그날 사진이 없으면 굳힘 때 · 칸이 모자란 굳힌 판은 모자란 칸을 sector_flow_fill 에 더해 읽을 때 빈 칸에만 채운다(fill_short · 11-30 — 그 전 tail_fill 은 판을 고쳐 다시 적었다). 재권님 「지난날들도 다 되채워야돼」(11-18 17:0x)
               메인(8764)은 개발 DB 를 읽기 전용으로 읽어(launchd 의 KJC_DB_PATH) 따로 옮기지 않아도 같은 판을 본다
     없음      사진이 빠진 칸(서버가 내려가 있었음 · 받기 실패) · 앞날이 없으면 null — 0 으로 꾸미지 않는다.
               첫날(2026-11-19)은 prev 가 다 null 이다
@@ -45,6 +45,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 import company_profile
+import list_batch
 import market_hours
 import naver
 import nxt_board
@@ -56,7 +57,6 @@ KST = timezone(timedelta(hours=9))
 
 END = market_hours.REG_CLOSE           # 마지막 칸이 끝나는 때 — 정규장 마감(장 시각 표 한 곳 · 재권님 「만들어」 11-26 15:3x · 그 전 「2시까지」 1400)
 TAIL_RETRY_DAYS = 7                    # 뒤 칸을 못 채운 날을 다시 보는 끝(날) — 봉이 늦게 들어오는 가까운 날만
-OLD_END_LAST = "1355"                  # 끝을 늘리기 전(14:00) 판의 마지막 칸 — 이 칸까지만 있는 판은 뒤 칸만 덧붙임(tail_fill)
 STEP = 5                               # 칸 길이(분) — 11-19 재권님 「5분에 한번씩」(그 전 10)
 BS_TOP = 300                           # 매수 · 매도로 나눌 종목 — 사진마다 KRX 누적 거래대금 상위 이만큼(체결 한 번씩)
 
@@ -77,7 +77,6 @@ SNAP_LATE_MIN = 5                      # 경계에서 몇 분 안이면 늦게�
 FREEZE_AT = divmod(int(SNAP_FIRE[END][:2]) * 60 + int(SNAP_FIRE[END][2:]) + 1, 60)   # 끝 사진을 찍은 다음 분
 REFRESH_MS = 60000                     # 화면이 다시 받을 주기 — 사진은 STEP 분마다라 1분이면 넉넉하다
 EOK = 100000000
-KEEP_SNAP_DAYS = market_hours.KEEP_TRADE_DAYS   # 사진 보관 거래일 — 1년(11-23 재권님 「전부다 1년을 쌓는다로 해줘」 · 그 전 5) · 값은 market_hours 한 곳
 FILL_MIN_CODES = 300                   # 5분봉 되채움 — 그날 08:00~09:25 봉이 있는 종목이 이보다 적으면 안 채운다(봉을 덜 받은 날)
 LIVE_TTL = 30
 TICK = 15
@@ -90,6 +89,10 @@ _SCHEMA = (
         PRIMARY KEY (day, at, code))""",
     """CREATE TABLE IF NOT EXISTS sector_flow_day (
         day TEXT NOT NULL, by TEXT NOT NULL, body TEXT, saved_at TEXT, src TEXT, codes INTEGER, PRIMARY KEY (day, by))""",
+    # 그날 판(sector_flow_day)은 한 번만 적고 안 고친다 — 나중에 5분봉으로 채운 칸은 여기 더하기만 하고 읽을 때 빈 칸에만 채운다(11-30 「서버는 받은 정보를 더하기만 한다」)
+    #   body 가 null 이면 「해 봄 · 봉이 모자라 못 채움」 기록(src 에 miss)
+    """CREATE TABLE IF NOT EXISTS sector_flow_fill (
+        day TEXT NOT NULL, by TEXT NOT NULL, at TEXT NOT NULL, body TEXT, src TEXT, codes INTEGER, PRIMARY KEY (day, by, at))""",
 )
 
 _status = {"lastSnap": None, "lastSnapAt": None, "lastSnapSec": None, "lastCodes": None, "frozenDay": None,
@@ -127,7 +130,7 @@ def _members(proxy):
     mem = {}
     try:
         with proxy._db_lock, proxy.db_conn() as conn:
-            for no, c in conn.execute("SELECT no, code FROM theme_member"):
+            for no, c in conn.execute("SELECT no, code FROM %s" % list_batch.src(conn, "theme_member")):
                 if int(no) in info:
                     mem.setdefault(c, []).append(int(no))
     except Exception:
@@ -165,11 +168,8 @@ def snap(proxy, day, at):
                      (n or {}).get("value"), (n or {}).get("vol"), (n or {}).get("price"),
                      (j or {}).get("value"), (j or {}).get("vol"), (j or {}).get("price"), (j or {}).get("pct"), power.get(c)))
     with proxy._db_lock, proxy.db_conn() as conn:
-        conn.executemany("INSERT OR REPLACE INTO sector_snap (day, at, code, nx_val, nx_vol, nx_price, j_val, j_vol, j_price, j_pct, j_power) "
-                         "VALUES (?,?,?,?,?,?,?,?,?,?,?)", rows)
-        days = [r[0] for r in conn.execute("SELECT DISTINCT day FROM sector_snap ORDER BY day DESC")]
-        for d in days[KEEP_SNAP_DAYS:]:
-            conn.execute("DELETE FROM sector_snap WHERE day = ?", (d,))
+        conn.executemany("INSERT OR IGNORE INTO sector_snap (day, at, code, nx_val, nx_vol, nx_price, j_val, j_vol, j_price, j_pct, j_power) "
+                         "VALUES (?,?,?,?,?,?,?,?,?,?,?)", rows)   # 같은 칸은 처음 받은 것 그대로 · 지난 날은 안 지움(11-30 「서버는 받은 정보를 더하기만 한다」)
     _status.update(lastSnap=at, lastSnapAt=_now().isoformat(timespec="seconds"), lastSnapSec=round(time.time() - t0, 1),
                    lastCodes=len(rows), lastPowers=len(power), error=None)
     _cache.clear()
@@ -317,11 +317,38 @@ def build(proxy, day, by):
 
 
 def _frozen(conn, day, by):
+    """굳힌 판 + 나중에 5분봉으로 채운 칸(sector_flow_fill · 빈 칸에만 · 먼저 채운 것이 이김) — 굳힌 판이 없으면 None."""
     try:
         r = conn.execute("SELECT body FROM sector_flow_day WHERE day = ? AND by = ?", (day, by)).fetchone()
     except Exception:
         return None
-    return json.loads(r[0]) if r and r[0] else None
+    v = json.loads(r[0]) if r and r[0] else None
+    if v is None:
+        return None
+    try:
+        fills = conn.execute("SELECT body FROM sector_flow_fill WHERE day = ? AND by = ? AND body IS NOT NULL ORDER BY at",
+                             (day, by)).fetchall()
+    except Exception:
+        fills = []
+    for (b,) in fills:
+        _merge(v, json.loads(b) or {})
+    return v
+
+
+def _merge(dst, add):
+    """add 의 칸을 dst 의 빈 칸에만 넣는다 — 있던 칸 · 매수 · 매도는 안 건드림. 묶음이 dst 에 없으면 통째로 더한다."""
+    for name, nv in add.items():
+        row = dst.get(name)
+        if not isinstance(nv, dict):
+            continue
+        if not isinstance(row, dict):
+            dst[name] = nv
+            continue
+        for k in ("amt", "got", "pct"):
+            d, sv = row.setdefault(k, {}), nv.get(k) or {}
+            for sl in SLOTS:
+                if sl not in d and sl in sv:
+                    d[sl] = sv[sl]
 
 
 def _rows_of(proxy, day, by):
@@ -340,9 +367,18 @@ def _rows_of(proxy, day, by):
 
 
 def _store(proxy, day, by, v, src, codes):
+    """그날 판을 처음 한 번만 적는다 — 이미 있으면 안 고친다(11-30 「서버는 받은 정보를 더하기만 한다」). 적었으면 True."""
     with proxy._db_lock, proxy.db_conn() as conn:
-        conn.execute("INSERT OR REPLACE INTO sector_flow_day (day, by, body, saved_at, src, codes) VALUES (?,?,?,?,?,?)",
-                     (day, by, json.dumps(v, ensure_ascii=False), _now().isoformat(timespec="seconds"), src, codes))
+        cur = conn.execute("INSERT OR IGNORE INTO sector_flow_day (day, by, body, saved_at, src, codes) VALUES (?,?,?,?,?,?)",
+                           (day, by, json.dumps(v, ensure_ascii=False), _now().isoformat(timespec="seconds"), src, codes))
+        return cur.rowcount > 0
+
+
+def _add_fill(proxy, day, by, v, src, codes):
+    """굳힌 판 뒤에 5분봉으로 채운 칸을 더한다(v None 이면 「해 봄 · 못 채움」 기록)."""
+    with proxy._db_lock, proxy.db_conn() as conn:
+        conn.execute("INSERT OR IGNORE INTO sector_flow_fill (day, by, at, body, src, codes) VALUES (?,?,?,?,?,?)",
+                     (day, by, _now().isoformat(timespec="seconds"), json.dumps(v, ensure_ascii=False) if v is not None else None, src, codes))
 
 
 def freeze(proxy, day):
@@ -428,56 +464,50 @@ def backfill(proxy, day):
 
 
 def backfill_missing(proxy):
-    """5분봉이 있는 지난 평일 중 굳힌 판이 없는 날을 다 채운다 — [(day, 묶음 수)]. 오늘은 사진 쪽이 굳힌다(FREEZE_AT)."""
+    """5분봉이 있는 지난 평일 중 굳힌 판이 없는 날은 5분봉 판을 처음 한 번 적고, 칸이 모자란 굳힌 판(옛 끝 시각 · 10분 칸)은
+    모자란 칸을 sector_flow_fill 에 더한다(굳힌 판은 안 고친다 — 11-30 「서버는 받은 정보를 더하기만 한다」) — [(day, 묶음 수)].
+    오늘은 사진 쪽이 굳힌다(FREEZE_AT). 봉이 모자라 못 채운 날은 「해 봄」 을 남기고, 그날이 TAIL_RETRY_DAYS 안이면 다른 날 한 번 더 본다."""
     _init(proxy)
     today = _now().strftime("%Y%m%d")
     with proxy._db_lock, proxy.db_conn() as conn:
-        have, tail = set(), {}
-        for d, by, src, codes, body in conn.execute("SELECT day, by, src, codes, body FROM sector_flow_day"):
-            # 칸이 모자란 옛 판(09:30 까지 · 10분 칸)은 5분봉으로 다시 채운다 — 사진 판도(10분 사진으로는 5분 칸을 못 만든다 · 11-19).
-            # 봉이 모자라 못 채우면 옛 판 그대로 남는다(backfill 이 안 덮는다)
-            first = next(iter((json.loads(body) or {}).values()), None) if body else None
+        boards = [(d, by, src or "") for d, by, src in conn.execute("SELECT day, by, src FROM sector_flow_day")]
+        tried = {}
+        for d, by, at in conn.execute("SELECT day, by, MAX(at) FROM sector_flow_fill GROUP BY day, by"):
+            tried[(d, by)] = at[:10].replace("-", "")
+        short = {}
+        for d, by, src in boards:
+            v = _frozen(conn, d, by)
+            first = next(iter((v or {}).values()), None)
             amt0 = (first or {}).get("amt") or {}
-            miss = (src or "").split("+tail5m-miss@")[1][:8] if "+tail5m-miss@" in (src or "") else None
-            retry = miss and miss != today and (datetime.strptime(today, "%Y%m%d") - datetime.strptime(d, "%Y%m%d")).days <= TAIL_RETRY_DAYS
-            if first and ((SLOTS[-1] in amt0 and SLOTS[1] in amt0) or ("tail5m" in (src or "") and not retry)):   # 뒤 칸 덧붙이기를 해 본 판도 끝난 것으로(못 채운 날은 가까운 날만 하루 한 번 다시 · qa · 개념정의 덧 11-26)
-                have.add(d)
-            elif first and SLOTS[1] in amt0 and (OLD_END_LAST in amt0 or retry):   # 끝 시각을 늘리기 전(14:00 까지) 판 — 뒤 칸만 덧붙임(통째로 다시 지으면 사진 판 매수 몫이 지워짐)
-                tail.setdefault(d, {})[by] = (json.loads(body), src, codes)
-        have -= set(tail)
+            if not first or (SLOTS[-1] in amt0 and SLOTS[1] in amt0):
+                continue
+            t = tried.get((d, by))
+            if t is None and "+tail5m" in src:          # 11-30 전 옛 길(tail_fill)이 판에 적어 둔 「해 봄」 — 못 채운 날은 그 날짜 · 채운 날은 끝난 것으로
+                t = src.split("+tail5m-miss@")[1][:8] if "+tail5m-miss@" in src else "00000000"
+            if t and (t == today or (datetime.strptime(today, "%Y%m%d") - datetime.strptime(d, "%Y%m%d")).days > TAIL_RETRY_DAYS):
+                continue                               # 오늘 이미 해 봄 · 너무 지난 날은 한 번 해 본 뒤로 안 봄(서버가 뜰 때마다 다시 안 돌게 · qa 11-26)
+            short.setdefault(d, []).append(by)
+        have = {d for d, _by, _s in boards}
         ds = [r[0] for r in conn.execute("SELECT DISTINCT substr(ts, 1, 8) FROM candles WHERE period = '5m' AND substr(ts, 9, 4) = '0800'")]
     done = []
-    for d in sorted(ds):
-        if d in have or d >= today or datetime.strptime(d, "%Y%m%d").weekday() >= 5:
+    for d in sorted(set(ds) | set(short)):
+        if d >= today or datetime.strptime(d, "%Y%m%d").weekday() >= 5:
             continue
-        if d in tail:
-            done.append((d, tail_fill(proxy, d, tail[d])))
-            continue
-        done.append((d, backfill(proxy, d)))
+        if d in short:
+            done.append((d, fill_short(proxy, d, short[d])))
+        elif d not in have and d in ds:
+            done.append((d, backfill(proxy, d)))
     return done
 
 
-def tail_fill(proxy, day, olds):
-    """끝 시각을 늘리기 전에 굳힌 판(마지막 칸이 모자람)의 모자란 뒤 칸만 5분봉으로 덧붙인다 — 있던 칸 · 매수 · 매도는 안 건드림(사진 판의 매수 몫이 지워지지 않게).
-    olds {by: (판, src, codes)} · 덧붙인 묶음 수 합 · 봉이 모자라면 0(판 그대로) — 재권님 「만들어」(11-26 15:3x · 섹터 수급 끝 14:00 → 15:30)."""
+def fill_short(proxy, day, bys):
+    """칸이 모자란 굳힌 판의 모자란 칸을 5분봉으로 셈해 sector_flow_fill 에 더한다 — 읽을 때 빈 칸에만 들어감(있던 칸 · 매수 · 매도는 그대로).
+    봉이 모자라면 「해 봄 · 못 채움」 만 남긴다 — 더한 묶음 수 합. (전에는 tail_fill 이 굳힌 판을 고쳐 다시 적었다 · 11-26 재권님 「만들어」)"""
     n = 0
-    for by, (old, src, codes) in olds.items():
-        v, _c = build_5m(proxy, day, by)
-        if v is None:                                  # 봉이 모자란 날 — 판은 그대로 두되 「해 봄 · 못 채움 · 해 본 날」 을 남겨 서버가 뜰 때마다 다시 안 돌게(qa 11-26 · 그날 6날 105초씩)
-            base = (src or "").split("+tail5m")[0]     # 봉이 뒤에 들어올 수 있으니 해 본 날이 오늘이 아니고 그날이 TAIL_RETRY_DAYS 안이면 다시 봄(개념정의 덧 11-26)
-            _store(proxy, day, by, old, "%s+tail5m-miss@%s" % (base, _now().strftime("%Y%m%d")), codes)
-            continue
-        for name, row in old.items():
-            nv = v.get(name)
-            if not isinstance(row, dict) or not nv:
-                continue
-            for k in ("amt", "got", "pct"):
-                dst, srcv = row.setdefault(k, {}), nv.get(k) or {}
-                for sl in SLOTS:
-                    if sl not in dst and sl in srcv:
-                        dst[sl] = srcv[sl]
-            n += 1
-        _store(proxy, day, by, old, (src or "").split("+tail5m")[0] + "+tail5m", codes)
+    for by in bys:
+        v, codes = build_5m(proxy, day, by)
+        _add_fill(proxy, day, by, v, "5m" if v is not None else "5m-miss", codes)
+        n += len(v or {})
     _cache.clear()
     return n
 

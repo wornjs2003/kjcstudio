@@ -28,6 +28,7 @@ import re
 import sqlite3
 
 import docstore            # 관심종목 문서(watchlist) — watchlist()
+import list_batch
 import marketdb
 import tglog                # 오늘 보낸 텔레그램 글 기록(2026-10-26) — telegram_send 가 적는다
 import threading
@@ -287,6 +288,8 @@ def db_init():
                              "FROM dart_universe WHERE updated_at IS NOT NULL")
         # 옛 표에는 market 칸이 없다 — 쓸 수 있는 서버만 붙인다 (2026-10-06).
         # 읽기 전용 서버는 못 붙이므로 아래 읽기 함수가 칸이 없으면 전부 코스피로 읽는다.
+        if marketdb.writable():
+            list_batch.ensure(conn, "index_members", part_col="index_code")   # 지수 구성은 지수마다 쌓기만(index_members_hist) · 읽기는 index_members_now(11-30)
         if marketdb.writable() and not _universe_has_market(conn):
             try:
                 conn.execute("ALTER TABLE dart_universe ADD COLUMN market TEXT DEFAULT 'KOSPI'")
@@ -543,11 +546,8 @@ def refresh_index_members():
         if not rows:
             continue
         with _db_lock, db_conn() as conn:
-            conn.execute("DELETE FROM index_members WHERE index_code = ?", (index_code,))
-            conn.executemany(
-                """INSERT INTO index_members (stock_code, index_code, name, updated_at)
-                   VALUES (?, ?, ?, ?)""",
-                [(c, index_code, n, now) for c, n in rows])
+            list_batch.save(conn, "index_members", ("stock_code", "index_code", "name", "updated_at"),
+                            [(c, index_code, n, now) for c, n in rows], part=index_code, at=now)   # 지수마다 벌 하나로 더함 · 갈아끼우지 않음(11-30 · list_batch)
         done[index_code] = len(rows)
     if done:
         _meta_set("dart_members_date", _today())
@@ -559,7 +559,7 @@ def index_members_map():
     db_init()
     out = {}
     with _db_lock, db_conn() as conn:
-        for row in conn.execute("SELECT stock_code, index_code FROM index_members"):
+        for row in conn.execute("SELECT stock_code, index_code FROM %s" % list_batch.src(conn, "index_members")):
             out.setdefault(row["stock_code"], []).append(row["index_code"])
     return out
 
@@ -568,7 +568,7 @@ def index_members_count():
     db_init()
     with _db_lock, db_conn() as conn:
         rows = conn.execute(
-            "SELECT index_code, COUNT(*) n FROM index_members GROUP BY index_code")
+            "SELECT index_code, COUNT(*) n FROM %s GROUP BY index_code" % list_batch.src(conn, "index_members"))
         return {r["index_code"]: r["n"] for r in rows}
 
 
