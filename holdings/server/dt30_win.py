@@ -181,7 +181,8 @@ def _set(live=False):
 SET_DEF = {"stop": -1, "turn": True, "turnBy": "both", "turnPct": 0, "trail": None,
            "cut": False, "cutMin": 90, "cutPct": 2, "flat": False, "flatMin": None, "flatPct": None,
            "inUntil": "0905", "comboUp": 70, "comboN": 2, "comboTop": 90, "comboLow": 65,
-           "comboAt": "seen", "preChk": True, "comboKeep": True, "chipSeen": "first", "chipSeenAt": "first", "sendMin": 1}
+           "comboAt": "seen", "preChk": True, "comboKeep": True, "chipSeen": "first", "chipSeenAt": "first", "sendMin": 1, "buySession": "reg"}
+# buySession — 조합 매수 때: 「reg」 정규장(여는 시각 + sendMin 끝 값에 삼 · 지금 셈) · 「pre」 프리장(프리장에 조합이 찬 그 순간 넥스트레이드 체결가에 삼) — 재권님 「매수를 프리장 정규장 버튼이 필요해. 프리장 - 프리장에 칩조합이 차면 매수한다 … 그때를 기준으로 매수가격이 보이도록 / 정규장 - 지금처럼 매수한다」(11-30 17:47)
 # sendMin — 종목 굳히는 시간: 여는 시각 + 몇 분이 끝날 때 차례가 굳고 매수 메시지를 보내나(1~6 · 기본 1 = 9시 1분 · 재권님 「종목 굳히는 시간 이라고 만들고 6분까지 추가」 11-30 14:3x) · 그 순간 차례가 굳고 그 뒤 찬 종목은 그 아래로(보낸 것은 맨 위 그대로)
 #   재권님 「9시 1분부터 5분사이에 이동이 심한데. 메세지 보내기를 1~5분사이에서 내가 조절하게 변수로 … 메세지가 나간 그 순간에 순위가 굳혀지고 그 이후에 찬 종목은 해당하위로 정열」(11-30 14:1x)
 # chipSeen — 칩 든 시각(칩이 붙었다 빠지기를 되풀이할 때): 「first」 처음 붙은 시각 · 「last」 마지막에 다시 붙은 시각 ·
