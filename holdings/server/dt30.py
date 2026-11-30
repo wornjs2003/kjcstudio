@@ -5397,6 +5397,13 @@ def buy_send(proxy, b, hm):
     o, first, end = send_window(proxy, b["day"], b)
     late = end - o
     m = b.setdefault("meta", {})
+    if hm > end and m.get("buyWait") and not m.get("buyDoneAt") and not m.get("buyWaitTold"):
+        # 칩 칸을 바꾼 뒤 조합 표 다시 셈이 보내기 창 끝까지 안 끝나 매수 알림을 하나도 못 보냄 — 재권님께 한 통(재권님 「그래」 11-30 18:3x · 창구 봐야 할 자리)
+        m["buyWaitTold"] = _now().strftime("%H:%M:%S")
+        if TG_SEND:
+            ok, why = dart.telegram_send("오늘 단타 매수 알림 못 보냄 — 칩 칸을 바꾼 뒤 조합 표 다시 셈이 %s 까지 안 끝남" % _hhmm(end))
+            print("  [단타 30] 매수 못 보냄 알림 %s" % ("보냄" if ok else "못 보냄 — " + str(why)), flush=True)
+        return 1
     if o + late < hm <= o + late + BUY_PX_FILL_MIN and any(v.get("px") is None and v.get("kind") == "조합" for v in (m.get("tgBuy") or {}).values()):
         return _buy_px_fill(proxy, b) or (1 if fz else 0)   # 보내기 창 뒤 — 「매수값 미확인」 으로 보낸 종목 값만 들어오는 대로 채움(새로 보내지는 않음 · 개념정의 덧 11-26)
     if hm < first or hm > o + late:                    # first — 매수 메시지를 처음 보내는 분(여는 시각 + 셈 칸 sendMin · 재권님 11-30 14:1x)
