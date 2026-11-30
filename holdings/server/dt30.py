@@ -1885,26 +1885,57 @@ def combo_at_mode():
     return (at if at in ("seen", "chip") else d["comboAt"]), bool(st.get("preChk", d["preChk"])), bool(st.get("comboKeep", d["comboKeep"]))
 
 
-def chip_seen(log, open_s, pre):
-    """그 종목 칩 기록 → {칩: 「HH:MM:SS」 서버가 처음 붙인 시각} — 하위(sub) 줄은 뺌.
-    pre 참이면 처음 붙은 기록 그대로 · 거짓이면 여는 시각(open_s) 앞 기록은 「그때 붙어 있었나」 로만 — 붙어 있었으면 여는 시각 · 아니면 여는 시각 뒤 처음 붙은 때."""
-    out, on = {}, {}
+def chip_seen_mode():
+    """(칩 든 시각 「first」 | 「last」 | 「avg」, avg 일 때 시각 「first」 | 「mean」) — 셈 칸 chipSeen · chipSeenAt 지금 저장값."""
+    import dt30_win
+    try:
+        st = dt30_win._set(live=True) or {}
+    except Exception:
+        st = {}
+    d = dt30_win.SET_DEF
+    m, a = st.get("chipSeen", d["chipSeen"]), st.get("chipSeenAt", d["chipSeenAt"])
+    return (m if m in ("first", "last", "avg") else d["chipSeen"]), (a if a in ("first", "mean") else d["chipSeenAt"])
+
+
+def _sec(t):
+    return int(t[:2]) * 3600 + int(t[3:5]) * 60 + int(t[6:8])
+
+
+def chip_seen(log, open_s, pre, mode=("first", "first")):
+    """그 종목 칩 기록 → {칩: 「HH:MM:SS」 든 시각} — 하위(sub) 줄은 뺌.
+    pre 참이면 기록 그대로 · 거짓이면 여는 시각(open_s) 앞 기록은 「그때 붙어 있었나」 로만 — 붙어 있었으면 여는 시각에 붙은 것.
+    mode = (chipSeen, chipSeenAt): first 처음 붙은 시각 · last 마지막에 다시 붙은 시각 · avg 붙음 수 > 빠짐 수일 때만(처음 붙은 뒤로 셈) · 시각은 처음 · 평균(mean)."""
+    ons, offs, pre_on = {}, {}, {}
     for e in log or []:
         if e.get("sub"):
             continue
         c, at, k = e["chip"], e["at"], e["kind"]
-        if c in out:
+        if not pre and at < open_s:
+            pre_on[c] = k == "on"
             continue
-        if pre or at >= open_s:
-            if k == "on":
-                out[c] = at if (pre or not on.get(c)) else open_s
-            elif not pre and on.get(c):
-                out[c] = open_s                        # 여는 시각에 붙어 있다 뒤에 빠짐 — 여는 시각에 든 것
-        else:
-            on[c] = k == "on"
-    for c, v in on.items():
-        if v and c not in out:
-            out[c] = open_s                            # 장 전에 붙어 여는 시각 뒤 기록이 없음 — 여는 시각에 든 것
+        if not pre and c in pre_on and c not in ons:
+            if pre_on.pop(c):
+                ons.setdefault(c, []).append(open_s)    # 여는 시각에 붙어 있던 칩 — 여는 시각에 든 것
+        if k == "on":
+            ons.setdefault(c, []).append(at)
+        elif c in ons:
+            offs[c] = offs.get(c, 0) + 1                # 처음 붙은 뒤의 빠짐만 셈
+    for c, v in pre_on.items():
+        if v and c not in ons:
+            ons[c] = [open_s]                           # 장 전에 붙어 여는 시각 뒤 기록이 없음 — 여는 시각에 든 것
+    m, a = mode
+    out = {}
+    for c, ts in ons.items():
+        if m == "first":
+            out[c] = ts[0]
+        elif m == "last":
+            out[c] = ts[-1]
+        elif len(ts) > offs.get(c, 0):                  # avg — 붙음 수가 빠짐 수보다 많음(지금 붙어 있음)
+            if a == "mean":
+                v = sum(_sec(t) for t in ts) // len(ts)
+                out[c] = "%02d:%02d:%02d" % (v // 3600, v // 60 % 60, v % 60)
+            else:
+                out[c] = ts[0]
     return out
 
 
@@ -1966,13 +1997,14 @@ def combo_buy_fill(proxy, b):
         if why or not log:
             mode = "chip"                              # 칩 기록이 없는 날(11-24 전) · 못 읽음 — 칩이 정한 시각으로(pk.atNote)
             pk["atNote"] = "그날 칩 기록 없음 — 칩이 정한 시각으로 셈" if not why else "칩 기록 못 읽음(%s) — 칩이 정한 시각으로 셈" % why
-    pk["at"], pk["preChk"] = mode, pre
+    smode = chip_seen_mode()
+    pk["at"], pk["preChk"], pk["chipSeen"], pk["chipSeenAt"] = mode, pre, smode[0], smode[1]
     open_s = _hhmm(o) + ":00"
     p1s = _hhmm(o + 1) + ":00"
 
     def first_seen(r, cand):
         """서버가 칩을 실제로 붙인 시각으로 — 조합마다 그 칩들이 다 찬 때(가장 늦게 붙은 칩) · 가장 이른 조합(같으면 칩 많은 · 승률 높은 것)."""
-        seen = chip_seen(log.get(r["code"]), open_s, pre)   # 판에 든 때는 안 섞음 — 조합 된 때는 그 조합의 마지막 칩이 찬 때 하나(재권님 「판에 처음든때를 칩 조합으로 하면 칩조합의 마지막 칩이 찬때여야」 11-30 10:0x)
+        seen = chip_seen(log.get(r["code"]), open_s, pre, smode)   # 판에 든 때는 안 섞음 — 조합 된 때는 그 조합의 마지막 칩이 찬 때 하나(재권님 「판에 처음든때를 칩 조합으로 하면 칩조합의 마지막 칩이 찬때여야」 11-30 10:0x)
         best = None
         for k, ch in cand:
             ts = [seen.get(c) for c in ch]
