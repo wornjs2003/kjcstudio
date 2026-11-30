@@ -492,9 +492,7 @@ PF_KEYS = ("price", "pct", "amt", "vol", "ratio", "program")
 
 
 def _log_prune(conn, table):
-    import market_hours
-    conn.execute("DELETE FROM %s WHERE day < (SELECT day FROM (SELECT DISTINCT day FROM %s ORDER BY day DESC LIMIT 1 OFFSET ?))" % (table, table),
-                 (market_hours.KEEP_TRADE_DAYS - 1,))
+    return                                             # 보관 정리 끔 — 받은 정보는 더하기만(재권님 「지우는것도 절대 안된다」 · 「이건 고쳐」 11-30 16:1x · CLAUDE.md 「서버는 받은 정보를 더하기만 한다」)
 _pl_pruned = {"day": None}
 
 
@@ -3401,9 +3399,7 @@ def _store(proxy, b):
         conn.execute(_SCHEMA)
         conn.execute("INSERT OR REPLACE INTO dt30 (day, saved_at, board) VALUES (?,?,?)",
                      (b["day"], _now().strftime("%H:%M:%S"), json.dumps(b, ensure_ascii=False)))
-        keep = [d for (d,) in conn.execute("SELECT day FROM dt30 ORDER BY day DESC LIMIT ?", (DAYS_KEEP,))]
-        if keep:
-            conn.execute("DELETE FROM dt30 WHERE day < ?", (keep[-1],))
+        # 지난 판 지우기 — 보관 정리 끔 — 받은 정보는 더하기만(재권님 「지우는것도 절대 안된다」 · 「이건 고쳐」 11-30 16:1x · CLAUDE.md 「서버는 받은 정보를 더하기만 한다」)
 
 
 NOW_OK_MIN = 10              # 5분봉이 없을 때 현재가로 갈음해도 되는 늦음(분) — 넘으면 그 칸은 「없음」(null)
@@ -5665,8 +5661,7 @@ def snap_tick(proxy, day, hm):
         conn.execute(_SNAP_SCHEMA)
         conn.execute("INSERT OR REPLACE INTO dt30_snap (day, at, key, saved_at, body) VALUES (?,?,?,?,?)",
                      (day, at, _view_key(proxy, day) or "", _now().strftime("%H:%M:%S"), body))
-        if keep:
-            conn.execute("DELETE FROM dt30_snap WHERE day < ?", (min(keep),))
+        # 지난 5분 모습 지우기 — 보관 정리 끔 — 받은 정보는 더하기만(재권님 「지우는것도 절대 안된다」 · 「이건 고쳐」 11-30 16:1x · CLAUDE.md 「서버는 받은 정보를 더하기만 한다」)
     return True
 
 

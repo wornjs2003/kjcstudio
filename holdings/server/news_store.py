@@ -276,9 +276,7 @@ def store(rows):
 
 def purge_old(days=None):
     """`NEWS_KEEP_DAYS` 지난 기사를 지운다. 지운 건수를 돌려준다. 기사 시각(`at_ts`)으로 자른다."""
-    cut = int(time.time()) - (days or NEWS_KEEP_DAYS) * 86400
-    with _lock, _conn() as c:
-        return c.execute("DELETE FROM news_items WHERE at_ts < ?", (cut,)).rowcount or 0
+    return 0                                           # 보관 정리 끔 — 받은 정보는 더하기만(재권님 「지우는것도 절대 안된다」 · 「이건 고쳐」 11-30 16:1x · CLAUDE.md 「서버는 받은 정보를 더하기만 한다」)
 
 
 # ---------------------------------------------------------------- 읽기

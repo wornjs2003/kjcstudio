@@ -164,7 +164,7 @@ def prepare(proxy, day=None):
             with proxy._db_lock, proxy.db_conn() as conn:
                 conn.execute(_SCHEMA_MIN)
                 conn.executemany("INSERT OR REPLACE INTO pre_minute (day, code, hm, cum) VALUES (?,?,?,?)", rows)
-                conn.execute("DELETE FROM pre_minute WHERE day < ?", ((datetime.strptime(day, "%Y%m%d") - timedelta(days=14)).strftime("%Y%m%d"),))
+                # 14일 지난 날 지우기 — 보관 정리 끔 — 받은 정보는 더하기만(재권님 「지우는것도 절대 안된다」 · 「이건 고쳐」 11-30 16:1x · CLAUDE.md 「서버는 받은 정보를 더하기만 한다」)
         _status["prepared"] = {"day": day, "codes": len(cum), "asked": len(codes), "fail": fail,
                                "at": _now().strftime("%H:%M:%S")}
     with _lock:

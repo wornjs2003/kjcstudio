@@ -112,8 +112,7 @@ def _vol_log(proxy, day, hm, vols):
         with proxy._db_lock, proxy.db_conn() as conn:
             conn.execute(_VM_SCHEMA)
             conn.executemany("INSERT OR REPLACE INTO pre_vol_min (day, hm, code, vol) VALUES (?,?,?,?)", [(day, hm, c, int(v)) for c, v in vols.items()])
-            conn.execute("DELETE FROM pre_vol_min WHERE day < (SELECT day FROM (SELECT DISTINCT day FROM pre_vol_min ORDER BY day DESC LIMIT 1 OFFSET ?))",
-                         (market_hours.KEEP_TRADE_DAYS - 1,))
+            # 지난 날 지우기 — 보관 정리 끔 — 받은 정보는 더하기만(재권님 「지우는것도 절대 안된다」 · 「이건 고쳐」 11-30 16:1x · CLAUDE.md 「서버는 받은 정보를 더하기만 한다」)
     except Exception as e:
         print("  [프리장] 분마다 거래량 못 씀 (%s)" % type(e).__name__, flush=True)
 

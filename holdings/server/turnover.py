@@ -283,16 +283,12 @@ def _store(proxy, day, quotes, fl):
         conn.execute(_SLOT_SCHEMA)
         _migrate(conn)
         conn.executemany("INSERT OR REPLACE INTO turnover_day (day, code, value, price, float_shares, at, vol) VALUES (?,?,?,?,?,?,?)", rows)
-        keep = [d for (d,) in conn.execute("SELECT DISTINCT day FROM turnover_day ORDER BY day DESC LIMIT ?", (dt30.DAYS_KEEP,))]
-        if keep:
-            conn.execute("DELETE FROM turnover_day WHERE day < ?", (keep[-1],))   # 보관은 단타 판과 같은 거래일 수(dt30.DAYS_KEEP)
+        # 지난 날 지우기 — 보관 정리 끔 — 받은 정보는 더하기만(재권님 「지우는것도 절대 안된다」 · 「이건 고쳐」 11-30 16:1x · CLAUDE.md 「서버는 받은 정보를 더하기만 한다」)
         now = _now()
         slot = _slot(min(now.hour * 60 + now.minute, dt30._close_min(proxy, now)))   # 끝난 뒤 바퀴는 끝 칸에
         conn.executemany("INSERT OR REPLACE INTO turnover_slot (day, slot, code, value, price, vol) VALUES (?,?,?,?,?,?)",
                          [(d, slot, c, v, p, vo) for d, c, v, p, _, _, vo in rows])
-        ks = [d for (d,) in conn.execute("SELECT DISTINCT day FROM turnover_slot ORDER BY day DESC LIMIT ?", (SLOT_KEEP_DAYS,))]
-        if ks:
-            conn.execute("DELETE FROM turnover_slot WHERE day < ?", (ks[-1],))
+        # 오늘 · 전날 밖 시각 칸 지우기 — 보관 정리 끔 — 받은 정보는 더하기만(재권님 「지우는것도 절대 안된다」 · 「이건 고쳐」 11-30 16:1x · CLAUDE.md 「서버는 받은 정보를 더하기만 한다」)
     return len(rows)
 
 

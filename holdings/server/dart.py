@@ -786,11 +786,7 @@ def purge_old(days=RETENTION_DAYS):
 
     rcept_dt 는 'YYYYMMDD' 문자열이라 문자열 비교로 자를 수 있다.
     """
-    cut = (datetime.now(KST) - timedelta(days=days)).strftime("%Y%m%d")
-    db_init()
-    with _db_lock, db_conn() as conn:
-        cur = conn.execute("DELETE FROM dart_disclosures WHERE rcept_dt < ?", (cut,))
-        return cur.rowcount or 0
+    return 0                                           # 보관 정리 끔 — 받은 정보는 더하기만(재권님 「지우는것도 절대 안된다」 · 「이건 고쳐」 11-30 16:1x · CLAUDE.md 「서버는 받은 정보를 더하기만 한다」)
 
 
 def save_disclosures(items, only_codes=None, notified=0):
@@ -1050,9 +1046,7 @@ def fill_ir(limit=IR_PER_PASS):
                  datetime.now(KST).isoformat(timespec="seconds")))
         done += 1
         time.sleep(IR_GAP_SEC)
-    cut = (datetime.now(KST) - timedelta(days=IR_KEEP_DAYS)).strftime("%Y-%m-%d")
-    with _db_lock, db_conn() as conn:
-        conn.execute("DELETE FROM dart_ir WHERE ir_date IS NOT NULL AND ir_date < ?", (cut,))
+    # 보관 정리 끔 — 받은 정보는 더하기만(재권님 「지우는것도 절대 안된다」 · 「이건 고쳐」 11-30 16:1x · CLAUDE.md 「서버는 받은 정보를 더하기만 한다」)
     return {"read": done, "left": max(0, len(todo) - done)}
 
 
