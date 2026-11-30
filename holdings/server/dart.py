@@ -1490,8 +1490,9 @@ def universe_after_close(now=None):
     p.db_conn = db_conn
     try:
         t = market_hours.today(p, day=day, now=now)
-    except Exception:
+    except Exception as e:
         t = {"open": None, "reg": [market_hours.REG_OPEN, market_hours.REG_CLOSE]}
+        print("  [순위 목록] 그날 장 시각 못 읽음(%s) — 보통 날 끝(%s)으로 셈 · 늦게 연 날이면 장중에 셀 수 있음" % (type(e).__name__, market_hours.REG_CLOSE), flush=True)   # 개념정의 덧 11-30
     if t.get("open") is False:
         return None                            # 휴장 — 순위가 그대로
     c = t["reg"][1]
