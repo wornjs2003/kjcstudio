@@ -218,14 +218,13 @@ def build(proxy, day, kis=True):
     except Exception:
         wn = 1
     wr = open_rise.window_rise(proxy, day, list(uni), om, wn)   # 1분봉 있는 날 — 장중과 같은 초반상승 셈(굳히는 시간까지 · 11-30)
-    rp = open_rise.chip_rules.get("초반상승", "risePct")
     for c in uni:
         bs = sorted(bars.get(c, []))
         first = next((b for b in bs if b[0] == open_hm), None)
         if first is None:
             no_bar += 1
         elif wr:
-            if c in wr and wr[c] >= rp:
+            if c in wr and wr[c] >= open_rise.rise_pct_of(cap.get(c)):   # 그 종목 시가총액 구간 문턱(11-30)
                 put(c, "초반상승", "%02d:%02d" % divmod(om + wn, 60))
         elif first[1] and first[3] is not None and (first[3] - first[1]) / first[1] * 100 >= open_rise.PAST_RISE_PCT:
             put(c, "초반상승", "%s:%02d" % (open_hm[:2], int(open_hm[2:]) + open_rise.PAST_BAR_MIN))

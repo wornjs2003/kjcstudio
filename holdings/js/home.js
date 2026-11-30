@@ -2113,11 +2113,13 @@ function riseCell(code) {
   return `<div style="white-space:nowrap;font-size:12px;line-height:1.3"><span class="${dirClass(r.pct)}">${r.pct > 0 ? '+' : ''}${r.pct.toFixed(2)}%</span></div>` +
     `<div style="white-space:nowrap;font-size:11px;line-height:1.3" class="kh-mut">${fmtPriceOf(code, r.open)} → ${fmtPriceOf(code, r.close)}</div>`;
 }
-/* 초반상승 조건 글 — 문턱은 서버 meta(risePct · 시가 → 종목 굳히는 시간 끝) · 못 받으면 그 자리에 「서버 값 못 받음」(숫자를 박지 않는다)
-   재권님 「그 옆에 ()% 를 내가 지정하도록 / 이게 초반상승 룰을 대처하는걸로」 → 「응 맞아」(11-30 14:4x) — 옛 셈(프리장 대비 · 2분 · 3분) 걷음 */
+/* 초반상승 조건 글 — 문턱은 서버 meta.riseBands(시가총액 구간별 % · 시가 → 종목 굳히는 시간 끝) · 못 받으면 「서버 값 못 받음」(숫자를 박지 않는다)
+   재권님 「그 옆에 ()% 를 내가 지정하도록 / 이게 초반상승 룰을 대처하는걸로」 → 「응 맞아」(11-30 14:4x) · 「초반상승을 시가총액별로 다르게」 → 「응」(15:0x) */
 function riseCondTxt(m) {
-  const v = (x) => (x != null ? x : '서버 값 못 받음');
-  return `시가보다 (${v(m.risePct)})% 이상`;
+  const bs = Array.isArray(m.riseBands) ? m.riseBands : null;
+  if (!bs || !bs.length) return '시가보다 (서버 값 못 받음)% 이상';
+  const eok = (x) => (x >= 10000 ? `${x / 10000}조` : `${x / 1000}천억`);
+  return `시가보다 시가총액 구간별 문턱 이상(${bs.map((b) => `${eok(b.fromEok)}${b.toEok != null ? `~${eok(b.toEok)}` : ' 이상'} ${b.pct != null ? b.pct : '서버 값 못 받음'}%`).join(' · ')})`;
 }
 function riseNote() {
   const m = riseMeta || {};
