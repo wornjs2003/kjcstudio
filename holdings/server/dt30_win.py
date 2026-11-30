@@ -184,7 +184,10 @@ def _set(live=False):
 SET_DEF = {"stop": -1, "turn": True, "turnBy": "both", "turnPct": 0, "trail": None,
            "cut": False, "cutMin": 90, "cutPct": 2, "flat": False, "flatMin": None, "flatPct": None,
            "inUntil": "0905", "comboUp": 70, "comboN": 2, "comboTop": 90, "comboLow": 65,
-           "comboAt": "seen", "preChk": True, "comboKeep": False}
+           "comboAt": "seen", "preChk": True, "comboKeep": False, "chipSeen": "first", "chipSeenAt": "first"}
+# chipSeen — 칩 든 시각(칩이 붙었다 빠지기를 되풀이할 때): 「first」 처음 붙은 시각 · 「last」 마지막에 다시 붙은 시각 ·
+#   「avg」 처음 붙은 때부터 붙음 수가 빠짐 수보다 많을 때(지금 붙어 있을 때)만 든 것 · 그 시각은 chipSeenAt 「first」 처음 · 「mean」 붙은 시각들의 평균
+#   재권님 「단타 창에서 내가 조절 가능하게 … 처음든 시각 · 마지막에 든 시각 · 등락이 있을시 … 들어온 수와 나간수의 평균 / 시간은 처음으로 할지 평균 시간으로」 → 「응 맞아」(11-30 10:1x)
 # comboAt — 조합 된 때: 「seen」 서버가 칩을 실제로 붙인 시각(칩 기록 · 초까지) · 「chip」 칩이 정한 시각(초반상승은 9시 1분 · 옛 셈)
 #   재권님 「칩이 다 찬 시각 / 판에 처음든 순간 …」 → 「나로 만들어 / 칩이 든시각을 칩별로 정확히 기입 … 다 찬 시각을 기록 … 우선순위로」(11-30 09:3x)
 # preChk — 켜면 프리장(08:00)부터 칩 붙은 시각을 셈 · 끄면 정규장 여는 시각부터(장 전에 붙어 그때까지 붙어 있던 칩은 여는 시각에 든 것) · 재권님 「프리장 체크를 켜면 프리장부터 … 셈이 다시 되도록」
