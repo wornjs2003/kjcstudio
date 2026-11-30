@@ -436,6 +436,7 @@ function buyOf(r) {   // → { px, at(HHMM), src } | null
     // 저장된 셈 칸 · 칩 N개로 살 때는 서버가 줄마다 정한 산 값(rows[].buy930 · 개발2 _moment_px)을 그대로(11-26 재권님 「서버값과 항상 동기화 되야돼 엄청 중요한거야」 → 「가」) · 저장 전 · 칩조합 · 서버 값 없음만 아래 화면 셈(같은 갈래)
     if (comboMode() && svPick()) { const BR = (curD().meta || {}).buyRule || {}, E = [...(Array.isArray(BR.full) ? BR.full : []), ...(Array.isArray(BR.order) ? BR.order : [])].find((o) => o && o.code === r.code);
       if (E && Number(E.px) > 0) { const ea = E.session === 'pre' ? (E.atSec || E.at) : (BR.sendAt || E.at); return { px: Number(E.px), at: hm4(ea), src: `${ea || ''} ${E.pxSrc || ''} · 서버 값` }; }   // 서버 차례 줄 값(사는 시각 끝난 1분봉 종가) — 화면이 따로 셈하지 않음
+      if (Array.isArray(BR.full) && !E) { SVNO.add(r); return null; }   // 서버 차례(full)에 없는 줄은 안 삼 — 프리장 날 정규장에 찬 종목 · 사는 시각 뒤 종목(rest · 보기만 · qa 2cf0a01 걸림 — 화면이 상위 5 를 산 것으로 셈)
       const B = r.comboBuy; if (B && Number(B.px) > 0) return { px: Number(B.px), at: hm4(B.at), src: `${B.at} ${B.src || ''} · 조합 된 때 · 서버 값` }; if (B && B.at) NOPX.set(r, `${hmS(hm4(B.at))} 서버 값 없음`); return null; }   // 조합은 됐는데 서버 산 값이 없으면 「매수값 미확인」(qa ecd26ab 검수 ① · 재권님 「못 잰 종목이 나와야 사야되는데」)   // 칩조합 — 서버 조합 산 값 그대로
     // 서버가 저장된 셈 칸 · 같은 사는 때(meta.buy930.mode)로 셈한 판이면 두 사는 때 다 서버 산 값만 — 없는 종목은 서버가 안 산 것 · 화면이 따로 셈하지 않음(11-26 재권님 「서버값은 없으면 안되는건데」 → 「응 맞아」 · 단타 리뷰 ① ⑵) · 저장 전 고침 · 칩 바꿈만 아래 화면 셈
     const B9 = (curD().meta || {}).buy930;
