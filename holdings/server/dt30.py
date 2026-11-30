@@ -3791,13 +3791,12 @@ def rebuild(proxy, day, prev, cfg=None):
         put(c, "매수")
     o_min = int(S("0900")[:2]) * 60 + int(S("0900")[2:])
     wr = open_rise.window_rise(proxy, day, [c for c in bars if (cap.get(c) or 0) >= cap_min_eok()], o_min, send_min())   # 1분봉 있는 날(11-12 부터) — 장중과 같은 셈(굳히는 시간까지 · 11-30)
-    rp = chip_rules.get("초반상승", "risePct")
     for c, d in bars.items():                              # 초반상승
         cp = cap.get(c)
         if cp is None or cp < cap_min_eok():
             continue
         if wr:
-            if c in wr and wr[c] >= rp:
+            if c in wr and wr[c] >= open_rise.rise_pct_of(cp):   # 그 종목 시가총액 구간 문턱(11-30)
                 put(c, "초반상승", rise=round(wr[c], 2))
             continue
         b = d.get(S("0900"))
