@@ -5236,6 +5236,41 @@ def _buy_combo(proxy, bb, o, R, now_m, on, tmin):
     return [(x[1], x[2]) for x in got]
 
 
+def blue_sell(proxy, b):
+    """「종목 색 변환」(셈 칸 blueSell) 켬 — 서버 차례(meta.buyRule.order · full)로 산 종목이 산 뒤 판에서 빠져 이름이 파랑이 된 때(rows[] · outRows[].outAt)를
+    파는 타이밍으로 · 값은 그 시각에 끝난 1분봉 종가(사는 값과 같은 셈) → 줄마다 blueSell {at, px, ret %, why}. 셈만 하고 저장하지 않는다(재권님 「9시 1분~6분사이 매수 신호로 잡혀서 매수가 된후에 해당 종목의 색이 파랑으로 바뀌었을때 매도 … 종목색변환 버튼 하나 만들고 그거 누르면 해당룰에 맞는 종목 매도 되는셈 하나 만들어줘」(11-30 16:56) · 「서버가 매도결과를 주는게 아니고 해당 정보를 바탕으로 매도해야 하는타이밍을 잡는거」(17:00))."""
+    br = b["meta"]["buyRule"]
+    on = _set_val("blueSell") is True
+    br["blueSell"] = on
+    if not on:
+        return 0
+    out_at = {r["code"]: r.get("outAt") for r in (b.get("meta") or {}).get("outRows") or [] if r.get("outAt")}
+    lst = (br.get("full") or []) + (br.get("order") or [])
+    want = {}
+    for it in lst:
+        oa = out_at.get(it["code"])
+        if oa and it.get("px") and str(oa)[:5] > str(it.get("at") or "")[:5]:   # 산 뒤에 빠진 것만 · 사기 전에 빠진 것은 안 팖
+            want[it["code"]] = str(oa)[:5]
+    px = {}
+    if want:
+        with proxy.db_conn() as conn:
+            for hm in set(want.values()):
+                m = int(hm[:2]) * 60 + int(hm[3:5])
+                cs = [c for c, v in want.items() if v == hm]
+                px.update(_m1_px(conn, b["day"], cs, b["day"] + _hhmm(m - 1).replace(":", ""), "close"))
+    n = 0
+    for it in lst:
+        c = it["code"]
+        if c not in want:
+            it["blueSell"] = {"at": None, "px": None, "ret": None, "why": "산 뒤 파랑 안 됨(판에 남음)" if not out_at.get(c) else "사기 전에 빠짐"}
+            continue
+        p = px.get(c)
+        it["blueSell"] = {"at": want[c], "px": p, "ret": round((p / it["px"] - 1) * 100, 2) if p else None,
+                          "why": None if p else "파랑 된 시각 1분봉 없음"}
+        n += 1 if p else 0
+    return n
+
+
 def _buy_combo_pre(bb, rows, o, now_m):
     """매수 「프리장」(셈 칸 buySession pre) — 프리장(여는 시각 전)에 고른 조합이 다 찬 종목을 그 순간(초) · 그 값(comboBuy.prePx — 칩 기록에 적힌 넥스트레이드 프리장 체결가)에 삼.
     차례 = 찬 순간 빠른 순 → 맞은 조합들 승률 평균 → 묶음 수 → 시가총액 · 정규장에 찬 종목은 아래 칸(보기만) · 셈 칸 preChk 가 꺼져 있으면 장 전 칩이 여는 시각에 든 것으로 쳐 프리장 매수가 없음."""
@@ -5273,7 +5308,13 @@ def _buy_combo_pre(bb, rows, o, now_m):
 
 def buy_rule_meta(proxy, b):
     """읽기 길 — 판 meta.buyRule(룰 값 · 기본 · 서버 차례)과 줄마다 rows[].buyRule. 그날 판은 지금까지 정해진 것만 · 굳힌 셈 칸이 있으면 그 값(frozenAt)."""
-    _buy_rule_meta(proxy, b)                           # 읽기는 지금 룰 탭 저장값 — 사는 분(sendMin)을 바꾸면 차례 · 매수가가 따라 바뀜(재권님 11-30 17:3x) · 보내기 창의 굳힌 칸(buySet)은 알림 쪽만
+    _buy_rule_meta(proxy, b)
+    try:
+        blue_sell(proxy, b)                            # 「종목 색 변환」 켬이면 파랑이 된 때 파는 타이밍(저장 안 함)
+    except Exception as e:
+        b["meta"]["buyRule"]["blueSellErr"] = "파랑 매도 셈 못 함(%s)" % type(e).__name__
+        print("  [단타 30] 파랑 매도 셈 못 함 — %s" % proxy.safe_message(e, 120), flush=True)
+    # 읽기는 지금 룰 탭 저장값 — 사는 분(sendMin)을 바꾸면 차례 · 매수가가 따라 바뀜(재권님 11-30 17:3x) · 보내기 창의 굳힌 칸(buySet)은 알림 쪽만
     b["meta"]["buyRule"]["frozenAt"] = b["meta"].get("buySetAt") if (b.get("day") == _now().strftime("%Y%m%d") and b["meta"].get("buySet") is not None) else None
 
 
