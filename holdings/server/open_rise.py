@@ -119,8 +119,80 @@ def window_rise(proxy, day, codes, open_min, n, fresh_check=False):
     return out
 
 
+OLD_LAST_MIN = 3         # 지난 룰(how old)은 시가부터 3분까지(첫 1분봉 · 2분 · 3분) — 11-23 「가 해줘 3분까지만 하자」
+
+
+def how():
+    """초반상승 셈 — 「new」 오늘 룰(9시~굳히는 시간 · 시가총액 구간 문턱) · 「old」 지난 룰(첫 1분봉 · 프리장 대비 · 2분 · 3분 중 하나) · 칩 룰 표 한 곳(재권님 「초반상승을 지난룰과 오늘 추가한거로 고르도록 해줘」(11-30 17:44))."""
+    return "old" if chip_rules.get("초반상승", "how") == "old" else "new"
+
+
+def old_eval(proxy, day, codes, open_min, live_today=False, now=None):
+    """지난 룰 셈 → ({code: {pct, pre, prePct, m2Pct, m3Pct, by, k, open, close, high, volume}}, pending, no_bar, pending_later, pre_missing, pre_count).
+    k = 처음 걸린 봉(시가부터 1 · 2 · 3분 — 칩을 정한 때 = 여는 시각 + k 분). 11-29 까지의 build 셈 그대로."""
+    hms = ["%02d%02d" % divmod(open_min + k, 60) for k in range(OLD_LAST_MIN)]
+    bar_end = open_min + BAR_MIN
+    bars, later = {}, {}
+    if codes:
+        with proxy._db_lock, proxy.db_conn() as conn:
+            for i in range(0, len(codes), 500):
+                part = codes[i:i + 500]
+                for r in conn.execute(
+                        "SELECT code, ts, open, high, low, close, volume FROM candles WHERE period = ? AND ts IN (%s) AND code IN (%s)" % (",".join("?" * len(hms)), ",".join("?" * len(part))),
+                        [BAR_PERIOD] + [day + h for h in hms] + part):
+                    k = hms.index(r["ts"][8:12])
+                    if k == 0:
+                        bars[r["code"]] = dict(r)
+                    else:
+                        later.setdefault(r["code"], {})[k] = r["close"]
+    rise_pct, pre_rise_pct = chip_rules.get("초반상승", "risePct"), chip_rules.get("초반상승", "preRisePct")
+    m_pcts = {1: chip_rules.get("초반상승", "rise2Pct"), 2: chip_rules.get("초반상승", "rise3Pct")}
+    now_min = (now.hour * 60 + now.minute) if now else 24 * 60
+    import nxt_pre
+    try:
+        pre, _d, _src = nxt_pre.last_prices(proxy, day)
+    except Exception:
+        pre = None
+    out, pending, no_bar, pending_later = {}, 0, 0, 0
+    for c in codes:
+        b = bars.get(c)
+        if not b or not b["open"] or b["close"] is None:
+            no_bar += 1
+            continue
+        fresh = proxy._minutes_fresh_upto(c) if live_today else None
+        if live_today and (fresh is None or fresh < bar_end):
+            pending += 1
+            continue
+        pct = (b["close"] - b["open"]) / b["open"] * 100
+        pp = (pre or {}).get(c)
+        pre_pct = (b["close"] - pp) / pp * 100 if pp else None
+        mp, late = {}, False
+        for k in (1, 2):
+            if live_today and now_min < bar_end + k:
+                continue
+            cl = (later.get(c) or {}).get(k)
+            if live_today and (fresh is None or fresh < bar_end + k):
+                late = True
+                continue
+            if cl is not None:
+                mp[k] = (cl - b["open"]) / b["open"] * 100
+        pending_later += late
+        by = [k for k, ok in (("open", pct >= rise_pct), ("pre", pre_pct is not None and pre_pct >= pre_rise_pct),
+                              ("m2", 1 in mp and mp[1] >= m_pcts[1]), ("m3", 2 in mp and mp[2] >= m_pcts[2])) if ok]
+        if by:
+            k = 1 if ("open" in by or "pre" in by) else 2 if "m2" in by else 3
+            out[c] = {"pct": round(pct, 2), "pre": pp, "prePct": round(pre_pct, 2) if pre_pct is not None else None,
+                      "m2Pct": round(mp[1], 2) if 1 in mp else None, "m3Pct": round(mp[2], 2) if 2 in mp else None, "by": by, "k": k,
+                      "open": b["open"], "close": b["close"], "high": b["high"], "volume": b["volume"]}
+    return out, pending, no_bar, pending_later, pre is None, (len(pre) if pre is not None else None)
+
+
 def decided_at(proxy, day, codes, open_min):
-    """그날 초반상승을 정한 때 {code: 「HH:MM:00」} — 굳히는 시간(win_min) 끝 · 그 셈으로 걸린 종목만 · 1분봉이 없으면 안 냄(붙인 시각 그대로 — dt30 조합 된 때)."""
+    """그날 초반상승을 정한 때 {code: 「HH:MM:00」} — 오늘 룰은 굳히는 시간(win_min) 끝 · 지난 룰은 처음 걸린 봉 끝(시가부터 1 · 2 · 3분) · 그 셈으로 걸린 종목만 · 1분봉이 없으면 안 냄(붙인 시각 그대로 — dt30 조합 된 때)."""
+    if how() == "old":
+        today = day == proxy._minutes_trade_day() and day == datetime.now(KST).strftime("%Y%m%d")
+        hit = old_eval(proxy, day, list(codes), open_min, live_today=today, now=datetime.now(KST) if today else None)[0]
+        return {c: "%02d:%02d:00" % divmod(open_min + v["k"], 60) for c, v in hit.items()}
     n = win_min()
     today = day == proxy._minutes_trade_day() and day == datetime.now(KST).strftime("%Y%m%d")
     wr = window_rise(proxy, day, codes, open_min, n, fresh_check=today)
@@ -181,6 +253,17 @@ def build(proxy, now=None):
     cand = [u for u in uni if u["cap"] is not None and u["cap"] >= cap_min]
     codes = [u["code"] for u in cand]
     open_min = int(bar_hm[:2]) * 60 + int(bar_hm[2:])
+    if how() == "old":                                 # 지난 룰 — 11-29 까지 셈 그대로(첫 1분봉 · 프리장 대비 · 2분 · 3분 중 하나)
+        hit, pending, no_bar, pending_later, pre_missing, pre_count = old_eval(proxy, day, codes, open_min, live_today, now)
+        by_code = {u["code"]: u for u in cand}
+        rows = [dict({"src": "1분봉", "code": c, "name": by_code[c]["name"], "market": by_code[c]["market"], "cap": by_code[c]["cap"], "winMin": None},
+                     **{k: v for k, v in h.items() if k != "k"}) for c, h in hit.items()]
+        rows.sort(key=lambda x: -x["pct"])
+        phase = "pending" if pending else "nodata" if cand and no_bar == len(cand) else "done"
+        return dict(head, how="old", phase=phase, rows=rows, candidates=len(cand), pending=pending, noBar=no_bar, capMissing=cap_missing, etfOut=etf,
+                    risePct=chip_rules.get("초반상승", "risePct"), preRisePct=chip_rules.get("초반상승", "preRisePct"), preMissing=pre_missing, preCount=pre_count,
+                    rise2Pct=chip_rules.get("초반상승", "rise2Pct"), rise3Pct=chip_rules.get("초반상승", "rise3Pct"), lastMin=OLD_LAST_MIN, pendingLater=pending_later,
+                    lastTo="%02d:%02d" % divmod(open_min + OLD_LAST_MIN, 60))
     n = win_min()                                      # 굳히는 시간 — 그 분이 끝나야 셈(그 전엔 before)
     if live_today and now.hour * 60 + now.minute < open_min + n:
         return dict(empty, phase="before", winMin=n, barTo="%02d:%02d" % divmod(open_min + n, 60))
@@ -223,7 +306,7 @@ def build(proxy, now=None):
                          "pre": None, "prePct": None, "m2Pct": None, "m3Pct": None})   # 옛 칸(프리장 대비 · 2분 · 3분)은 걷음 — 화면이 읽어도 깨지지 않게 null
     rows.sort(key=lambda x: -x["pct"])
     phase = "pending" if pending else "nodata" if cand and no_bar == len(cand) else "done"
-    return dict(head, barTo="%02d:%02d" % divmod(end, 60), phase=phase, rows=rows, candidates=len(cand), pending=pending, noBar=no_bar, capMissing=cap_missing, etfOut=etf,
+    return dict(head, how="new", barTo="%02d:%02d" % divmod(end, 60), phase=phase, rows=rows, candidates=len(cand), pending=pending, noBar=no_bar, capMissing=cap_missing, etfOut=etf,
                 risePct=None, riseBands=rise_bands(), winMin=n, lastMin=LAST_MIN, pendingLater=0, lastTo="%02d:%02d" % divmod(end, 60),
                 snapUsed=snap_used if live_today else None, snapAt={k: v.get("at") for k, v in _snap["k"].items()} if live_today and _snap.get("day") == day else {})
 
