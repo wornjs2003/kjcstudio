@@ -469,7 +469,7 @@
 .dt .dt-cbt-tb tr.dt-cb-ok td { background: var(--kh-up-dim); }
 /* 기본 문턱 아래로 들어온 조합(낮춘 문턱) — 노랑(11-27 재권님 「다만 색을 노랑으로 해」) · 색은 theme.css 노랑(--kh-fav) */
 .dt .dt-cbt-tb tr.dt-cb-low td { background: color-mix(in srgb, var(--kh-fav) 28%, transparent); }
-.dt .st-name b.dt-cbn.is-low, .dt .st-name small.dt-cbt.is-low .dt-cbt-t, .dt .st-name b.dt-cbn.is-yel, .dt .st-name small.dt-cbt.is-yel .dt-cbt-t { color: var(--kh-fav); }   /* 조합 승률 색은 종목 이름 글자색 — 보라 100% · 빨강 69% 이상(그대로 --kh-up) · 노랑 65~69%(11-27 재권님 「외각 네모색이 달라졌네. 보라 빨강 노랑으로 종목이름의 색을 바꿔야해」) */
+.dt .st-name b.dt-cbn.is-low, .dt .st-name small.dt-cbt.is-low .dt-cbt-t { color: var(--kh-fav); }   /* 조합 승률 색은 종목 이름 글자색 — 보라 100% · 빨강 69% 이상(그대로 --kh-up) · 노랑 65~69%(11-27 재권님 「외각 네모색이 달라졌네. 보라 빨강 노랑으로 종목이름의 색을 바꿔야해」) */
 /* 오른 비율 100% 조합 — 보라(11-27 재권님 「조합 100 는 보라색으로 해줘」) · 색은 theme.css 보라(--kh-cat-violet) */
 .dt .dt-cbt-tb small.dt-cbmiss { display: block; }   /* 그날 못 받은 칩 한 마디 — 조합 이름 아래 줄(표가 넓어지지 않게) */
 .dt .dt-cbt-tb tr.dt-cb-top td { background: color-mix(in srgb, var(--kh-cat-violet) 18%, transparent); }
