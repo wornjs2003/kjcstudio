@@ -70,11 +70,11 @@
   background: var(--kh-bg); color: var(--kh-text-primary); cursor: pointer;
 }
 .kh-rail-in { display: flex; gap: 8px; padding: 0 18px 18px; }
-.kh-rail-in textarea {   /* 여러 줄 칸(11-30 — 컨트롤+J 줄바꿈) · 한 줄일 때 높이는 옛 한 줄 칸과 같게 · 여섯 줄 넘으면 칸 안에서 스크롤 */
+.kh-rail-in textarea, .kh-rail-in input {   /* 여러 줄 칸(11-30 — 컨트롤+J 줄바꿈) · input 은 한 줄 높이를 재는 숨은 칸(claude-rail.js measure)이 같은 모양으로 쓰려고 */
   flex: 1; min-width: 0; border: 1px solid var(--kh-border); border-radius: 10px; padding: 10px 12px;
-  font: inherit; font-size: 0.85rem; line-height: 1.6; color: var(--kh-text-primary); background: var(--kh-bg-card);
-  box-sizing: border-box; resize: none; overflow-y: auto; max-height: calc(1.6em * 6 + 22px);
+  font: inherit; font-size: 0.85rem; color: var(--kh-text-primary); background: var(--kh-bg-card); box-sizing: border-box;
 }
+.kh-rail-in textarea { line-height: 1.6; resize: none; overflow-y: auto; max-height: calc(1.6em * 6 + 22px); }   /* 못 잴 때 값 — 재면 JS 가 옛 한 줄 칸 높이로 덮음 */
 .kh-rail-in button {
   border: 0; border-radius: 10px; padding: 0 16px; font: inherit; font-weight: 700; font-size: 0.85rem;
   background: var(--kh-accent); color: var(--kh-text-on-fill); cursor: pointer;
