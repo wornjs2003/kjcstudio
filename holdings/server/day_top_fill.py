@@ -211,12 +211,13 @@ def build(proxy, day, kis=True):
 
     no_bar = 0
     pre_amt = {}
-    om = int(open_hm[:2]) * 60 + int(open_hm[2:])
+    om = int(t["reg"][0][:2]) * 60 + int(t["reg"][0][2:])   # 그날 여는 시각(늦게 연 날은 그 시각 · 개념정의 덧 11-30) — 아래 옛 5분봉 셈은 보통 날 시각 그대로
     try:
         import dt30
         wn = dt30.send_min()
-    except Exception:
+    except Exception as e:
         wn = 1
+        print("  [단타 지난 판] 종목 굳히는 시간 못 읽음(%s) — 1분으로 셈" % type(e).__name__, flush=True)
     wr = open_rise.window_rise(proxy, day, list(uni), om, wn)   # 1분봉 있는 날 — 장중과 같은 초반상승 셈(굳히는 시간까지 · 11-30)
     for c in uni:
         bs = sorted(bars.get(c, []))
