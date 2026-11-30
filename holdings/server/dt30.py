@@ -3108,7 +3108,7 @@ def _pct_at(proxy, day, o):
     prev = buy / (1 + p0 / 100)
     m = int(o["outAt"][:2]) * 60 + int(o["outAt"][3:5]) - 1
     try:
-        with proxy.db_conn() as conn:
+        with proxy._db_lock, proxy.db_conn() as conn:   # 다른 봉 읽기와 같게 잠금(개념정의 덧 11-30)
             r = conn.execute("SELECT close FROM candles WHERE period = '1m' AND code = ? AND ts = ?", (o["code"], day + "%02d%02d" % divmod(m, 60))).fetchone()
     except Exception:
         return None
