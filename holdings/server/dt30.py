@@ -3531,6 +3531,10 @@ JOINT_TOP = 30                # 「매수」 어림 — 외 · 기 순매수 합
 VI_PROBE_PCT = 3.0            # 지난 날 VI 를 KIS 에 물을 종목 — 09:00 · 09:05 봉 고가가 앞 거래일 종가보다 이 % 이상(동적 VI 가장 낮은 문턱 · 코스피200 3%)
 QUIET = ((7, 30), (20, 10))   # 되채우기(VI 를 KIS 에 묻는다)를 안 하는 때 — 장 전 · 장중 · 넥장(20:00)까지 KIS 몫을 안 쓴다
 VI_WORKERS = 6                # VI 를 겹쳐 묻는 수
+DAY_IX = "CAST(substr(ts, 1, 8) AS INTEGER) = ?"   # 그날 봉만 묻는 조건(값은 int(날)) — 서버 색인 idx_candles_day(kis_proxy SCHEMA)를 이 식으로만 탄다
+                              # 종목 없이 그날 5분봉 전부를 묻는 다시 짓기 물음에만 붙인다 — 종목을 넣은 물음은 옛 색인 그대로(qa 11-30 21:0x 찾음 ·
+                              # 식 없는 (기간 · 시각) 색인은 종목 물음까지 가져가 판 첫 짓기가 느려졌다 — 재권님 「응 해」 20:4x)
+                              # 식을 CAST 로 감싼 까닭 — 다른 물음이 쓰는 「substr(ts, 1, 8)」 그대로면 종목을 준 물음도 이 색인을 골라 오늘 판이 3초 → 8초(사본 잼 21:1x)
 # 서버가 뜨면 QUIET 와 상관없이 이번 주(월요일부터 어제까지) 거래일을 먼저 채운다 — 재권님 「어제랑 어그제라도 먼저 넣어노라고해」 → 「이번주꺼만 넣어줘」(11-12 08:4x) · 하루 VI 묻기 150번 남짓 · 사본 DB 로 두 날 65초
 RECENT_SKIP = ((7, 59), (8, 3))  # 그래도 이때는 미룬다 — BUY_AT 굳힘이 밀리지 않게
 
@@ -3567,8 +3571,8 @@ def past_vol_chip(proxy, day, prev, bars, cap, small, put):
         return {}
     pvol = {}
     with proxy.db_conn() as conn:
-        for code, ts, v in conn.execute("SELECT code, ts, volume FROM candles WHERE period = '5m' AND ts >= ? AND ts <= ?",
-                                        (prev + slots[0][1], prev + slots[-1][1])):
+        for code, ts, v in conn.execute("SELECT code, ts, volume FROM candles WHERE period = '5m' AND " + DAY_IX + " AND ts >= ? AND ts <= ?",
+                                        (int(prev), prev + slots[0][1], prev + slots[-1][1])):
             pvol.setdefault(code, {})[ts[8:12]] = v   # 거래량 빈 봉은 None 그대로 — 아래에서 「빠진 칸」(pgap)으로(0주로 더하면 분모가 작아져 헐겁게 걸림 · 단타 리뷰 ② 11-30)
     try:
         fl = company_profile.floats()
@@ -3657,8 +3661,8 @@ def vol_past_attach(proxy, day, b):
     with proxy.db_conn() as conn:
         bars = {}
         for code, ts, o, h, c, v in conn.execute(
-                "SELECT code, ts, open, high, close, volume FROM candles WHERE period = '5m' AND ts >= ? AND ts <= ?",
-                (day + "0800", day + "1400")):
+                "SELECT code, ts, open, high, close, volume FROM candles WHERE period = '5m' AND " + DAY_IX + " AND ts >= ? AND ts <= ?",
+                (int(day), day + "0800", day + "1400")):
             if code in codes:
                 bars.setdefault(code, {})[ts[8:12]] = (o, h, c, v)
     if not bars:
@@ -3786,16 +3790,16 @@ def rebuild(proxy, day, prev, cfg=None):
     with proxy.db_conn() as conn:
         bars = {}
         for code, ts, o, h, c, v in conn.execute(
-                "SELECT code, ts, open, high, close, volume FROM candles WHERE period = '5m' AND ts >= ? AND ts <= ?",
-                (day + "0800", day + S("1400"))):
+                "SELECT code, ts, open, high, close, volume FROM candles WHERE period = '5m' AND " + DAY_IX + " AND ts >= ? AND ts <= ?",
+                (int(day), day + "0800", day + S("1400"))):
             bars.setdefault(code, {})[ts[8:12]] = (o, h, c, v)
         if not any(S("0900") in b for b in bars.values()):
             return None
         pv = {r[0]: r for r in conn.execute("SELECT code, name, close, pct, vol FROM auto_watch_day WHERE day = ?", (prev,))}
         pbar = {}                                          # 앞 거래일 종가를 auto_watch_day 에 없는 종목(대상 밖 작은 종목 · VI 가 잦다)은 앞 날 정규장 끝(market_hours.REG_CLOSE)까지 끝난 마지막 5분봉 종가로
         rc = int(market_hours.REG_CLOSE[:2]) * 60 + int(market_hours.REG_CLOSE[2:])
-        for code, ts, c in conn.execute("SELECT code, ts, close FROM candles WHERE period = '5m' AND ts >= ? AND ts < ? ORDER BY ts",
-                                        (prev + "%02d%02d" % divmod(rc - 30, 60), prev + market_hours.REG_CLOSE)):
+        for code, ts, c in conn.execute("SELECT code, ts, close FROM candles WHERE period = '5m' AND " + DAY_IX + " AND ts >= ? AND ts < ? ORDER BY ts",
+                                        (int(prev), prev + "%02d%02d" % divmod(rc - 30, 60), prev + market_hours.REG_CLOSE)):
             if c:
                 pbar[code] = c
         inv = conn.execute("SELECT code, row FROM investor_daily WHERE date = ?", (prev,)).fetchall()
