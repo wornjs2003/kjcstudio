@@ -5355,6 +5355,12 @@ def _buy_combo(proxy, bb, o, R, now_m, on, tmin):
     tb = (bb.get("meta") or {}).get("tgBuy") or {}
     got = [(x[0], x[1], dict(x[2], sent=x[1]["code"] in tb)) for x in got]   # 보낸 종목은 표시만 — 차례는 고르신 사는 분에 굳은 룰 차례 하나(보낸 순이 아님 · 재권님 「정열을 메세지 나간것 이 아니고 내가 지정한 ()분 이여야해」 11-30 14:2x)
     got.sort(key=lambda x: x[0])
+    if _set_val("ordBy") == "riseCap":                 # 「초반상승 + 가벼운 시총」 단추 — 사는 분 전에 조합 된 종목 안에서 초반상승(9시~사는 분 상승률) 높은 순위 + 시가총액 가벼운 순위의 합이 작은 순 · 같으면 지금 차례
+        #                                              (재권님 「버튼으로 만들면 활성화 되게? 만해줘」 11-30 19:2x · 시황분석1 창) · 값 없는 종목은 그 순위 맨 뒤
+        r_rise = {id(x): i for i, x in enumerate(sorted(got, key=lambda x: -(x[2].get("earlyRise") if x[2].get("earlyRise") is not None else -1e9)), 1)}
+        r_cap = {id(x): i for i, x in enumerate(sorted(got, key=lambda x: x[2].get("cap") if x[2].get("cap") else 1e18), 1)}
+        got = [(x[0], x[1], dict(x[2], riseRank=r_rise[id(x)], capRank=r_cap[id(x)], rankSum=r_rise[id(x)] + r_cap[id(x)])) for x in got]
+        got = [x for _, x in sorted(enumerate(got), key=lambda t: (t[1][2]["rankSum"], t[0]))]
     return [(x[1], x[2]) for x in got]
 
 
@@ -5472,7 +5478,7 @@ def _buy_rule_meta(proxy, b):
                             "order": [{"code": r["code"], "name": r.get("name"), **r["buyRule"]} for r in rows],
                             "rest": b["meta"].pop("_comboRest", None) or [],
                             "full": b["meta"].pop("_comboFull", None) or [],   # 조합으로 사는 날 — 종목 수(top)로 자르기 전 산 종목 전체 차례 · order 는 그 앞 top
-                            "sent": (b["meta"].get("tgBuy") or {}), "combo": _set_val("comboOn") is True, "sendMin": send_min(), "buySession": "pre" if _set_val("buySession") == "pre" else "reg", "sendMinLo": SEND_MIN_LO, "sendMinHi": SEND_MIN_HI, "sendAt": _hhmm(_open_min(proxy, b["day"], b) + send_min()),
+                            "sent": (b["meta"].get("tgBuy") or {}), "combo": _set_val("comboOn") is True, "ordBy": "riseCap" if _set_val("ordBy") == "riseCap" else "srv", "sendMin": send_min(), "buySession": "pre" if _set_val("buySession") == "pre" else "reg", "sendMinLo": SEND_MIN_LO, "sendMinHi": SEND_MIN_HI, "sendAt": _hhmm(_open_min(proxy, b["day"], b) + send_min()),
                             "comboNote": "조합으로 사기(combo true) 날 — 들어옴: 고른 조합의 칩이 한 순간에 다 붙어 있을 때(칩이 더 있어도 됨 · 사는 분 전에 찼으면 사는 순간까지 안 빠져야 · 빠졌다 다시 차면 다시 찬 때) · 순위: ① 조합 된 분(9시 1분 앞이면 9시 1분) ② 같은 분이면 맞은 고른 조합들 승률 평균(upAvg) 높은 것 → 묶음 수(comboN) 많은 것 → 산 값 있는 것 → 산 값(사는 시각에 끝난 1분봉 종가)의 시가 대비 상승률 ③ 9시~사는 분 상승률(earlyRise) → 시가총액(전일 종가 기록) · 뒤에 칩이 더 붙어도 그대로 · 삼: 사는 분(sendAt = 여는 시각 + sendMin)까지 조합 된 종목 중 위에서 top 종목을 그 분이 끝난 뒤 한 번(그 분 값이 없으면 안 삼) · 그 뒤 된 종목은 rest(아래 칸 · 보기만) · 보낸 종목은 order[].sent 표시만(차례는 룰 차례) · 고른 조합은 meta.comboPick(표가 없으면 안 보냄)",
                             "note": "서버가 보내는 차례(order) — 기준 시각 전 칩 N개 찬 순(그 분 유통 대비 거래 조건) · 기준 시각에 모자라면 칩 N−1 종목 상승률 순 · 위에서 상위 top 종목까지만 · 끈 칩은 셈 칸 chipOff · subOff · chipCols 대로 · sent 는 실제로 보낸 것"}
 
