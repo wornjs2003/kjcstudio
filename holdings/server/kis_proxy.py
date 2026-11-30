@@ -10900,12 +10900,10 @@ class Handler(SimpleHTTPRequestHandler):
                              "day": d["day"], "phase": d["phase"], "candidates": d["candidates"], "pending": d["pending"],
                              "noBar": d["noBar"], "capMissing": d["capMissing"], "etfOut": d["etfOut"],
                              "risePct": d.get("risePct", chip_rules.get("초반상승", "risePct")), "minCapEok": dart.rank_min_cap_eok(),
-                             "preRisePct": d.get("preRisePct", chip_rules.get("초반상승", "preRisePct")),
-                             "preMissing": d.get("preMissing"), "preCount": d.get("preCount"),
-                             "rise2Pct": d.get("rise2Pct", chip_rules.get("초반상승", "rise2Pct")), "rise3Pct": d.get("rise3Pct", chip_rules.get("초반상승", "rise3Pct")),
-                             "lastMin": open_rise.LAST_MIN, "lastTo": d.get("lastTo"), "pendingLater": d.get("pendingLater"),
+                             "winMin": d.get("winMin"), "lastMin": open_rise.LAST_MIN, "lastTo": d.get("lastTo"), "pendingLater": d.get("pendingLater"),
+                             "snapUsed": d.get("snapUsed"), "snapAt": d.get("snapAt"),
                              "barFrom": d["barFrom"], "barTo": d["barTo"], "barMin": open_rise.BAR_MIN,
-                             "note": "DB 에 쌓인 분봉 — 정규장 첫 봉(barMin 분) (종가 − 시가) ÷ 시가 ≥ risePct 또는 (종가 − 프리장 마지막 값) ÷ 프리장 마지막 값 ≥ preRisePct(프리장 체결 있던 종목만 · preCount 종목) 또는 시가부터 2분 · 3분 봉 종가가 첫 봉 시가보다 rise2Pct · rise3Pct 이상(lastMin 분까지 · 그 봉이 끝나야 셈 · 끝났는데 아직 안 받은 종목 수 pendingLater) · 줄의 by 가 걸린 셈(open · pre · m2 · m3) · m2Pct · m3Pct 는 못 셌으면 null · 그 봉을 끝난 뒤 받은 종목만(pending 은 아직) · 시가총액 단위 억원",
+                             "note": "DB 에 쌓인 1분봉 — 첫 1분봉 시가 → 굳히는 시간(winMin · 단타 판 셈 칸 sendMin · 여는 시각 + 1~6분) 끝 1분봉 종가 상승률 ≥ risePct · 그 분이 끝나야 셈(barTo) · 1분봉을 끝난 뒤 아직 못 받은 종목은 그 순간 묶음 시세(줄 src 「봉 끝 시세」 · snapUsed) · pending 은 아직 · 옛 칸(preRisePct · rise2Pct · rise3Pct · m2Pct · m3Pct)은 걷음(11-30) · 시가총액 단위 억원",
                              "cacheTtl": open_rise.CACHE_TTL, "first": open_rise.first_status()},
                 })
                 return

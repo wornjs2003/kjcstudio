@@ -185,7 +185,7 @@ SET_DEF = {"stop": -1, "turn": True, "turnBy": "both", "turnPct": 0, "trail": No
            "cut": False, "cutMin": 90, "cutPct": 2, "flat": False, "flatMin": None, "flatPct": None,
            "inUntil": "0905", "comboUp": 70, "comboN": 2, "comboTop": 90, "comboLow": 65,
            "comboAt": "seen", "preChk": True, "comboKeep": True, "chipSeen": "first", "chipSeenAt": "first", "sendMin": 1}
-# sendMin — 매수 메시지를 여는 시각 + 몇 분에 처음 보내나(1~5 · 기본 1 = 9시 1분) · 그 순간 차례가 굳고 그 뒤 찬 종목은 그 아래로(보낸 것은 맨 위 그대로)
+# sendMin — 종목 굳히는 시간: 여는 시각 + 몇 분이 끝날 때 차례가 굳고 매수 메시지를 보내나(1~6 · 기본 1 = 9시 1분 · 재권님 「종목 굳히는 시간 이라고 만들고 6분까지 추가」 11-30 14:3x) · 그 순간 차례가 굳고 그 뒤 찬 종목은 그 아래로(보낸 것은 맨 위 그대로)
 #   재권님 「9시 1분부터 5분사이에 이동이 심한데. 메세지 보내기를 1~5분사이에서 내가 조절하게 변수로 … 메세지가 나간 그 순간에 순위가 굳혀지고 그 이후에 찬 종목은 해당하위로 정열」(11-30 14:1x)
 # chipSeen — 칩 든 시각(칩이 붙었다 빠지기를 되풀이할 때): 「first」 처음 붙은 시각 · 「last」 마지막에 다시 붙은 시각 ·
 #   「avg」 처음 붙은 때부터 붙음 수가 빠짐 수보다 많을 때(지금 붙어 있을 때)만 든 것 · 그 시각은 chipSeenAt 「first」 처음 · 「mean」 붙은 시각들의 평균
