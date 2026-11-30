@@ -5863,7 +5863,11 @@ def _view_key(proxy, day):
         d = d.get("data", d) if isinstance(d, dict) else {}
         if not d:
             return None
-        return "%s|%s|%s|%s|%s" % (sv[0] if sv else None, json.dumps(d.get("rules") or {}, sort_keys=True, ensure_ascii=False),
+        rules = json.loads(json.dumps(d.get("rules") or {}))
+        st_ = ((rules.get("dt30") or {}).get("set") or {})
+        for k in _view_light_keys():
+            st_.pop(k, None)                           # 사는 차례에만 닿는 칸은 열쇠에서 뺌 — 바뀌면 들고 있던 판에서 사는 차례 셈만 다시(_view_relight)
+        return "%s|%s|%s|%s|%s" % (sv[0] if sv else None, json.dumps(rules, sort_keys=True, ensure_ascii=False),
                                    json.dumps(list(ct) if ct else None), COMBO_VER, _code_sig())
     except Exception:
         return None
@@ -5895,8 +5899,8 @@ def board_view(proxy, day=None, cfg=None):
         return _board_view(proxy, day, cfg, st)
     finally:
         dt = time.time() - t0
-        if st["hit"] is False or dt > 0.5:
-            print("  [단타 30] 판 읽기 %s %.2f초 %s" % (day or "최근", dt, "다시 셈" if st["hit"] is False else "들고 있음" if st["hit"] else "-"), flush=True)
+        if st["hit"] in (False, "light") or dt > 0.5:
+            print("  [단타 30] 판 읽기 %s %.2f초 %s" % (day or "최근", dt, "다시 셈" if st["hit"] is False else "사는 차례만 다시 셈" if st["hit"] == "light" else "들고 있음" if st["hit"] else "-"), flush=True)
 
 
 def _board_view(proxy, day, cfg, st):
@@ -5913,7 +5917,14 @@ def _board_view(proxy, day, cfg, st):
         if key is not None and today:                  # 그날 판도 들고 있음 — 칩 기록이 늘거나 장중 분이 바뀌면 다시 셈(장중 1분에 한 번 · 장 뒤는 받은 정보가 바뀔 때만 · 재권님 「로딩도 겁나게 쳐 느려」 11-30 17:2x · 오늘 판 읽기 1.6~3.5초 · 다시 뜬 뒤 첫 읽기 51초)
             key += "|" + _today_sig(proxy, day)
         hit = _view["d"].get(day)
+        light = _view_light()
         if key is not None and hit and hit[0] == key:
+            if len(hit) > 2 and hit[2] != light:       # 사는 차례에만 닿는 칸(굳히는 시각 · 종목 수 · 차례 단추 …)만 바뀜 — 판을 처음부터 다시 셈하지 않고 사는 차례 셈만(재권님 「저장을 해도 느린것도 고쳐야지」 11-30 20:3x)
+                st["hit"] = "light"
+                nb = _view_relight(proxy, hit[1])
+                with _view["lock"]:
+                    _view["d"][day] = (key, nb, light)
+                return nb
             st["hit"] = True
             return hit[1]
         st["hit"] = False
@@ -5922,10 +5933,47 @@ def _board_view(proxy, day, cfg, st):
         if b is not None and key is not None and not bad and (today or b.get("meta", {}).get("refreshMs") is None):
             b["meta"]["computedAt"] = _now().strftime("%Y-%m-%d %H:%M:%S")
             with _view["lock"]:
-                _view["d"][day] = (key, b)
+                _view["d"][day] = (key, b, light)
                 for old in sorted(_view["d"])[:-VIEW_KEEP]:
                     _view["d"].pop(old, None)
         return b
+
+
+VIEW_LIGHT = ("sendMin", "top", "ordBy", "buySession", "blueSell", "comboYellow", "comboTop", "sellBar", "feePct")   # 판 셈에서 사는 차례 · 고른 조합 칸(buy_rule_meta · combo_buy_fill)에만 닿는 셈 칸 + 판 셈에 안 닿는 매도 칸(dt30_win.SELL_KEYS) — 판 들고 있기 열쇠 밖
+
+
+def _view_light_keys():
+    import dt30_win
+    return VIEW_LIGHT + tuple(getattr(dt30_win, "SELL_KEYS", ()))
+
+
+def _view_light():
+    """가벼운 칸 지금 값 글 — 바뀌면 사는 차례 셈만 다시."""
+    try:
+        import dt30_win
+        s_ = dt30_win._set(live=True) or {}
+        return json.dumps({k: s_.get(k) for k in _view_light_keys()}, sort_keys=True, ensure_ascii=False, default=str)
+    except Exception:
+        return None
+
+
+def _view_relight(proxy, b):
+    """들고 있던 판(여럿이 같이 씀 · 안 고침)의 사본에 사는 차례 · 고른 조합만 지금 셈 칸으로 다시 셈 — board() 의 그 두 단계와 같은 차례(buy_rule_meta → combo_buy_fill)."""
+    import copy
+    bb = copy.deepcopy(b)
+    for r in (bb.get("rows") or []) + ((bb.get("meta") or {}).get("outRows") or []):
+        r.pop("buyRule", None)
+    bb.get("meta", {}).pop("buyRule", None)
+    try:
+        buy_rule_meta(proxy, bb)
+    except Exception as e:
+        print("  [단타 30] 매수 룰 차례 못 셈 — %s" % proxy.safe_message(e, 120), flush=True)
+    try:
+        combo_buy_fill(proxy, bb)
+    except Exception as e:
+        print("  [단타 30] 고른 조합 못 셈 — %s" % proxy.safe_message(e, 120), flush=True)
+    bb["meta"]["computedAt"] = _now().strftime("%Y-%m-%d %H:%M:%S")
+    return bb
 
 
 def _view_warm(proxy):
