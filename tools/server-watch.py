@@ -124,6 +124,12 @@ def code(day, conn):
             "note": "loads = 개발 서버 5분 기록이 그 코드로 처음 적힌 때(새 코드가 올라간 때 · 개발 서버만) · commits = 그날 그 가지에 커밋된 서버 코드"}
 
 
+def saves_since(iso):
+    """룰 탭(strategy-rules) 저장 중 그 시각(ISO 「YYYY-MM-DDTHH:MM:SS」) 뒤 것 — 「YYYY-MM-DD HH:MM:SS」 목록 · 못 읽으면 None."""
+    out = sh(["git", "log", "--since", iso.replace("T", " "), "--format=%ad", "--date=format:%Y-%m-%d %H:%M:%S", "--", "strategy-rules.json"], cwd=DOCS)
+    return None if out is None else sorted(l for l in out.splitlines() if l.strip() and l.replace(" ", "T") > iso)
+
+
 def rules(day):
     """③ 룰 탭(strategy-rules) 저장 시각 — 보드 문서 git."""
     since, until = "%s-%s-%s 00:00" % (day[:4], day[4:6], day[6:]), "%s-%s-%s 23:59:59" % (day[:4], day[4:6], day[6:])
@@ -230,7 +236,9 @@ def drift_evening(day, rule_saves):
         am = None
     now = board(day)
     if am is not None and now is not None:
-        out["today"] = {"am": am["order"], "now": now["order"], "changed": am["order"] != now["order"], "amAt": am.get("at")}
+        am_iso = "%s-%s-%sT%s" % (day[:4], day[4:6], day[6:], am.get("at") or "00:00:00")
+        out["today"] = {"am": am["order"], "now": now["order"], "changed": am["order"] != now["order"], "amAt": am.get("at"),
+                        "savesAfter": saves_since(am_iso)}         # 아침 기록 뒤 룰 탭 저장만 — 그 앞 저장은 아침 차례에 이미 들었다(qa 11-30)
     if now is not None and now["tgBuy"]:
         n = len(now["tgBuy"])
         base = am["order"][:n] if am else now["order"][:n]
@@ -241,7 +249,7 @@ def drift_evening(day, rule_saves):
         prev = json.load(open(os.path.join(OUT, olds[-1]), encoding="utf-8")) if olds else None
     except (OSError, ValueError):
         prev = None
-    cur = {}
+    cur = {"_at": datetime.now().strftime("%Y-%m-%dT%H:%M:%S")}     # 이 저녁 기록 시각 — 다음 저녁이 그 뒤 룰 탭 저장만 셈
     for d in days:
         b = board(d)
         cur[d] = b["order"] if b else None
@@ -249,6 +257,7 @@ def drift_evening(day, rule_saves):
     with open(os.path.join(OUT, "orders-%s.json" % day), "w", encoding="utf-8") as f:   # 도구 기록 — 다음 저녁 견줄 값
         json.dump(cur, f, ensure_ascii=False)
     if prev is not None:
+        out["pastSavesAfter"] = saves_since(prev["_at"]) if prev.get("_at") else None   # 앞 저녁 기록 뒤 룰 탭 저장만(옛 기록에 시각이 없으면 못 잼)
         out["past"] = [{"day": d, "before": prev[d], "now": cur[d]} for d in days
                        if prev.get(d) is not None and cur.get(d) is not None and prev[d] != cur[d]]
     return out
@@ -295,17 +304,19 @@ def main(argv):
     else:
         n_pa = "줄어든 날 %d곳" % len(p["shrunk"])
     rs = "첫 셈 — 견줄 것 없음" if p is not None and p["first"] else "못 잼" if p is None or p["resavedBoards"] is None else ("%d날" % len(p["resavedBoards"]) + (("(" + " · ".join(p["resavedBoards"][:6]) + ")") if p["resavedBoards"] else ""))
-    dr, saved, tw = rep["drift"], bool(rep["rules"]), []
+    dr, tw = rep["drift"], []
+    def because(lst):
+        return "(룰 탭 저장 시각 못 읽음)" if lst is None else ("(그 뒤 룰 탭 저장 %d번 — 그 탓일 수 있음)" % len(lst)) if lst else "(그 뒤 룰 탭 저장 없음 — 틀어짐)"
     if dr["today"] is None:
         tw.append("오늘 차례 못 견줌(아침 기록 없음)")
     elif dr["today"]["changed"]:
-        tw.append("굳힌 뒤 오늘 차례 바뀜" + ("(룰 탭 저장 있음 — 그 탓일 수 있음)" if saved else "(룰 탭 저장 없음 — 틀어짐)"))
+        tw.append("굳힌 뒤 오늘 차례 바뀜" + because(dr["today"]["savesAfter"]))
     if dr["alerts"] and dr["alerts"]["differ"]:
         tw.append("보낸 알림 차례 ≠ %s 차례(틀어짐)" % dr["alerts"]["against"])
     if dr["past"] is None:
         tw.append("지난 판 차례 첫 셈")
     elif dr["past"]:
-        tw.append("지난 판 차례 바뀜 %d날(%s)%s" % (len(dr["past"]), " · ".join(x["day"] for x in dr["past"][:6]), "(룰 탭 저장 있음)" if saved else "(룰 탭 저장 없음 — 틀어짐)"))
+        tw.append("지난 판 차례 바뀜 %d날(%s)%s" % (len(dr["past"]), " · ".join(x["day"] for x in dr["past"][:6]), because(dr.get("pastSavesAfter"))))
     twisted = any("틀어짐)" in t for t in tw)
     line = ("%s %s서버 바뀜 — 틀어짐 셈: %s · " % (day, "⚠ 틀어짐 · " if twisted else "", " · ".join(tw) or "없음") + "재시작 · 옮김(허락 표시) %s · 개발 서버 새 코드 올라감 %s · 서버 코드 커밋 %s · 룰 탭 저장 %s · 지난 기록 %s · 지난 판 다시 저장 %s · 보고 logs/server-watch/%s.json%s"
             % (n_re, n_ld, n_cm, n_ru, n_pa, rs, day, (" · " + err) if err else ""))
