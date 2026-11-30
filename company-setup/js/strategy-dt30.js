@@ -76,7 +76,7 @@ async function loadDtChips() {
   try {
     const r = await fetch('/api/kis/chip-rules', { cache: 'no-store' }); const j = r.ok ? await r.json() : null;
     const v = j && j.ok && Array.isArray(j.data) ? (j.data.find((x) => x.chip === '단타' && x.key === 'ovChips') || {}).value : null;
-    ORISE = (j && j.ok && Array.isArray(j.data) ? j.data.filter((x) => x.chip === '초반상승' && /^risePct\d*$/.test(String(x.key)) && x.docPath) : []).sort((a, b) => (Number(String(a.key).slice(7)) || 0) - (Number(String(b.key).slice(7)) || 0));
+    ORISE = (j && j.ok && Array.isArray(j.data) ? j.data.filter((x) => x.chip === '초반상승' && /^(risePct\d*|preRisePct|rise2Pct|rise3Pct|how)$/.test(String(x.key)) && x.docPath) : []).sort((a, b) => (Number(String(a.key).replace(/\D/g, '')) || 0) - (Number(String(b.key).replace(/\D/g, '')) || 0));   // 고르기 how(new 오늘 룰 · old 지난 룰 · 개발2 f2d0fd0 · 11-30 재권님 「초반상승을 지난룰과 오늘 추가한거로 고르도록 해줘」) · 구간 risePct<억> · 지난 룰 risePct · preRisePct · rise2Pct · rise3Pct
     const sd = j && j.meta && j.meta.sellDef; if (sd && typeof sd === 'object') { Object.assign(SELL_DEF, sd); st.sellFail = false; } else st.sellFail = true;
     if (Array.isArray(v) && v.length) { DT_CHIPS.splice(0, DT_CHIPS.length, ...volNext(v.map(chipName))); if (!CHIP_SEEN.length) CHIP_SEEN.push(...v.map(chipName));   /* 칩 색은 서버 목록 차례 그대로 — 칸을 옮겨도 색이 안 바뀜 */ st.chipFail = false; addNewChips(v.map(chipName)); }
   } catch (e) { st.sellFail = true; /* 못 받음 — 빈 목록 그대로 · 다음 판 받기 때 다시 */ }
@@ -1412,9 +1412,15 @@ function setFill() {
     box.querySelectorAll('[data-cbat]').forEach((b) => b.classList.toggle('is-active', A != null && b.dataset.cbat === A));
     box.querySelectorAll('[data-prechk]').forEach((b) => b.classList.toggle('is-active', P != null && (b.dataset.prechk === '1') === !!P));
     box.querySelectorAll('[data-cbkeep]').forEach((b) => b.classList.toggle('is-active', K != null && (b.dataset.cbkeep === '1') === !!K));
-    { const L = box.querySelector('[data-orise-l]'), X = box.querySelector('[data-orise-box]'); if (L && X) { L.hidden = !ORISE.length;
-      const sig = ORISE.map((x) => x.docPath).join('|'); if (X.dataset.sig !== sig) { X.dataset.sig = sig; X.innerHTML = ORISE.map((x) => `<label class="dt-orb">${esc(x.key === 'risePct' ? '' : String(x.name || '').replace(/\s*상승 문턱$/, ''))} <input data-orise="${esc(x.docPath)}" class="rl-in rl-num" inputmode="decimal" aria-label="${esc(x.name || '초반상승')} %">%</label>`).join(''); }
-      ORISE.forEach((x) => { const I = X.querySelector(`[data-orise="${CSS.escape(x.docPath)}"]`); if (I && document.activeElement !== I) { I.value = String(x.value ?? ''); I.placeholder = String(x.default ?? ''); } }); } }
+    { const L = box.querySelector('[data-orise-l]'), X = box.querySelector('[data-orise-box]'); if (L && X) {
+      const H = ORISE.find((x) => x.key === 'how'), how = H ? String(H.value || 'new') : 'new';
+      const NEWK = (k) => /^risePct\d+$/.test(k), OLDK = (k) => ['risePct', 'preRisePct', 'rise2Pct', 'rise3Pct'].includes(k);
+      const show = ORISE.filter((x) => x.key !== 'how' && (H ? (how === 'old' ? OLDK(x.key) : NEWK(x.key)) : true)); L.hidden = !show.length;
+      const nm = (x) => String(x.name || '').replace(/^지난 룰 · /, '').replace(/\s*상승 문턱$/, '').replace(/^첫 1분봉$/, '첫 1분봉').trim();
+      const sig = (H ? `how:${how}|` : '') + show.map((x) => x.docPath).join('|'); if (X.dataset.sig !== sig) { X.dataset.sig = sig;
+        X.innerHTML = (H ? `<span class="dt-seg" data-tip="일괄룰 = 첫 1분봉 · 프리장 대비 · 2분 · 3분 상승 중 하나(모든 종목 같은 문턱) · 시가총액 = 9시 ~ 종목 굳히는 시간 상승률이 시가총액 구간 문턱 이상 · 서버 칩 룰 값 · 누르면 바로 저장(11-30 재권님 「일괄룰 시가총액 이렇게 바꿔」)"><button type="button" class="kh-chip${how === 'old' ? ' is-active' : ''}" data-orise="${esc(H.docPath)}" data-how="old">일괄룰</button><button type="button" class="kh-chip${how !== 'old' ? ' is-active' : ''}" data-orise="${esc(H.docPath)}" data-how="new">시가총액</button></span>` : '')
+          + show.map((x) => `<label class="dt-orb">${esc(x.key === 'risePct' && !H ? '' : nm(x))} <input data-orise="${esc(x.docPath)}" class="rl-in rl-num" inputmode="decimal" aria-label="${esc(x.name || '초반상승')} %">%</label>`).join(''); }
+      show.forEach((x) => { const I = X.querySelector(`input[data-orise="${CSS.escape(x.docPath)}"]`); if (I && document.activeElement !== I) { I.value = String(x.value ?? ''); I.placeholder = String(x.default ?? ''); } }); } }
     box.querySelectorAll('[data-cbup]').forEach((I) => { if (document.activeElement !== I) I.value = S.comboUp == null ? '' : String(S.comboUp); });   // 칩 조합 오른 비율(접기 밖 · 11-30)
     { const M = dv('sendMin'); box.querySelectorAll('[data-sendmin]').forEach((b) => b.classList.toggle('is-active', M != null && Number(b.dataset.sendmin) === Number(M))); }   // 메시지 보내는 때 — 서버 rules.dt30.set.sendMin(기본 meta.sellDef.sendMin · 개발2 11-30) · 못 받으면 안 켬
     const W = dv('chipSeen'), WA = dv('chipSeenAt');   // 칩 든 때 셈(개발2 11-30 · 재권님 「처음든 시각 · 마지막에 든 시각 · 등락이 있을시 … 평균」) — 시각 칸은 「붙음이 많을 때만」 일 때만 씀
@@ -1451,8 +1457,10 @@ async function saveDt(patch) {
 // 초반상승 문턱(룰 탭 「종목 굳히는 시간」 옆 칸) — 서버 칩 룰 자리(ORISE.docPath · rules.chips.초반상승.risePct)에 바로 저장 · 범위는 서버 값 · 빈칸이면 지워 서버 기본 · 서버가 다음 셈부터 씀
 const oMsg = (el, t) => { const m = el.closest('[data-orise-l]') && el.closest('[data-orise-l]').querySelector('[data-orise-msg]'); if (m) m.textContent = t ? ` ${t}` : ''; };
 async function saveORise(el) {
-  const X = ORISE.find((x) => x.docPath === el.dataset.orise); if (!X) return; const t = String(el.value).trim(), v = t === '' ? null : Number(t), [lo, hi] = X.range || [];
-  if (v != null && (!Number.isFinite(v) || (lo != null && v < lo) || (hi != null && v > hi))) { el.value = String(X.value ?? ''); oMsg(el, `${lo ?? ''}~${hi ?? ''} 사이 값만`); return; }
+  const X = ORISE.find((x) => x.docPath === el.dataset.orise); if (!X) return; const isHow = X.key === 'how', t = isHow ? String(el.dataset.how || '') : String(el.value).trim(), v = isHow ? t : t === '' ? null : Number(t), [lo, hi] = X.range || [];
+  if (isHow && !(X.range || ['new', 'old']).includes(v)) return;
+  const prev = { value: X.value, source: X.source }; if (isHow) { Object.assign(X, { value: v, source: 'doc' }); setFill(); el = document.querySelector(`button[data-orise][data-how="${v}"]`) || el; oMsg(el, '저장하는 중…'); }   // 고르기는 누르면 바로 칸을 바꿈 · 저장 못 하면 되돌림
+  if (!isHow && v != null && (!Number.isFinite(v) || (lo != null && v < lo) || (hi != null && v > hi))) { el.value = String(X.value ?? ''); oMsg(el, `${lo ?? ''}~${hi ?? ''} 사이 값만`); return; }
   const keys = X.docPath.split('.');
   try {
     for (let n = 0; n < 2; n++) {
@@ -1462,10 +1470,10 @@ async function saveORise(el) {
       if (v == null) delete o[keys[keys.length - 1]]; else o[keys[keys.length - 1]] = v;
       const r = await fetch(DOC, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: doc, ...(at ? { updatedAt: at } : {}) }) });
       if (r.status === 409) continue; if (!r.ok) throw new Error(String(r.status));
-      Object.assign(X, { value: v ?? X.default, source: v == null ? 'default' : 'doc' }); oMsg(el, '저장됨 · 다음 셈부터'); return;
+      Object.assign(X, { value: v ?? X.default, source: v == null ? 'default' : 'doc' }); if (isHow) setFill(); oMsg(el, '저장됨 · 다음 셈부터'); return;
     }
     throw new Error('다른 곳에서 계속 고치는 중');
-  } catch (err) { oMsg(el, `저장 못 함 — ${err.message}`); }
+  } catch (err) { if (isHow) { Object.assign(X, prev); setFill(); } oMsg(el, `저장 못 함 — ${err.message}`); }
 }
 // 셈 칸 고침 — 값을 읽어 맞으면 바로 다시 셈하고 저장 · 틀리면 되돌림
 async function setChange(next) {
@@ -1559,6 +1567,7 @@ BIND.push(() => {
     const sn = e.target.closest('[data-cbseen]'); if (sn) { e.preventDefault(); if (sn.dataset.cbseen !== (st.set.chipSeen ?? SELL_DEF.chipSeen)) setChange({ ...st.set, chipSeen: sn.dataset.cbseen }); return; }   // 칩 든 때 셈(11-30)
     const sa = e.target.closest('[data-cbseenat]'); if (sa) { e.preventDefault(); if (sa.dataset.cbseenat !== (st.set.chipSeenAt ?? SELL_DEF.chipSeenAt)) setChange({ ...st.set, chipSeenAt: sa.dataset.cbseenat }); return; }
     const pc = e.target.closest('[data-prechk]'); if (pc) { e.preventDefault(); const on = pc.dataset.prechk === '1'; if (on !== !!(st.set.preChk ?? SELL_DEF.preChk)) setChange({ ...st.set, preChk: on }); return; }
+    const hw = e.target.closest('button[data-orise][data-how]'); if (hw) { e.preventDefault(); if (!hw.classList.contains('is-active')) saveORise(hw); return; }   // 초반상승 셈 고르기(11-30)
     const sm = e.target.closest('[data-sendmin]'); if (sm) { e.preventDefault(); const n = Number(sm.dataset.sendmin); if (n !== Number(st.set.sendMin ?? SELL_DEF.sendMin)) setChange({ ...st.set, sendMin: n }); return; }   // 메시지 보내는 때(11-30)
     const ck = e.target.closest('[data-cbkeep]'); if (ck) { e.preventDefault(); const on = ck.dataset.cbkeep === '1'; if (on !== !!(st.set.comboKeep ?? SELL_DEF.comboKeep)) setChange({ ...st.set, comboKeep: on }); return; }
     const fb = e.target.closest('[data-fill]'); if (fb) { e.preventDefault(); const on = fb.dataset.fill === '1'; if (on !== !!st.set.fill) setChange({ ...st.set, fill: on }); return; }   // 채움 · 채우지 않음(11-24)
