@@ -8,6 +8,8 @@
        안에 「만들어」). `tools/server-watch.py` 가 한다 — 그날 개발 서버 · 메인을 누가 언제 다시 띄우고 옮겼나 · 새 서버 코드가 올라간 때 ·
        룰 탭 저장 · 지난 기록이 줄었거나 지난 판이 다시 저장됐나(CLAUDE.md 「서버는 받은 정보를 더하기만 한다」). 읽기만 한다.
        날마다 20:30 — 넥스트레이드(20:00)까지 끝난 뒤 · 쉬는 날도 돈다(재시작 · 코드 바뀜은 쉬는 날에도 난다).
+       평일 09:15 — 아침 돌기(12시 전이면 저절로): 그날 굳힌 매수 차례 · 보낸 알림을 남김 → 저녁에 견줘 「틀어짐」(굳힌 뒤 차례 바뀜 · 보낸 알림 ≠ 굳힌 차례 ·
+       지난 판 차례 바뀜 — 룰 탭 저장 없이) · 재권님 「룰이 틀어졌을때 바로 인지가 가능하게도 장치가 필요해」(11-30 16:49) → 안에 「응」.
        남는 곳 logs/server-watch/<날>.json · 보드 카드 「서버 바뀜 날마다 세기」 한 줄 · **알림은 안 보낸다**.
        설치는 손으로 · 켜기는 재권님 지시 뒤(check-chart 와 같은 길):
            cp launchd/kr.kjcstudio.server-watch.plist ~/Library/LaunchAgents/
@@ -21,10 +23,14 @@
   <key>WorkingDirectory</key>
   <string>/Users/kjc/work/KJCStudio</string>
   <key>StartCalendarInterval</key>
-  <dict>
-    <key>Hour</key><integer>20</integer>
-    <key>Minute</key><integer>30</integer>
-  </dict>
+  <array>
+    <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>9</integer><key>Minute</key><integer>15</integer></dict>
+    <dict><key>Weekday</key><integer>2</integer><key>Hour</key><integer>9</integer><key>Minute</key><integer>15</integer></dict>
+    <dict><key>Weekday</key><integer>3</integer><key>Hour</key><integer>9</integer><key>Minute</key><integer>15</integer></dict>
+    <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>9</integer><key>Minute</key><integer>15</integer></dict>
+    <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>9</integer><key>Minute</key><integer>15</integer></dict>
+    <dict><key>Hour</key><integer>20</integer><key>Minute</key><integer>30</integer></dict>
+  </array>
   <key>StandardOutPath</key>
   <string>/Users/kjc/work/KJCStudio/logs/server-watch.log</string>
   <key>StandardErrorPath</key>

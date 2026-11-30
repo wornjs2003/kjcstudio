@@ -18,8 +18,13 @@ CLAUDE.md 「서버는 받은 정보를 더하기만 한다」 를 지키는지 
                         지난 판(dt30)이 그날 다시 저장된 날(saved_at)
                         첫 셈 날은 견줄 앞 셈이 없어 「첫 셈 — 견줄 것 없음」 으로 낸다(0 으로 내지 않는다)
 
+  ⑤ 틀어짐(평일 09:15 아침 돌기 + 저녁) — 아침에 그날 굳힌 매수 차례 · 보낸 알림(order-<날>-am.json)을 남기고, 저녁에 개발 서버 판을 다시 읽어
+                        굳힌 뒤 오늘 차례 바뀜 · 보낸 알림 차례 ≠ 굳힌 차례 · 지난 판(DAYS_CHECK 날) 차례가 앞 저녁(orders-<날>.json)과 다름 —
+                        그사이 룰 탭 저장이 없으면 「틀어짐」 · 있으면 「그 탓일 수 있음」(재권님 「룰이 틀어졌을때 바로 인지가 가능하게도 장치가 필요해」 11-30 16:49)
+                        아침 · 저녁은 시각으로 가름(12시 전이면 아침) · --morning · --evening 으로 정해 돌릴 수 있음
+
 남기는 곳   logs/server-watch/<날>.json(보고) · counts-<날>.json(다음 날 견줄 줄 수) · 보드 카드 한 줄(「서버 바뀜 날마다 세기」)
-종료        0 걸린 것 없음 · 1 지난 기록이 줄거나 다시 저장됨 · 2 못 잼(DB · 기록을 못 읽음)
+종료        0 걸린 것 없음 · 1 지난 기록이 줄거나 다시 저장됨 · 틀어짐 · 2 못 잼(DB · 기록을 못 읽음)
 알림은 보내지 않는다.
 """
 
@@ -182,9 +187,81 @@ def past(day, conn, now_counts):
     return {"against": prev_path, "first": prev is None, "shrunk": shrunk, "resavedBoards": resaved}
 
 
+BOARD = "http://127.0.0.1:8765/api/kis/dt30?day=%s"                 # 개발 서버 단타 판(읽기 · 판 차례는 서버 셈 한 곳)
+DAYS_CHECK = 10                                                   # 저녁에 차례를 견줄 지난 판 수 — 한 판 몇 초라 늘리면 그만큼 느림
+
+
+def board(day):
+    """그날 판의 차례 — {order 산 종목, full 자르기 전, tgBuy 보낸 알림(차례순), frozenAt, days} · 못 읽으면 None."""
+    import urllib.request
+    try:
+        j = json.load(urllib.request.urlopen(BOARD % day, timeout=120))
+    except Exception:
+        return None
+    b = (j or {}).get("data") or None
+    if not b:
+        return None
+    m = b.get("meta") or {}
+    br = m.get("buyRule") or {}
+    tb = m.get("tgBuy") or {}
+    return {"order": [o.get("code") for o in br.get("order") or []], "full": [o.get("code") for o in br.get("full") or []],
+            "tgBuy": [c for c, v in sorted(tb.items(), key=lambda x: (x[1] or {}).get("order") or 0)],
+            "frozenAt": br.get("frozenAt"), "days": (j.get("meta") or {}).get("days")}
+
+
+def drift_morning(day):
+    """아침 — 그날 굳힌 차례 · 보낸 알림을 남긴다(저녁에 견줌). 판이 없으면(쉬는 날 · 못 읽음) None."""
+    b = board(day)
+    if b is None:
+        return None
+    b["at"] = datetime.now().strftime("%H:%M:%S")
+    with open(os.path.join(OUT, "order-%s-am.json" % day), "w", encoding="utf-8") as f:   # 도구 기록(받은 정보 아님)
+        json.dump(b, f, ensure_ascii=False)
+    return b
+
+
+def drift_evening(day, rule_saves):
+    """저녁 — 틀어짐 셋: ① 그날 굳힌 뒤 차례 바뀜(아침 기록과) ② 보낸 알림 차례 ≠ 굳힌 차례 ③ 지난 판 차례 바뀜(앞 저녁 기록과).
+    그사이 룰 탭 저장이 있으면 「룰 탭 저장 있음 — 그 탓일 수 있음」 으로 가르고, 없으면 틀어짐."""
+    out = {"today": None, "alerts": None, "past": None, "ruleSaves": rule_saves}
+    try:
+        am = json.load(open(os.path.join(OUT, "order-%s-am.json" % day), encoding="utf-8"))
+    except (OSError, ValueError):
+        am = None
+    now = board(day)
+    if am is not None and now is not None:
+        out["today"] = {"am": am["order"], "now": now["order"], "changed": am["order"] != now["order"], "amAt": am.get("at")}
+    if now is not None and now["tgBuy"]:
+        n = len(now["tgBuy"])
+        base = am["order"][:n] if am else now["order"][:n]
+        out["alerts"] = {"sent": now["tgBuy"], "order": base, "against": "아침 기록" if am else "지금 차례", "differ": now["tgBuy"] != base}
+    days = sorted(d for d in ((now or {}).get("days") or []) if d < day)[-DAYS_CHECK:] if now else []
+    olds = sorted(f for f in os.listdir(OUT) if f.startswith("orders-") and f < "orders-%s.json" % day) if os.path.isdir(OUT) else []
+    try:
+        prev = json.load(open(os.path.join(OUT, olds[-1]), encoding="utf-8")) if olds else None
+    except (OSError, ValueError):
+        prev = None
+    cur = {}
+    for d in days:
+        b = board(d)
+        cur[d] = b["order"] if b else None
+    cur[day] = now["order"] if now else None
+    with open(os.path.join(OUT, "orders-%s.json" % day), "w", encoding="utf-8") as f:   # 도구 기록 — 다음 저녁 견줄 값
+        json.dump(cur, f, ensure_ascii=False)
+    if prev is not None:
+        out["past"] = [{"day": d, "before": prev[d], "now": cur[d]} for d in days
+                       if prev.get(d) is not None and cur.get(d) is not None and prev[d] != cur[d]]
+    return out
+
+
 def main(argv):
     day = next((a for a in argv if re.fullmatch(r"\d{8}", a)), datetime.now().strftime("%Y%m%d"))
     os.makedirs(OUT, exist_ok=True)
+    if "--morning" in argv or ("--evening" not in argv and datetime.now().hour < 12):   # 아침 돌기 — 그날 굳힌 차례만 남김(launchd 평일 09:15)
+        b = drift_morning(day)
+        print("%s 아침 차례 남김 — %s" % (day, "판 없음(쉬는 날 · 못 읽음)" if b is None else
+              "산 종목 %d · 보낸 알림 %d · 굳힌 때 %s" % (len(b["order"]), len(b["tgBuy"]), b.get("frozenAt") or "모름")))
+        return 0 if b is not None else 2
     conn, err = None, None
     try:
         conn = sqlite3.connect("file:%s?mode=ro" % DB, uri=True, timeout=30)
@@ -198,6 +275,7 @@ def main(argv):
         except sqlite3.Error as e:
             err = "줄 수 못 셈 — %s" % type(e).__name__
     rep["past"] = past(day, conn, now_counts) if now_counts is not None else None
+    rep["drift"] = drift_evening(day, rep["rules"])
     rep["error"] = err
     if now_counts is not None and day == datetime.now().strftime("%Y%m%d"):
         with open(os.path.join(OUT, "counts-%s.json" % day), "w", encoding="utf-8") as f:   # 도구 기록(받은 정보 아님) — 다음 날 견줄 값
@@ -217,8 +295,20 @@ def main(argv):
     else:
         n_pa = "줄어든 날 %d곳" % len(p["shrunk"])
     rs = "첫 셈 — 견줄 것 없음" if p is not None and p["first"] else "못 잼" if p is None or p["resavedBoards"] is None else ("%d날" % len(p["resavedBoards"]) + (("(" + " · ".join(p["resavedBoards"][:6]) + ")") if p["resavedBoards"] else ""))
-    line = ("%s 서버 바뀜 — 재시작 · 옮김(허락 표시) %s · 개발 서버 새 코드 올라감 %s · 서버 코드 커밋 %s · 룰 탭 저장 %s · 지난 기록 %s · 지난 판 다시 저장 %s · 보고 logs/server-watch/%s.json%s"
-            % (day, n_re, n_ld, n_cm, n_ru, n_pa, rs, day, (" · " + err) if err else ""))
+    dr, saved, tw = rep["drift"], bool(rep["rules"]), []
+    if dr["today"] is None:
+        tw.append("오늘 차례 못 견줌(아침 기록 없음)")
+    elif dr["today"]["changed"]:
+        tw.append("굳힌 뒤 오늘 차례 바뀜" + ("(룰 탭 저장 있음 — 그 탓일 수 있음)" if saved else "(룰 탭 저장 없음 — 틀어짐)"))
+    if dr["alerts"] and dr["alerts"]["differ"]:
+        tw.append("보낸 알림 차례 ≠ %s 차례(틀어짐)" % dr["alerts"]["against"])
+    if dr["past"] is None:
+        tw.append("지난 판 차례 첫 셈")
+    elif dr["past"]:
+        tw.append("지난 판 차례 바뀜 %d날(%s)%s" % (len(dr["past"]), " · ".join(x["day"] for x in dr["past"][:6]), "(룰 탭 저장 있음)" if saved else "(룰 탭 저장 없음 — 틀어짐)"))
+    twisted = any("틀어짐)" in t for t in tw)
+    line = ("%s %s서버 바뀜 — 틀어짐 셈: %s · " % (day, "⚠ 틀어짐 · " if twisted else "", " · ".join(tw) or "없음") + "재시작 · 옮김(허락 표시) %s · 개발 서버 새 코드 올라감 %s · 서버 코드 커밋 %s · 룰 탭 저장 %s · 지난 기록 %s · 지난 판 다시 저장 %s · 보고 logs/server-watch/%s.json%s"
+            % (n_re, n_ld, n_cm, n_ru, n_pa, rs, day, (" · " + err) if err else ""))
     print(line)
     for x in (r["byLog"] or []):
         print("  재시작 · 옮김 %s %s(%s) %s" % (x["at"], x["who"], x["folder"], x["what"]))
@@ -236,7 +326,7 @@ def main(argv):
         sh([sys.executable, os.path.join(ROOT, "tools", "board-card.py"), CARD, line])
     if err or p is None:
         return 2
-    return 1 if (p["shrunk"] or p["resavedBoards"]) else 0
+    return 1 if (p["shrunk"] or p["resavedBoards"] or twisted) else 0
 
 
 if __name__ == "__main__":
