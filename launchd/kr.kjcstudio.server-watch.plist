@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>kr.kjcstudio.server-watch</string>
+  <!-- 서버 바뀜 날마다 세기 (2026-11-30 지시 — 재권님 「매일 서버 누가 바꾸는지 확인할수 있도록 루프로 돌아갈거 하나 만들어」 → 「나」 →
+       안에 「만들어」). `tools/server-watch.py` 가 한다 — 그날 개발 서버 · 메인을 누가 언제 다시 띄우고 옮겼나 · 새 서버 코드가 올라간 때 ·
+       룰 탭 저장 · 지난 기록이 줄었거나 지난 판이 다시 저장됐나(CLAUDE.md 「서버는 받은 정보를 더하기만 한다」). 읽기만 한다.
+       날마다 20:30 — 넥스트레이드(20:00)까지 끝난 뒤 · 쉬는 날도 돈다(재시작 · 코드 바뀜은 쉬는 날에도 난다).
+       남는 곳 logs/server-watch/<날>.json · 보드 카드 「서버 바뀜 날마다 세기」 한 줄 · **알림은 안 보낸다**.
+       설치는 손으로 · 켜기는 재권님 지시 뒤(check-chart 와 같은 길):
+           cp launchd/kr.kjcstudio.server-watch.plist ~/Library/LaunchAgents/
+           launchctl load ~/Library/LaunchAgents/kr.kjcstudio.server-watch.plist -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/python3</string>
+    <string>-u</string>
+    <string>tools/server-watch.py</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/kjc/work/KJCStudio</string>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key><integer>20</integer>
+    <key>Minute</key><integer>30</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>/Users/kjc/work/KJCStudio/logs/server-watch.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/kjc/work/KJCStudio/logs/server-watch.log</string>
+</dict>
+</plist>
