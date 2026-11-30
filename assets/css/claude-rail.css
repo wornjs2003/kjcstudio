@@ -70,9 +70,10 @@
   background: var(--kh-bg); color: var(--kh-text-primary); cursor: pointer;
 }
 .kh-rail-in { display: flex; gap: 8px; padding: 0 18px 18px; }
-.kh-rail-in input {
+.kh-rail-in textarea {   /* 여러 줄 칸(11-30 — 컨트롤+J 줄바꿈) · 한 줄일 때 높이는 옛 한 줄 칸과 같게 · 여섯 줄 넘으면 칸 안에서 스크롤 */
   flex: 1; min-width: 0; border: 1px solid var(--kh-border); border-radius: 10px; padding: 10px 12px;
-  font: inherit; font-size: 0.85rem; color: var(--kh-text-primary); background: var(--kh-bg-card);
+  font: inherit; font-size: 0.85rem; line-height: 1.6; color: var(--kh-text-primary); background: var(--kh-bg-card);
+  box-sizing: border-box; resize: none; overflow-y: auto; max-height: calc(1.6em * 6 + 22px);
 }
 .kh-rail-in button {
   border: 0; border-radius: 10px; padding: 0 16px; font: inherit; font-weight: 700; font-size: 0.85rem;

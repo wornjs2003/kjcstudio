@@ -100,7 +100,7 @@ export function mountClaudeRail() {
     <div class="kh-rail-ctx">보고 있는 것 — <b class="kh-rail-now"></b><br>보내면 이 화면과 서버가 받은 시세를 함께 보냅니다</div>
     <div class="kh-rail-body" aria-live="polite"></div>
     <div class="kh-rail-quick">${QUICK.map((q) => `<button type="button">${q}</button>`).join('')}</div>
-    <div class="kh-rail-in"><button type="button" class="kh-rail-ord" aria-pressed="false" data-tip="켜고 보낸 글은 작업우선순위 창에 「[홈페이지 지시]」 로 들어가고, 그 창의 답이 여기 옵니다">업무지시</button><input type="text" placeholder="Claude 에게 물어보기…" maxlength="2000"><button type="button" class="kh-rail-send">보내기</button></div>`;
+    <div class="kh-rail-in"><button type="button" class="kh-rail-ord" aria-pressed="false" data-tip="켜고 보낸 글은 작업우선순위 창에 「[홈페이지 지시]」 로 들어가고, 그 창의 답이 여기 옵니다">업무지시</button><textarea rows="1" placeholder="Claude 에게 물어보기…" maxlength="2000" aria-label="물어볼 글 — 엔터는 보내기 · 컨트롤+J 는 줄바꿈"></textarea><button type="button" class="kh-rail-send">보내기</button></div>`;
 
   /* 좁은 폭 덮개 — 판 위로 보이는 본문을 흐리게 · 누르면 아래 「창 밖 누르면 접힘」 이 닫는다(덮개가 받아 본문은 안 눌린다) ·
      넓은 폭은 CSS 가 숨긴다(2026-11-26 재권님 「응」 — 모바일 AI 창 닫기 시안) */
@@ -165,7 +165,9 @@ export function mountClaudeRail() {
   /* ── 대화 ── */
   const body = panel.querySelector('.kh-rail-body');
   const st = panel.querySelector('.kh-rail-st');
-  const input = panel.querySelector('.kh-rail-in input');
+  const input = panel.querySelector('.kh-rail-in textarea');
+  /* 글이 늘면 칸도 늘림 — 몇 줄까지인지는 CSS max-height 한 곳 · 넘으면 칸 안에서 스크롤 */
+  const fit = () => { input.style.height = 'auto'; input.style.height = `${input.scrollHeight + input.offsetHeight - input.clientHeight}px`; };
   const sendBtn = panel.querySelector('.kh-rail-send');
   const ordBtn = panel.querySelector('.kh-rail-ord');
   let ordOn = false;
@@ -209,6 +211,7 @@ export function mountClaudeRail() {
     hist.push({ who: 'me', text: q });
     saveHist(hist);
     input.value = '';
+    fit();
     setBusy(true);
     paint({ who: 'wait', text: '생각 중… (보고 있는 것: ' + contextLabel(ctx) + ')' });
     try {
@@ -235,6 +238,7 @@ export function mountClaudeRail() {
     hist.push({ who: 'me', text: q, ord: true });
     saveHist(hist);
     input.value = '';
+    fit();
     setBusy(true);
     paint({ who: 'wait', text: '작업우선순위 창에 보내는 중…' });
     try {
@@ -269,7 +273,13 @@ export function mountClaudeRail() {
   const send = () => (ordOn ? order(input.value) : ask(input.value));
   ordBtn.addEventListener('click', () => { setOrd(!ordOn); input.focus(); });
   sendBtn.addEventListener('click', send);
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) send(); });
+  /* 엔터는 보내기 · 컨트롤+J 는 줄바꿈(맥 Claude Code 와 같게 — 재권님 「컨트롤 j 가 줄바꿈 으로 해줘. 맥키보드랑 똑같이」 11-30 15:0x) · 한글 조합 중 엔터는 안 보냄 */
+  input.addEventListener('keydown', (e) => {
+    if (e.isComposing) return;
+    if (e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'j' || e.key === 'J')) { e.preventDefault(); input.setRangeText('\n', input.selectionStart, input.selectionEnd, 'end'); fit(); return; }
+    if (e.key === 'Enter') { e.preventDefault(); send(); }
+  });
+  input.addEventListener('input', fit);
   quickBtns.forEach((b) => b.addEventListener('click', () => ask(b.textContent)));
   panel.querySelector('.kh-rail-clr').addEventListener('click', () => { if (busy) return; hist = []; saveHist(hist); paint(); });
   paint();
