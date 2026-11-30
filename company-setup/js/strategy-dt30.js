@@ -340,9 +340,12 @@ const chipsSaved = () => { const D = st.setSaved; if (!D || !Array.isArray(D.chi
 let tkN = 0, tkOn = false;
 const tick = () => { if (!tkOn) { tkOn = true; tkN++; queueMicrotask(() => { tkOn = false; }); } return tkN; };
 let svPM = {};
-const svPick = () => { const D = curD(), S = st.set, t = tick(); if (svPM.t === t && svPM.d === D && svPM.s === S && svPM.sv === st.setSaved && svPM.dirty === st.setDirty) return svPM.v;
-  const P = ((D || {}).meta || {}).comboPick; const v = !st.setDirty && S.comboAuto !== false && P && Array.isArray(P.keys) && P.keys.length && Number(S.comboUp) === Number(P.up) && Number(S.comboN) === Number(P.n) && chipsSaved() ? P : null;
-  svPM = { t, d: D, s: S, sv: st.setSaved, dirty: st.setDirty, v }; return v; };
+// 서버 고르기 · 차례에 드는 셈 칸 — 이 칸이 저장값과 다를 때만 서버 판을 버리고 화면 셈으로(종목 수 · 금액 · 매도 칸은 바꿔도 서버 판 그대로 · 11-30 재권님 「상위 10종목 살때랑 5종목살때랑 종목 리스트가 바뀌는현상 이유 찾아봐」 → 「응 고쳐」 · 개발2)
+const PICK_KEYS = ['comboAuto', 'comboOn', 'combos', 'comboUp', 'comboN', 'comboAt', 'preChk', 'chipSeen', 'chipSeenAt', 'sendMin', 'comboKeep'];
+const pickDirty = () => { const A = st.set || {}, B = st.setSaved || {}; return PICK_KEYS.some((k) => JSON.stringify(A[k] ?? null) !== JSON.stringify(B[k] ?? null)); };
+const svPick = () => { const D = curD(), S = st.set, t = tick(); if (svPM.t === t && svPM.d === D && svPM.s === S && svPM.sv === st.setSaved) return svPM.v;
+  const P = ((D || {}).meta || {}).comboPick; const v = !pickDirty() && S.comboAuto !== false && P && Array.isArray(P.keys) && P.keys.length && Number(S.comboUp) === Number(P.up) && Number(S.comboN) === Number(P.n) && chipsSaved() ? P : null;
+  svPM = { t, d: D, s: S, sv: st.setSaved, v }; return v; };
 const svKeyM = new Map();
 const svKey = (k) => { k = String(k || ''); let v = svKeyM.get(k); if (v === undefined) { v = k.split(' + ').map(chipName).join(' + '); svKeyM.set(k, v); } return v; };   // 서버 칩 이름 → 화면 이름(이름 바꾸기 표는 고정이라 한 번 바꾼 것은 그대로)
 // 조합 승률 색(11-27 재권님 「90~100 은 보라색」 → 「응」 · 70~90 빨강 · 65~70 노랑) — 가르는 값은 서버 meta.comboPick.top(보라) · up(고르는 문턱) · low(노랑 아래 끝) · 못 받으면 칠하지 않음
@@ -671,7 +674,7 @@ const lateOf = () => { const m = DM() || {}; if (m.openAt || m.lateMin != null) 
 // 조합으로 살 때는 서버가 정한 사는 분(meta.buyRule.sendAt = 여는 시각 + 「메시지 보내는 때」 분 · 늦게 연 날 서버가 옮김) — 그 분까지 조합 된 종목이 위 칸 · 뒤는 아래 칸(11-30 재권님 「정열을 메세지 나간것 이 아니고 내가 지정한 ()분 이여야해」 · 개발2)
 const cbSendAt = () => { const t = String((((DM() || {}).buyRule) || {}).sendAt || ''); return comboMode() && /^\d{2}:\d{2}$/.test(t) ? t : ''; };
 // 서버가 그 줄을 어느 칸에 두었나 — order(산 종목) = '앞' · rest(사는 분 뒤 · 값 없음) = '뒤' · 서버 차례에 없으면 '' (화면 셈대로)
-const srvSide = (d, r) => { const B = comboMode() && d && d.meta && d.meta.buyRule; if (!B) return ''; if ((B.order || []).some((o) => o && o.code === r.code)) return '앞'; if ((B.rest || []).some((o) => o && o.code === r.code)) return '뒤'; return ''; };
+const srvSide = (d, r) => { const B = comboMode() && d && d.meta && d.meta.buyRule; if (!B) return ''; if (((Array.isArray(B.full) && B.full.length ? B.full : B.order) || []).some((o) => o && o.code === r.code)) return '앞'; if ((B.rest || []).some((o) => o && o.code === r.code)) return '뒤'; return ''; };
 const chipUntil = () => { const sa = cbSendAt(); if (sa) return sa; const u0 = String(((DM() || {}).buy930 || {}).until || ''), u = /^\d{2}:\d{2}$/.test(u0) ? u0 : CHIP_UNTIL_DEF, L = lateOf(); if (!L) return u; const h = hmAdd(u.replace(':', ''), L); return `${h.slice(0, 2)}:${h.slice(2)}`; };   // 칩을 세는 끝 — 서버 meta.buy930.until 한 곳(화면에 따로 두면 갈림 · 11-23)
 const flat930 = (d) => { if (!d || d.flat930) return d; const m = { ...(d.meta || {}) }; ['lockMode', 'windows', 'lockAt', 'lockN'].forEach((k) => delete m[k]);
   const rows = (Array.isArray(d.rows) ? d.rows : []).map((r) => {
@@ -712,7 +715,8 @@ const live = d.flat930 || comboMode() ? live0.map((r, i) => [r, cbOrdAt(r), i, c
   const liveP0 = all.some((r) => r.live) ? [...live.filter((r) => r.live), ...live.filter((r) => !r.live)] : live;
   const keepOut = !!(S.comboKeep ?? SELL_DEF.comboKeep);   // 「판에서 빠지면」 칸 — 남김이면 빠진 줄도 그 자리 · 뺌이면 서버 차례에 없는 빠진 줄은 맨 아래
   // 조합으로 살 때 차례는 서버 meta.buyRule.order(산 종목) → rest(사는 분 뒤 · 값 없음) 그대로 — 화면이 따로 줄 세우지 않음 · 보낸 종목도 맨 위 고정 안 함(11-30 재권님 「정열을 메세지 나간것 이 아니고 내가 지정한 ()분 이여야해」 · 「조합칩의 묶음이 많은순」 · 개발2) · 서버 차례가 없는 판은 화면 셈 차례
-  const BRk = (d.meta || {}).buyRule || {}, srvO = new Map(), srvR = new Map(); if (comboMode()) { (Array.isArray(BRk.order) ? BRk.order : []).forEach((o) => { if (o && o.code && !srvO.has(o.code)) srvO.set(o.code, srvO.size); }); (Array.isArray(BRk.rest) ? BRk.rest : []).forEach((o) => { if (o && o.code && !srvR.has(o.code)) srvR.set(o.code, srvR.size); }); }
+  // 서버 차례 — buyRule.full(종목 수로 자르기 전 산 종목 전체 · 개발2 fa6ce31)이 있으면 그것 · 상위 ( )종목은 그 앞에서 잘라 종목 수를 바꿔도 같은 차례 · 없는 옛 판은 order
+  const BRk = (d.meta || {}).buyRule || {}, srvO = new Map(), srvR = new Map(); if (comboMode()) { (Array.isArray(BRk.full) && BRk.full.length ? BRk.full : Array.isArray(BRk.order) ? BRk.order : []).forEach((o) => { if (o && o.code && !srvO.has(o.code)) srvO.set(o.code, srvO.size); }); (Array.isArray(BRk.rest) ? BRk.rest : []).forEach((o) => { if (o && o.code && !srvR.has(o.code)) srvR.set(o.code, srvR.size); }); }
   const srvRk = { size: srvO.size + srvR.size, has: (c) => srvO.has(c) || srvR.has(c) };
   // 서버 차례 키 — 산 종목(order) → 사는 분까지 됐지만 상위 밖(서버 목록에 없음 · 화면 차례 그대로) → 사는 분 뒤(rest) → 그 밖
   const srvKey = (r, i) => (srvO.has(r.code) ? srvO.get(r.code) : srvR.has(r.code) ? 2e6 + srvR.get(r.code) : (nthChipAt(r) || '9999') <= chipUntil().replace(':', '') ? 1e6 + i : 3e6 + i);
