@@ -5237,7 +5237,7 @@ def _buy_combo(proxy, bb, o, R, now_m, on, tmin):
 
 
 def blue_sell(proxy, b):
-    """「종목 색 변환」(셈 칸 blueSell) 켬 — 서버 차례(meta.buyRule.order · full)로 산 종목이 산 뒤 판에서 빠져 이름이 파랑이 된 때(rows[] · outRows[].outAt)를
+    """「종목 색 변환」(셈 칸 blueSell) 켬 — 서버 차례(meta.buyRule.order · full)로 산 종목이 산 뒤 이름이 파랑이 된 첫 때 — 판에서 빠짐(outRows[].outAt) · 산 조합의 칩이 빠짐(칩 기록) 중 이른 것(화면 파랑과 같은 두 기준) — 를
     파는 타이밍으로 · 값은 그 시각에 끝난 1분봉 종가(사는 값과 같은 셈) → 줄마다 blueSell {at, px, ret %, why}. 셈만 하고 저장하지 않는다(재권님 「9시 1분~6분사이 매수 신호로 잡혀서 매수가 된후에 해당 종목의 색이 파랑으로 바뀌었을때 매도 … 종목색변환 버튼 하나 만들고 그거 누르면 해당룰에 맞는 종목 매도 되는셈 하나 만들어줘」(11-30 16:56) · 「서버가 매도결과를 주는게 아니고 해당 정보를 바탕으로 매도해야 하는타이밍을 잡는거」(17:00))."""
     br = b["meta"]["buyRule"]
     on = _set_val("blueSell") is True
@@ -5246,11 +5246,32 @@ def blue_sell(proxy, b):
         return 0
     out_at = {r["code"]: r.get("outAt") for r in (b.get("meta") or {}).get("outRows") or [] if r.get("outAt")}
     lst = (br.get("full") or []) + (br.get("order") or [])
-    want = {}
+    # 파랑 = 판에서 빠짐 또는 산 조합의 칩이 빠짐 — 화면(시황분석1 strategy-dt30.js cbGone · 7954caa)과 같은 두 기준(qa 걸림 11-30 18:0x — 서버가 빠짐만 봐서 파랑인데 안 파는 줄)
+    cb = {}
+    for r in (b.get("rows") or []) + ((b.get("meta") or {}).get("outRows") or []):
+        B = r.get("comboBuy") or {}
+        if r.get("code") and isinstance(B.get("chips"), list) and r["code"] not in cb:
+            cb[r["code"]] = list(B["chips"])
+    bought = [it["code"] for it in lst if it.get("px") and cb.get(it["code"])]
+    spans, sp_why = chip_spans_get(proxy, b["day"], bought) if bought else ({}, None)
+    want, why_of = {}, {}
     for it in lst:
-        oa = out_at.get(it["code"])
-        if oa and it.get("px") and str(oa)[:5] > str(it.get("at") or "")[:5]:   # 산 뒤에 빠진 것만 · 사기 전에 빠진 것은 안 팖
-            want[it["code"]] = str(oa)[:5]
+        c, at = it["code"], str(it.get("at") or "")[:5]
+        if not it.get("px"):
+            continue
+        ts = []
+        oa = out_at.get(c)
+        if oa and str(oa)[:5] > at:                    # 산 뒤에 판에서 빠짐 · 사기 전에 빠진 것은 안 팖
+            ts.append((str(oa)[:5], "판에서 빠짐"))
+        for ch in cb.get(c) or []:                     # 산 뒤에 산 조합의 칩이 빠진 첫 때(칩 기록 · 하루 고정 칩은 굳힌 뒤 안 빠짐)
+            for a, z in (spans.get(c) or {}).get(ch) or []:
+                if z and z > at and (a is None or a <= at):
+                    ts.append((z, "%s 빠짐" % ch))
+                    break
+        if ts:
+            want[c], why_of[c] = min(ts)
+    if bought and sp_why and sp_why != "그날 기록 없음":
+        br["blueSellErr"] = "칩 빠진 때 못 잼(%s) — 판에서 빠진 때만 봄" % sp_why
     px = {}
     if want:
         with proxy.db_conn() as conn:
@@ -5262,11 +5283,11 @@ def blue_sell(proxy, b):
     for it in lst:
         c = it["code"]
         if c not in want:
-            it["blueSell"] = {"at": None, "px": None, "ret": None, "why": "산 뒤 파랑 안 됨(판에 남음)" if not out_at.get(c) else "사기 전에 빠짐"}
+            it["blueSell"] = {"at": None, "px": None, "ret": None, "why": "산 값 없음" if not it.get("px") else "산 뒤 파랑 안 됨(판에 남음 · 산 조합 칩 그대로)" if not out_at.get(c) else "사기 전에 빠짐"}
             continue
         p = px.get(c)
         it["blueSell"] = {"at": want[c], "px": p, "ret": round((p / it["px"] - 1) * 100, 2) if p else None,
-                          "why": None if p else "파랑 된 시각 1분봉 없음"}
+                          "why": None if p else "파랑 된 시각 1분봉 없음", "by": why_of[c]}
         n += 1 if p else 0
     return n
 
