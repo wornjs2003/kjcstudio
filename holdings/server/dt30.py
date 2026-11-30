@@ -969,7 +969,7 @@ def _cf_live(proxy, now, rows, off):
     """단타 목록 한 바퀴에서 칩 처음 본 때를 남긴다."""
     import open_rise
     hms = now.strftime("%H:%M:%S")
-    o_end = _hhmm(OPEN_AT[0] * 60 + OPEN_AT[1] + off + open_rise.BAR_MIN) + ":00"   # 초반상승은 첫 봉이 끝난 때 생긴다
+    o_end = _hhmm(OPEN_AT[0] * 60 + OPEN_AT[1] + off + send_min()) + ":00"   # 초반상승은 굳히는 시간이 끝난 때 생긴다(11-30)
     items = []
     for r in rows:
         for ch in r.get("chips") or []:
@@ -1902,9 +1902,9 @@ def _sec(t):
 
 
 def open_rise_until():
-    """초반상승이 늦게 붙을 수 있는 창(여는 시각부터 분) — 첫 봉 끝 + 먼저 받기 창(open_rise.BAR_MIN + FIRST_UNTIL_MIN)."""
+    """초반상승이 늦게 붙을 수 있는 창(여는 시각부터 분) — 굳히는 시간 끝 + 먼저 받기 창(send_min + FIRST_UNTIL_MIN)."""
     import open_rise
-    return open_rise.BAR_MIN + open_rise.FIRST_UNTIL_MIN
+    return send_min() + open_rise.FIRST_UNTIL_MIN
 
 
 def chip_seen(log, open_s, pre, mode=("first", "first")):
@@ -2016,8 +2016,10 @@ def combo_buy_fill(proxy, b):
             pk["openRiseNote"] = "초반상승 봉 끝 못 셈(%s) — 붙인 시각 그대로" % type(e).__name__
         pk["openRiseAt"] = "초반상승 든 시각 = 그 칩을 정한 봉(시가부터 1 · 2 · 3분)이 끝난 때 · 봉이 없으면 붙인 시각"
 
+    psend = _hhmm(o + send_min() + 1) + ":00"          # 매수 메시지를 보내는 순간 — 셈 칸 sendMin 분(여는 시각 + 분)이 끝나는 때 · 그 전에 찬 조합은 이때까지 살아 있어야(개념정의 덧 11-30)
+
     def held(ev, ch, t0, raw_on):
-        """조합 칩 ch 가 모두 함께 붙어 있는 첫 순간 ≥ t0 「HH:MM:SS」 | None — 9시 1분(p1s) 앞에 찼으면 9시 1분까지 하나도 안 빠져야(사는 순간까지 조합이 살아 있어야).
+        """조합 칩 ch 가 모두 함께 붙어 있는 첫 순간 ≥ t0 「HH:MM:SS」 | None — 메시지 처음 보내는 순간(psend · 여는 시각 + sendMin) 앞에 찼으면 그때까지 하나도 안 빠져야(사는 순간까지 조합이 살아 있어야).
         빠졌다 다시 차면 다시 찬 때(재권님 「응」 11-30 14:1x — 클로봇 08:36 에 찼다가 09:00:19 칩 둘 빠짐 · 매수 메시지 땐 조합 없음). raw_on {칩: 기록 시각 → 셈 시각}(초반상승 봉 끝)."""
         es = []
         for e in ev or []:
@@ -2036,10 +2038,21 @@ def combo_buy_fill(proxy, b):
                 i += 1
             if not all(st.get(c) for c in ch):
                 continue
-            if T < p1s and any(not on and T < a <= p1s for a, c, on in es):
-                continue                               # 9시 1분 전에 하나라도 빠짐 — 사는 순간엔 조합이 없다
+            if T < psend and any(not on and T < a <= psend for a, c, on in es):
+                continue                               # 보내는 순간 전에 하나라도 빠짐 — 사는 순간엔 조합이 없다
             return T
         return None
+
+    def on_at(ev, ch, T, raw_on):
+        """조합 칩 ch 가 T 순간에 모두 붙어 있나 — held 와 같은 기록 셈."""
+        st = {}
+        for e in sorted((x for x in ev or [] if not x.get("sub") and x["chip"] in ch), key=lambda x: x["at"]):
+            at = e["at"] if pre or e["at"] >= open_s else open_s
+            if e["kind"] == "on" and raw_on.get(e["chip"], {}).get(e["at"]):
+                at = raw_on[e["chip"]][e["at"]]
+            if at <= T:
+                st[e["chip"]] = e["kind"] == "on"
+        return all(st.get(c) for c in ch)
 
     def first_seen(r, cand):
         """서버가 칩을 실제로 붙인 시각으로 — 조합마다 그 칩들이 다 찬 때(가장 늦게 붙은 칩 · 모두 함께 붙어 있을 때 · held) · 가장 이른 조합(같으면 칩 많은 · 승률 높은 것)."""
@@ -2063,6 +2076,7 @@ def combo_buy_fill(proxy, b):
         if best is None:
             return None
         _, k, ch, t, cat = best
+        nk = sum(1 for _k, c2 in cand if all(seen.get(c) for c in c2) and on_at(log.get(r["code"]), c2, t, raw_on))   # 그 순간 맞은 고른 조합 묶음 수(재권님 「조합칩의 묶음이 많은순」 11-30 14:3x)
         mx = max(seen[c] for c in ch)
         rt = max(raw.get(c) or t for c in ch) if t == mx else t   # 실제로 붙인 시각 — 다시 찬 때(held 가 미룸)면 그 시각
         if t < p1s:
@@ -2074,7 +2088,7 @@ def combo_buy_fill(proxy, b):
                 px = (r.get("seenPx") or {}).get(t) or (r.get("chipPx") or {}).get(t[:5])
                 src = "그 순간 본 값" if (r.get("seenPx") or {}).get(t) else ("그 분 1분봉 종가" if px else "산 값 없음")
         bt = max(t, p1s)[:5]
-        return {"key": k, "chips": ch, "at": t, "seenAt": rt, "buyAt": bt, "px": px, "src": src, "upPct": ups.get(k), "chipAt": cat}
+        return {"key": k, "chips": ch, "at": t, "seenAt": rt, "nCombo": max(1, nk), "buyAt": bt, "px": px, "src": src, "upPct": ups.get(k), "chipAt": cat}
 
     def first(r, ev, cand):
         """그 줄이 cand 조합 중 하나를 처음 품은 순간 — {key · chips · at · buyAt · px · src · upPct} | None."""
@@ -2086,7 +2100,7 @@ def combo_buy_fill(proxy, b):
             p, _cut = _ct_px(r, b, t, o, hit[1])       # 고른 조합의 칩만으로 다 찬 순간(같은 분에 붙은 다른 칩 시각에 끌려가지 않게)
             ct = {c: _hm4(v) for c, v in (r.get("chipTime") or {}).items()}
             _v, sec, src = _moment_px(r, ct, hit[1], t) if t >= _hhmm(o + 1).replace(":", "") else (None, None, "9시 1분 값")
-            return {"key": hit[0], "chips": hit[1], "at": sec or "%s:%s:00" % (t[:2], t[2:]), "buyAt": "%s:%s" % (t[:2], t[2:]),
+            return {"key": hit[0], "chips": hit[1], "nCombo": sum(1 for _k, c2 in cand if set(c2) <= has), "at": sec or "%s:%s:00" % (t[:2], t[2:]), "buyAt": "%s:%s" % (t[:2], t[2:]),
                     "px": p, "src": src if p else "산 값 없음", "upPct": ups.get(hit[0])}   # upPct — 맞은 조합 오른 비율(같은 분이면 높은 것 위 · 재권님 「고쳐」 11-27 12:0x)
         return None
 
@@ -2432,7 +2446,7 @@ def chip_first_backfill(proxy, day, b):
             has1m = conn.execute("SELECT 1 FROM candles WHERE period = '1m' AND ts LIKE ? LIMIT 1", (day + "09%",)).fetchone() is not None
     except Exception:
         vi, has1m = {}, False
-    o_end = _hhmm(OPEN_AT[0] * 60 + OPEN_AT[1] + lm + (open_rise.BAR_MIN if has1m else open_rise.PAST_BAR_MIN)) + ":00"
+    o_end = _hhmm(OPEN_AT[0] * 60 + OPEN_AT[1] + lm + (send_min() if has1m else open_rise.PAST_BAR_MIN)) + ":00"   # 1분봉 있는 날 — 굳히는 시간 끝(11-30)
     for r in rows:
         ch = r.get("chips") or []
         if "VI·급등" in ch and vi.get(r["code"]):
@@ -3775,12 +3789,21 @@ def rebuild(proxy, day, prev, cfg=None):
             jb.append((f + i, c))
     for _, c in sorted(jb, reverse=True)[:JOINT_TOP]:
         put(c, "매수")
+    o_min = int(S("0900")[:2]) * 60 + int(S("0900")[2:])
+    wr = open_rise.window_rise(proxy, day, [c for c in bars if (cap.get(c) or 0) >= cap_min_eok()], o_min, send_min())   # 1분봉 있는 날(11-12 부터) — 장중과 같은 셈(굳히는 시간까지 · 11-30)
+    rp = chip_rules.get("초반상승", "risePct")
     for c, d in bars.items():                              # 초반상승
-        b = d.get(S("0900"))
         cp = cap.get(c)
-        if b and b[0] and b[2] is not None and cp is not None and cp >= cap_min_eok():
+        if cp is None or cp < cap_min_eok():
+            continue
+        if wr:
+            if c in wr and wr[c] >= rp:
+                put(c, "초반상승", rise=round(wr[c], 2))
+            continue
+        b = d.get(S("0900"))
+        if b and b[0] and b[2] is not None:
             pct = (b[2] - b[0]) / b[0] * 100
-            if pct >= open_rise.PAST_RISE_PCT:             # 지난 날은 첫 5분봉 2% 셈 그대로(1분봉은 11-12 부터만)
+            if pct >= open_rise.PAST_RISE_PCT:             # 1분봉이 없는 날(11-12 전)은 첫 5분봉 2% 셈 그대로
                 put(c, "초반상승", rise=round(pct, 2))
     vol_at = past_vol_chip(proxy, day, prev, bars, cap, small, put)   # 거래비율 · 거래비율급증 — 09:00~PAST_VOL_UNTIL 거래 비율 · 같은 시각 대비(어림)
     if vol_at is None:
@@ -3978,8 +4001,8 @@ def rule_sig(proxy):
     try:
         if not chip_rules.rules_doc():
             return None
-        out = {ch: json.dumps({k: chip_rules.get(ch, k) for k in keys if (ch, k) not in SIG_SKIP}, sort_keys=True, ensure_ascii=False)
-               for ch, keys in chip_rules.RULES.items()}
+        out = {ch: json.dumps(dict({k: chip_rules.get(ch, k) for k in keys if (ch, k) not in SIG_SKIP}, **({"winMin": send_min()} if ch == "초반상승" else {})), sort_keys=True, ensure_ascii=False)
+               for ch, keys in chip_rules.RULES.items()}      # 초반상승은 굳히는 시간(sendMin)도 셈에 듦 — 바꾸면 지난 판 다시 셈(11-30)
         import auto_watch
         w, src = auto_watch.rules(proxy)
         if str(src).startswith("못 읽음"):
@@ -4864,7 +4887,7 @@ BUY_PX_FILL_MIN = 60         # 보내기 창 뒤 「매수값 미확인」 값�
 BUY_SEND_LATE = 5            # R + 이 분이 지나면 더 안 보냄(서버가 늦게 뜬 날 묵은 종목을 보내지 않게)
 
 
-SEND_MIN_LO, SEND_MIN_HI = 1, 5   # 매수 메시지 처음 보내는 분 범위(여는 시각 + 분) — 재권님 「1~5분사이에서 내가 조절하게」(11-30 14:1x)
+SEND_MIN_LO, SEND_MIN_HI = 1, 6   # 종목 굳히는 시간(여는 시각 + 분 · 그 분이 끝날 때 차례가 굳고 매수 메시지) 범위 — 재권님 「1~5분사이에서 내가 조절하게」(11-30 14:1x) → 「종목 굳히는 시간 이라고 만들고 6분까지 추가」(14:3x)
 
 
 def send_min():
@@ -5087,6 +5110,24 @@ def _buy_cap(out):
     return res
 
 
+def _early_rise(proxy, day, codes, o, se):
+    """{code: 여는 시각 첫 1분봉 시가 → 사는 분(se · 여는 시각 + sendMin) 끝 1분봉 종가 상승률 %} — 재권님 「초반상승은 9시~()분 지정 이 많은순」(11-30 14:3x) · 봉이 없으면 안 냄."""
+    if not codes:
+        return {}
+    t0, t1 = day + _hhmm(o).replace(":", ""), day + _hhmm(se - 1).replace(":", "")
+    out, op = {}, {}
+    try:
+        with proxy._db_lock, proxy.db_conn() as conn:
+            for c, ts, o_, cl in conn.execute("SELECT code, ts, open, close FROM candles WHERE period = '1m' AND ts IN (?, ?) AND code IN (%s)" % ",".join("?" * len(codes)), [t0, t1] + list(codes)):
+                if ts == t0 and o_:
+                    op[c] = o_
+                if ts == t1 and cl:
+                    out[c] = cl
+    except Exception:
+        return {}
+    return {c: (out[c] / op[c] - 1) * 100 for c in out if op.get(c)}
+
+
 def _turn_cross(r, tmin):
     """유통 대비 거래(rows[].turnMin)가 문턱을 처음 넘은 분 「HHMM」 | None — 화면 condAt 의 crossAt 과 같은 셈."""
     ser = sorted((str(v.get("at") or "").replace(":", "")[:4], v.get("turn")) for v in (r.get("turnMin") or {}).values()
@@ -5095,11 +5136,9 @@ def _turn_cross(r, tmin):
 
 
 def _buy_combo(proxy, bb, o, R, now_m, on, tmin):
-    """「조합으로 사기」(셈 칸 comboOn) 날의 매수 차례 — [(줄, info)] · 화면 단타 판(4af569c · 4e8b448 · 75096f9)과 같은 셈.
-    차례 = 조합 된 분(여는 시각 + 1분 앞이면 그 분으로 · 9시 1분에 이미 된 종목이 먼저) → 같은 분이면 맞은 조합 승률(comboBuy.upPct) 높은 것 → 그 분 산 값의 시가 대비 상승률 → 초반상승 % → 시가총액(화면 05bfceb 와 같게 · 재권님 「고쳐」 11-27 12:0x).
-    지금 붙은 칩 수는 안 씀(뒤에 칩이 붙어도 차례 고정). 사는 때 = 조합 된 때 · 유통 대비 거래가 문턱을 그 뒤에 넘었으면 넘은 분(못 넘었으면 조합 된 때 · 화면 「어림」 과 같게).
-    9시 30분(여는 시각 + COMBO_UNTIL_MIN) 전에 된 것만 · 산 값(rows[].comboBuy.px)이 안 나오면 BUY_WAIT_MIN 분 기다렸다 「매수값 미확인」(px null · pxWhy)으로 삼(재권님 「산값을 못 잰 종목이 나와야 사야되는데」 11-26 · 화면 ecd26ab 와 같게 · qa 덧).
-    고른 조합은 서버 고르기(meta.comboPick · 전날까지 표 · 문턱) — 표가 없으면 아무것도 안 보냄(화면 comboPending 과 같게) · 전일 거래량 칸(volOn)은 화면만 셈(어림)."""
+    """「조합으로 사기」(셈 칸 comboOn) 날의 매수 차례 — [(줄, info)] · 셈은 meta.buyRule.comboNote 한 곳(재권님 룰 글 「들어옴 · 순위 · 삼」 11-30 14:2x · 「정열을 … 내가 지정한 ()분」).
+    사는 분 = 여는 시각 + sendMin · 그 분까지 조합 된 종목만 산다 · 그 뒤 · 값 없는 종목은 bb meta._comboRest(→ buyRule.rest).
+    고른 조합은 서버 고르기(meta.comboPick · 전날까지 표 · 문턱) — 표가 없으면 아무것도 안 보냄(화면 comboPending 과 같게)."""
     rows = bb.get("rows") or []                        # 판에 남아 있는 종목만 — 빠진 줄(outRows)은 화면이 안 그려 차례가 갈렸음(재권님 「판에 남아있는 종목만」 11-27 08:4x · qa 덧)
     _cm = combo_at_mode()                              # 셈 칸 한 번만 읽음(줄마다 룰 문서를 다시 읽지 않게 · 개념정의 덧 11-30)
     seen_on = _cm[0] == "seen"
@@ -5109,8 +5148,10 @@ def _buy_combo(proxy, bb, o, R, now_m, on, tmin):
     combo_buy_fill(proxy, bb)
     if _cm[2]:                                         # 셈 칸 comboKeep — 조합이 된 종목은 판에서 빠져도 차례에 남김(재권님 「응」 11-30 13:4x)
         rows = rows + [r for r in ((bb.get("meta") or {}).get("outRows") or []) if r.get("comboBuy")]   # 조합 값을 채운 뒤에 고른다(앞에서 고르면 늘 비었다 · 11-30)
-    p1, Rc = o + 1, o + COMBO_UNTIL_MIN
-    got, seen = [], set()
+    p1 = o + 1
+    se = o + send_min()                                # 사는 분 — 이 분까지 조합이 된 종목만 산다 · 그 뒤 된 종목은 아래 칸(보기만 · 재권님 룰 11-30 14:2x)
+    got, seen, rest = [], set(), []
+    er = _early_rise(proxy, bb["day"], [r["code"] for r in rows if (r.get("comboBuy") or {}).get("buyAt")], o, se)
     for r in rows:
         if r["code"] in seen:
             continue                                   # 판 줄과 빠진 줄(outRows) 둘 다에 있는 종목 — 판 줄 하나만(두 번 들면 상위 ( )종목 한 자리를 같은 종목이 먹음 · qa 11-26 코스메카코리아 · 코스맥스)
@@ -5118,37 +5159,37 @@ def _buy_combo(proxy, bb, o, R, now_m, on, tmin):
         B = r.get("comboBuy") or {}
         t = str(B.get("buyAt") or "").replace(":", "")
         if len(t) != 4:
-            continue                                   # 조합 안 됨
+            continue                                   # 조합 안 됨 — 화면 맨 아래 보기만
         tm_ = int(t[:2]) * 60 + int(t[2:])
-        if not B.get("px") and now_m < max(tm_, p1) + 1 + BUY_WAIT_MIN:
-            continue                                   # 산 값이 아직 안 나옴(그 분 1분봉이 안 굳음) — 기다리다 안 나오면 「매수값 미확인」 으로 삼(아래)
         at = max(tm_, p1)
         if on:
             c = _turn_cross(r, tmin)
             if c and int(c[:2]) * 60 + int(c[2:]) > at:
                 at = int(c[:2]) * 60 + int(c[2:])
-        if at >= Rc or now_m < at + 1:
-            continue                                   # 9시 30분(여는 시각 + COMBO_UNTIL_MIN) 뒤 · 아직 그 분이 안 끝남
+        if now_m < at + 1:
+            continue                                   # 아직 그 분이 안 끝남
         op = r.get("open") if isinstance(r.get("open"), (int, float)) and r.get("open") > 0 else None
         src = str(B.get("src") or "")
         rise = (B["px"] / op - 1) * 100 if op and B.get("px") and not ("어림" in src or "대체" in src) else None
-        sec = str(B.get("at") or "") if seen_on else ""   # 조합이 다 찬 시각(초까지) — 같은 분이면 먼저 찬 것 위(재권님 「다 찬 시각을 기록해놔야하고 이걸 우선순위로」 11-30)
-        sec2 = str(B.get("seenAt") or B.get("at") or "") if seen_on else ""   # 같은 초면 서버가 칩을 실제로 붙인 시각이 이른 것 위(재권님 「처음 들어온 순서대로 정렬해줘」 11-30 14:0x)
-        got.append(((at, sec, sec2, -(B.get("upPct") if isinstance(B.get("upPct"), (int, float)) else -1e9), -(rise if rise is not None else -1e9), -(r.get("rise") if isinstance(r.get("rise"), (int, float)) else -1e9), -(r.get("cap") or 0)),
-                    r, {"kind": "조합", "at": _hhmm(at), "chipAt": str(B.get("at") or "")[:5] or _hhmm(tm_), "turn": _turn_at(r, max(1, at - o)),
-                        "rise": round(rise, 2) if rise is not None else None, "px": B.get("px"), "combo": B.get("key"),
-                        "pxWhy": None if B.get("px") else "매수값 미확인",
-                        "out": bool(r.get("out")), "outAt": r.get("outAt"), "outWhy": r.get("outWhy")}))   # 판에서 빠진 줄(comboKeep) — 빠진 때 · 까닭(화면 「빠짐」 표시)
+        nch = B.get("nCombo") or 1                    # 맞은 고른 조합 묶음 수
+        e_r = er.get(r["code"])                        # 9시(여는 시각)부터 사는 분 끝까지 상승률
+        info = {"kind": "조합", "at": _hhmm(at), "chipAt": str(B.get("at") or "")[:5] or _hhmm(tm_), "turn": _turn_at(r, max(1, at - o)),
+                "rise": round(rise, 2) if rise is not None else None, "px": B.get("px"), "combo": B.get("key"), "comboN": nch, "earlyRise": round(e_r, 2) if e_r is not None else None,
+                "pxWhy": None if B.get("px") else "매수값 미확인",
+                "out": bool(r.get("out")), "outAt": r.get("outAt"), "outWhy": r.get("outWhy")}   # 판에서 빠진 줄(comboKeep) — 빠진 때 · 까닭(화면 「빠짐」 표시)
+        # 차례 — ① 조합 된 분 빠른 순 ② 같은 분이면 맞은 고른 조합 묶음 많은 것(가산점) → 산 값 있는 것(매수값 미확인은 그 분 맨 뒤) → 산 값의 시가 대비 상승률 높은 순 ③ 9시~사는 분 상승률(초반상승) → 시가총액
+        #   뒤에 칩이 더 붙어도 그대로(조합 된 때 한 번) — 재권님 룰 글 「들어옴 · 순위 · 삼」(11-30 14:2x)
+        key = (at, -nch, 0 if B.get("px") else 1, -(rise if rise is not None else -1e9), -(e_r if e_r is not None else -1e9), -(r.get("cap") or 0))
+        if at > se:
+            rest.append((key, r, dict(info, below=True, why="사는 분(%s) 뒤에 조합 됨 — 아래 칸" % _hhmm(se))))
+        elif not B.get("px"):
+            rest.append((key, r, dict(info, below=True, why="그 분 값이 아직 없어 안 삼")))
+        else:
+            got.append((key, r, info))
+    rest.sort(key=lambda x: x[0])
+    bb.setdefault("meta", {})["_comboRest"] = [dict({"code": x[1]["code"], "name": x[1].get("name")}, **x[2]) for x in rest]
     tb = (bb.get("meta") or {}).get("tgBuy") or {}
-    if tb:                                             # 이미 매수 메시지를 보낸 종목은 보낸 차례 그대로 맨 위 · 그 뒤 찬 종목은 그 아래 처음 들어온 순서(재권님 「메세지가 나간 그 순간에 순위가 굳혀지고」 11-30 14:1x)
-        have = {x[1]["code"] for x in got}
-        allr = {r["code"]: r for r in (bb.get("rows") or []) + ((bb.get("meta") or {}).get("outRows") or [])}
-        for c, v in tb.items():
-            if c not in have and c in allr and v.get("kind") == "조합":   # 다시 세니 조합이 안 되는 종목도 보낸 것은 남김(보낸 것은 못 거둠)
-                got.append(((), allr[c], {"kind": "조합", "at": v.get("at"), "chipAt": v.get("chipAt"), "turn": v.get("turn"), "rise": v.get("rise"), "px": v.get("px"),
-                                          "combo": (allr[c].get("comboBuy") or {}).get("key"), "pxWhy": v.get("pxWhy"),
-                                          "out": bool(allr[c].get("out")), "outAt": allr[c].get("outAt"), "outWhy": allr[c].get("outWhy")}))
-        got = [((0, tb[x[1]["code"]].get("order") or 0) if x[1]["code"] in tb else (1,) + tuple(x[0]), x[1], dict(x[2], sent=x[1]["code"] in tb)) for x in got]
+    got = [(x[0], x[1], dict(x[2], sent=x[1]["code"] in tb)) for x in got]   # 보낸 종목은 표시만 — 차례는 고르신 사는 분에 굳은 룰 차례 하나(보낸 순이 아님 · 재권님 「정열을 메세지 나간것 이 아니고 내가 지정한 ()분 이여야해」 11-30 14:2x)
     got.sort(key=lambda x: x[0])
     return [(x[1], x[2]) for x in got]
 
@@ -5169,8 +5210,9 @@ def _buy_rule_meta(proxy, b):
     b["meta"]["buyRule"] = {"ruleAt": _hhmm(R), "ruleMin": rule_min(), "need": buy_need(), "top": buy_top(), "fill": _set_val("fill") is True,
                             "turnOn": on, "turnMin": tmin, "chipOff": sorted(cf[0]), "subOff": sorted(cf[1]), "chipCols": sorted(cf[2]) if cf[2] is not None else None, "def": {"ruleMin": RULE_MIN_DEF, "turnOn": TURN_ON_DEF, "turnMin": TURN_MIN_DEF, "top": TOP_DEF},
                             "order": [{"code": r["code"], "name": r.get("name"), **r["buyRule"]} for r in rows],
+                            "rest": b["meta"].pop("_comboRest", None) or [],
                             "sent": (b["meta"].get("tgBuy") or {}), "combo": _set_val("comboOn") is True, "sendMin": send_min(), "sendAt": _hhmm(_open_min(proxy, b["day"], b) + send_min()),
-                            "comboNote": "조합으로 사기(combo true) 날은 위 칩 N개 차례 대신 — 고른 조합이 된 분(9시 1분 앞이면 9시 1분) → 같은 분이면 조합 다 찬 초(comboBuy.at) 이른 것 → 같으면 칩을 실제로 붙인 시각(comboBuy.seenAt) 이른 것 → 같으면 맞은 조합 승률(upPct) 높은 것 · 이미 매수 메시지를 보낸 종목(sent)은 보낸 차례 그대로 맨 위(order[].sent) · 메시지는 sendAt(여는 시각 + sendMin 분)에 처음 나가고 그 순간 차례가 굳음 · 조합 다 찬 때는 그 칩이 모두 함께 붙어 있을 때(9시 1분 전에 찼으면 9시 1분까지 안 빠져야) → 그 분 산 값의 시가 대비 상승률 → 초반상승 % → 시가총액 · 9시 30분 전 · 산 값이 안 나오면 「매수값 미확인」 으로 삼 · 유통 대비 거래 문턱은 넘은 분으로 미룸(못 넘었으면 조합 된 때) · 고른 조합은 meta.comboPick(표가 없으면 안 보냄)",
+                            "comboNote": "조합으로 사기(combo true) 날 — 들어옴: 고른 조합의 칩이 한 순간에 다 붙어 있을 때(칩이 더 있어도 됨 · 사는 분 전에 찼으면 사는 순간까지 안 빠져야 · 빠졌다 다시 차면 다시 찬 때) · 순위: ① 조합 된 분(9시 1분 앞이면 9시 1분) ② 같은 분이면 맞은 고른 조합 묶음 수(comboN) 많은 것 → 산 값 있는 것(매수값 미확인은 그 분 맨 뒤) → 산 값의 시가 대비 상승률 ③ 9시~사는 분 상승률(earlyRise) → 시가총액 · 뒤에 칩이 더 붙어도 그대로 · 삼: 사는 분(sendAt = 여는 시각 + sendMin)까지 조합 된 종목 중 위에서 top 종목을 그 분이 끝난 뒤 한 번(그 분 값이 없으면 안 삼) · 그 뒤 된 종목은 rest(아래 칸 · 보기만) · 보낸 종목은 order[].sent 표시만(차례는 룰 차례) · 고른 조합은 meta.comboPick(표가 없으면 안 보냄)",
                             "note": "서버가 보내는 차례(order) — 기준 시각 전 칩 N개 찬 순(그 분 유통 대비 거래 조건) · 기준 시각에 모자라면 칩 N−1 종목 상승률 순 · 위에서 상위 top 종목까지만 · 끈 칩은 셈 칸 chipOff · subOff · chipCols 대로 · sent 는 실제로 보낸 것"}
 
 
@@ -5214,6 +5256,12 @@ def buy_send(proxy, b, hm):
         first = o + send_min()                         # 매수 메시지를 처음 보내는 분 — 여는 시각 + 셈 칸 sendMin(1~5 · 재권님 11-30 14:1x) · 그 순간 차례가 굳는다
     if hm < first or hm > o + late:
         return 1 if fz else 0                          # 굳힌 것도 저장되게(바뀐 것으로 셈)
+    with _frozen_set(b):
+        combo_day = _set_val("comboOn") is True
+    if combo_day:
+        if hm < first + 1 or m.get("buyDoneAt"):
+            return 1 if fz else 0                      # 조합으로 사는 날 — 사는 분(여는 시각 + sendMin)이 끝난 뒤 첫 바퀴에 한 번만 · 그 뒤 된 종목은 아래 칸(안 삼 · 재권님 룰 11-30 14:2x)
+        m["buyDoneAt"] = _now().strftime("%H:%M:%S")
     top = m.setdefault("tgTop", [])
     rows, _ = buy_order(proxy, b, hm)
     n = 0
