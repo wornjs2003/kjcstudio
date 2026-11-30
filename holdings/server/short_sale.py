@@ -111,9 +111,8 @@ def _save(code, rows, upto):
                      _int(r.get("acml_vol")), _int(r.get("acml_tr_pbmn"))))
     if keep:
         with dart._db_lock, dart.db_conn() as conn:
-            conn.executemany("""INSERT INTO short_daily (stock_code, d, qty, amt, vol, tot_amt) VALUES (?,?,?,?,?,?)
-                                ON CONFLICT(stock_code, d) DO UPDATE SET qty=excluded.qty, amt=excluded.amt,
-                                vol=excluded.vol, tot_amt=excluded.tot_amt""", keep)
+            conn.executemany("INSERT INTO short_daily (stock_code, d, qty, amt, vol, tot_amt) VALUES (?,?,?,?,?,?)", keep)
+            # ↑ 쌓기(11-30) — 보기에 넣으면 앞 줄과 다를 때만 새 줄로 더한다(옛 UPSERT 는 칸을 다 바꿔 덮었다)
     return len(keep)
 
 

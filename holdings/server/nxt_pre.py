@@ -29,6 +29,7 @@ from datetime import datetime, timedelta, timezone
 
 import dart
 import tglog
+import row_hist           # 받은 정보 쌓기 — INSERT OR IGNORE 대신 insert_new (2026-11-30)
 from secrets_guard import safe_message
 
 KST = timezone(timedelta(hours=9))
@@ -310,9 +311,8 @@ def backfill(proxy, day):
         return 0
     stamp = _now().isoformat(timespec="seconds") + " 채움"
     with proxy._db_lock, proxy.db_conn() as conn:
-        conn.executemany(
-            "INSERT OR IGNORE INTO nxt_pre (day, code, name, vol, price, prev_close, saved_at) VALUES (?,?,?,?,?,?,?)",
-            [x + (stamp,) for x in out])
+        row_hist.insert_new(conn, "nxt_pre", ("day", "code", "name", "vol", "price", "prev_close", "saved_at"),
+                            [x + (stamp,) for x in out])
     _status["backfill"] = {"day": day, "saved": len(out), "fail": fail, "at": stamp}
     return len(out)
 
