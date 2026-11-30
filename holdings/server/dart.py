@@ -1471,6 +1471,38 @@ def send_reminders():
     return sent
 
 
+UNIVERSE_AFTER_MIN = 5       # 정규장 끝에서 이 분 뒤 시가총액 종목 목록을 다시 셈(그날 종가 시가총액 · 늦게 여는 날은 그날 끝 시각 · market_hours)
+# 재권님 「장이 끝나면 해당 시가총액에 든 종목들 리스트 재계산하고」(qa 창 14:3x) → 안(끝 + 5분 · 아침 7시 셈은 못 받았을 때 메움)에 「응」(11-30 15:0x)
+
+
+def universe_after_close(now=None):
+    """장 끝 + UNIVERSE_AFTER_MIN 분이 지났고 그날 아직 안 했으면 refresh_universe 한 번 → 결과 | None(할 때 아님).
+    다 받았을 때만 그날 끝냄(meta dart_universe_close) — 못 받으면 다음 바퀴(POLL_INTERVAL)에 다시 · 아침 셈(poll_once 의 dart_universe_date)은 그대로 남아 메움."""
+    now = now or datetime.now(KST)
+    day = now.strftime("%Y%m%d")
+    if now.weekday() >= 5 or _meta_get("dart_universe_close") == day:
+        return None
+    import market_hours
+
+    class _P:                                  # market_hours 는 휴장일 표를 proxy.db_conn 으로 읽는다
+        pass
+    p = _P()
+    p.db_conn = db_conn
+    try:
+        t = market_hours.today(p, day=day, now=now)
+    except Exception:
+        t = {"open": None, "reg": [market_hours.REG_OPEN, market_hours.REG_CLOSE]}
+    if t.get("open") is False:
+        return None                            # 휴장 — 순위가 그대로
+    c = t["reg"][1]
+    if now.hour * 60 + now.minute < int(c[:2]) * 60 + int(c[2:]) + UNIVERSE_AFTER_MIN:
+        return None
+    r = refresh_universe()
+    if r.get("ok"):
+        _meta_set("dart_universe_close", day)
+    return r
+
+
 def _should_poll(now=None):
     now = now or datetime.now(KST)
     if now.weekday() >= 5:
@@ -1498,6 +1530,13 @@ def start_poller():
                         print("  [알림] 예약 알림 %d건 보냄" % n)
                 except Exception:
                     pass
+
+                try:
+                    u = universe_after_close()     # 장 끝 + 5분 — 시가총액 종목 목록 다시 셈(공시 받는 시간과 따로)
+                    if u is not None:
+                        print("  [순위 목록] 장 끝 뒤 다시 셈 — %s종목%s" % (u.get("count"), "" if u.get("ok") else " · " + str(u.get("error"))), flush=True)
+                except Exception as e:
+                    print("  [순위 목록] 장 끝 뒤 다시 셈 못 함 — %s" % type(e).__name__, flush=True)
 
                 if _should_poll():
                     r = poll_once(key)
