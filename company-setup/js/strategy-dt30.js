@@ -140,7 +140,13 @@ const comboAdds = (r, h) => { const M = dayMiss(), S = [...comboSel()].map((k) =
     S.forEach((ks) => { if (ks.every((c) => on.has(c))) ks.forEach((c) => { if (!have.has(c)) { have.add(c); out.push(c); } }); }); });
   return out.map((c) => [c, chipFirst(r, c)]).sort((a, b) => (a[1] || '9999').localeCompare(b[1] || '9999')); };
 const cbChipAt = (h, c) => { const A = h && h.ca; if (!A) return null; if (A[c]) return A[c]; const k = Object.keys(A).find((x) => chipName(x) === c); return k ? A[k] : null; };   // 서버 칩 이름이 옛 이름이어도 찾음
-const nameB = (r) => { const h = comboHit(r); if (!h) { const L = r.comboLow; return L && L.at ? `<b class="dt-cbn is-low">${esc(r.name || '—')}</b><small class="dt-cbt is-low" data-tip="${esc(`문턱 아래 조합 ${svKey(L.key)}(오른 비율 ${L.upPct}%) — ${hmS(hm4(L.at))} 에 됨 · 사지 않음`)}"><span class="dt-cbt-t">조합 ${hmS(hm4(L.at))} · 안 삼</span>${(L.chips || []).map((c) => cbPill(chipName(c))).join('')}</small>` : `<b>${esc(r.name || '—')}</b>`; }   // 문턱 아래(low ~ up) 조합이 된 줄 — 서버 rows[].comboLow · 노랑 · 사지 않음(11-27 「65~70 그 아래 노랑」)
+// 조건 안 맞음 표시(11-30 재권님 「조건이 안맞으면 표기가 되는 방향으로」) — 판에서 빠진 줄(meta.outRows · outAt) · 판에 있어도 산 조합의 칩이 지금 빠진 줄(rows[].chips 에 없음)
+const cbGone = (r) => { const B = r.comboBuy; if (!B || !Array.isArray(B.chips)) return []; const now = new Set((r.chips || []).map(chipName)); return B.chips.map(chipName).filter((c) => !now.has(c)); };
+const nameB = (r) => { const g = cbGone(r), out = r.out && r.outAt ? hmS(hm4(r.outAt)) : ''; if (!out && !g.length) return nameB0(r);
+  const why = out && r.outWhy && r.outWhy.text ? String(r.outWhy.text) : '';   // 빠진 까닭 — 서버가 뺄 때 적은 한 줄(outRows[].outWhy.text · 개발2 · 재권님 「어떤 조건에서 빠지는지 인지가 되야」 → 「응 그렇게 해」 11-30) · 없으면 시각만(짐작 안 넣음)
+  const t = out ? `조건 안 맞음 · 판에서 빠짐 ${out}${why ? ` · ${why}` : ''}` : `조건 안 맞음 · ${g.join(' · ')} 빠짐`;
+  return (out ? nameB0(r).replace('<b class="dt-cbn', '<b class="dt-cbn is-out') : nameB0(r)) + `<small class="dt-cbt${out ? ' is-out' : ''}" data-tip="${esc(`조합이 되어 든 종목 — 그 뒤 ${out ? `칩이 빠져 서버 판에서 ${out} 에 빠짐` : `산 조합의 칩(${g.join(' · ')})이 지금 붙어 있지 않음`} · 든 차례 그대로 남김`)}"><span class="dt-cbt-t">${esc(t)}</span></small>`; };
+const nameB0 = (r) => { const h = comboHit(r); if (!h) { const L = r.comboLow; return L && L.at ? `<b class="dt-cbn is-low">${esc(r.name || '—')}</b><small class="dt-cbt is-low" data-tip="${esc(`문턱 아래 조합 ${svKey(L.key)}(오른 비율 ${L.upPct}%) — ${hmS(hm4(L.at))} 에 됨 · 사지 않음`)}"><span class="dt-cbt-t">조합 ${hmS(hm4(L.at))} · 안 삼</span>${(L.chips || []).map((c) => cbPill(chipName(c))).join('')}</small>` : `<b>${esc(r.name || '—')}</b>`; }   // 문턱 아래(low ~ up) 조합이 된 줄 — 서버 rows[].comboLow · 노랑 · 사지 않음(11-27 「65~70 그 아래 노랑」)
    const ks = h.key.split(' + '), lo = cbTier(r, h.key) === 'top' ? ' is-top' : ''; return `<b class="dt-cbn${lo}">${esc(r.name || '—')}</b><small class="dt-cbt${lo}" data-tip="${esc(`고른 조합 ${h.key} — ${hmS(h.t)} 에 됨${lo ? ` · 오른 비율 ${cbNum(cbPickM().top)}% 이상` : ''}`)}"><span class="dt-cbt-t">조합 ${h.ts && h.ts.length > 5 ? esc(h.ts) : hmS(h.t)}</span>${ks.map((c) => cbPill(c, cbChipAt(h, c))).join('')}${comboAdds(r, h).map(([c, t]) => cbPill(c, t || null)).join('')}</small>`; };   // 풍선은 아래 작은 글에 — 이름에 달면 이름을 눌러도 종목 창이 안 뜸(openCo 가 풍선 칸은 넘김 · 11-26)
 const p1HM = () => { const o = String(DM().px1At || '').replace(':', ''); return /^\d{4}$/.test(o) && o > openHM() ? o : addHM(openHM(), 1); };   // 여는 시각보다 앞이면(늦게 연 날 옛 서버가 09:01 을 줌) 여는 시각 + 1분
 export const VI_SUBS = ['09:25 전', '09:25 이후', '시각 모름'];   // 점수표 열쇠(「VI·급등|09:25 전」)도 이 이름 — strategy-chips.js 가 가져다 씀
@@ -682,7 +688,10 @@ function calcDay(d) {
   // 매도 시각보다 늦게(같은 때 포함) 든 종목은 안 산 것으로 — 셈 · 돈 나누기에서 뺌(11-20 qa 덧 → 재권님 「가」)
   const boughtOf = (r) => { const B = buyOf(r); return B && S.endAt && B.at >= S.endAt ? null : B; };
   const times = Array.isArray(d.times) ? d.times : [];
-  const all = Array.isArray(d.rows) ? d.rows : [];
+  // 판에서 빠진 줄(meta.outRows) — 알림을 보낸 종목은 늘 · 조합이 된 종목은 「판에서 빠지면 남김」 일 때 판에 남김(11-30 재권님 「처음 들어온 종목은 빼지않는다. 추가로 들어온 종목 순서대로 하위로 정렬한다」 · qa — 화면이 outRows 를 안 읽어 보낸 다섯 중 넷이 사라졌음) · 차례는 그대로 조합 된 때 순
+  //   → 재권님 「칩조건이 맞아서 들어온 종목은 들어온 조건에 맞춰서 들어와 있어야 하고 조건이 안맞으면 표기가 되는 방향으로」(12:1x) — 조합이 된 종목은 전부 남기고 이름 밑에 「조건 안 맞음」(nameB)
+  const all0 = Array.isArray(d.rows) ? d.rows : [], have0 = new Set(all0.map((r) => r.code));
+  const all = [...all0, ...(((d.meta || {}).outRows) || []).filter((o) => o && !have0.has(o.code) && (sentOrdOf(d, o) != null || o.comboBuy))];
   const MKL = mkOn() ? mkLine(d.day) : null;   // 그 날 코스피 조건 줄(11-24) — 없으면 맨 윗줄만
   const live0 = ordSort(all.filter((r) => nEver(r) > 0));
   // 굳힘 없앤 판 — 켠 칩으로 N번째 칩이 먼저 찬 순(같으면 지금 차례) · 칩 수 · 켠 칩을 바꾸면 다시 세움(19:3x 재권님 「칩이 들어오는 순서를 기억하고 칩의 개수를 조절하면 순위가 소팅되어야함」) · 못 찬 줄은 뒤
@@ -693,7 +702,8 @@ const cbOrdAt = (r) => { const B = comboMode() && svPick() && r.comboBuy; if (B 
 const cbUpOf = (r) => { const h = comboHit(r), C = st.cbStat; if (!h || !C || !Array.isArray(C.rows)) return null; const o = C.rows.find((x) => x.key === h.key); return o ? o.upPct : null; };
 const live = d.flat930 || comboMode() ? live0.map((r, i) => [r, cbOrdAt(r), i, comboMode() ? comboRise(r) : null, comboMode() ? cbUpOf(r) : null]).sort((a, b) => (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : (comboMode() ? (b[4] ?? -Infinity) - (a[4] ?? -Infinity) || (b[3] ?? -Infinity) - (a[3] ?? -Infinity) || (riseOf(b[0]) - riseOf(a[0]) || 0) || (Number(b[0].cap) || 0) - (Number(a[0].cap) || 0) : 0) || a[2] - b[2])).map((x) => x[0]) : live0;   // 켜진 칩으로 다시 셈한 단타 차례 · 차례 점수를 넣었으면 그 합으로(11-23)
   // 장중 줄 먼저 · 다시 지으며 더한 줄은 아래(11-24 재권님 「나」 — 장중 종목은 장중 값 · 3천억 이상 칩 하나라도 든 종목은 아래에 더함) — 서버 rows[].live 가 있는 판만 · 각 묶음 안 차례는 그대로
-  const liveP = all.some((r) => r.live) ? [...live.filter((r) => r.live), ...live.filter((r) => !r.live)] : live;
+  const liveP0 = all.some((r) => r.live) ? [...live.filter((r) => r.live), ...live.filter((r) => !r.live)] : live;
+  const liveP = comboMode() ? [...liveP0.filter((r) => sentOrdOf(d, r) != null).sort((a, b) => sentOrdOf(d, a) - sentOrdOf(d, b)), ...liveP0.filter((r) => sentOrdOf(d, r) == null)] : liveP0;   // 조합으로 살 때 — 알림 보낸 종목이 보낸 차례대로 맨 위 · 그 뒤로 들어온 종목은 조합 된 때 순(11-30 재권님 「처음 들어온 종목은 빼지않는다. 추가로 들어온 종목 순서대로 하위로 정렬한다」)
   const rows1 = st.only ? liveP.filter((r) => liveChip(r, st.only)) : liveP;   // 거르고 나서 순번 · 상위 N · 평균을 다시 셈
   const rows0 = comboMode() ? rows1.filter((r) => comboHit(r)) : S.minChip > 0 ? rows1.filter((r) => nEver(r) >= S.minChip) : rows1;   // 조합으로 사기면 고른 조합이 된 종목만(11-26)   // 칩 N개 이상만(11-18) — 켜진 칩으로 센 수 · 한 번 붙었다 빠진 칩도 셈(nEver · 11-24)
   // 유통 시총 거르기(11-23 재권님 「종목 옆에 유통주식 필터 넣어줘 ()억 이라고 해서 해당금액 하위로 필터링되게」) — 풀린 시총(서버 rows[].floatCap · 억원)이 넣은 값 이하인 종목만 · 못 잰 종목(우선주 등 null)은 가를 수 없어 남김 · 빈칸 = 전체
