@@ -211,6 +211,10 @@ def no_buy_locks():
     return {i for i, x in enumerate(v, 1) if x is True} if isinstance(v, list) else set()
 
 
+SELL_KEYS = ("stop", "turn", "turnBy", "turnPct", "trail", "cut", "cutMin", "cutPct", "flat", "flatMin", "flatPct", "endAt")
+# 승률 셈(sell_of · _sell_bars)이 읽는 매도 칸 — 들고 있기 열쇠는 이것만(sellBar 는 sell_bar() 로 따로) · 셈이 새 칸을 읽게 되면 여기 더한다
+
+
 def sell_rule():
     """매도 셈 칸 — 셈 칸 값이 없으면 SET_DEF · endAt 은 「HHMM」 또는 None."""
     S = dict(SET_DEF)
@@ -388,24 +392,26 @@ def summary(proxy, days=DAYS_DEFAULT):
     import dart
     caps = {r["stock_code"]: r["market_cap"] for r in dart.universe_rows(None)}
     today = _now().strftime("%Y%m%d")
-    key = (tuple((d, zlib.crc32(raw.encode("utf-8"))) for d, raw in got), fee, json.dumps(rule, sort_keys=True, default=str), end,
+    key = (tuple((d, zlib.crc32(raw.encode("utf-8"))) for d, raw in got), fee,
+           json.dumps({k: rule.get(k) for k in SELL_KEYS}, sort_keys=True, default=str), sell_bar(), end,
            dt30.buy_need(), dt30.buy_until(), dt30.buy_mode(), dt30.cap_min_eok(), tuple(dt30.ov_chips()),
            zlib.crc32(json.dumps(sorted(caps.items()), default=str).encode()), _status["error"])
+    # 셈 칸은 이 셈이 읽는 매도 칸(SELL_KEYS · sellBar)만 — 굳히는 시각 · 조합 문턱 같은 다른 칸을 저장해도 다시 셈 안 함(개발2 찾음 11-30 19:3x · 재권님 「너~~~~~무 느려」)
     # 쌓기 고리가 1분마다 찍는 시각(_status at)은 열쇠에 안 넣음 — 쌓인 줄이 바뀌면 위 crc 가 바뀐다 · 넣으면 1분마다 다시 셈(재권님 「응」 11-30 18:1x)
     live = any(d >= today for d, _ in got) and _now().strftime("%H%M") < end   # 오늘 줄이어도 매도 시각이 지나면 봉이 안 바뀜 — 지난 날처럼 들고 있음
     with _memo_lock:
         if _sum_memo["key"] == key and (not live or time.time() - _sum_memo["at"] < SUM_LIVE_SEC):
-            return _with_filled(_sum_memo["val"])
+            return _with_filled(_sum_memo["val"], rule)
     val = _summary(proxy, got, fee, rule, end, caps, today)
     with _memo_lock:
         _sum_memo.update(key=key, val=val, at=time.time())
-    return _with_filled(val)
+    return _with_filled(val, rule)
 
 
-def _with_filled(val):
-    """들고 있던 셈에 지금 쌓기 시각만 얹어 냄 — 들고 있는 값은 안 고침(여럿이 함께 씀)."""
+def _with_filled(val, rule):
+    """들고 있던 셈에 지금 쌓기 시각 · 지금 셈 칸(sellRule)만 얹어 냄 — 들고 있는 값은 안 고침(여럿이 함께 씀)."""
     out, meta = val
-    return out, dict(meta, filledAt=_status["at"], error=_status["error"])
+    return out, dict(meta, filledAt=_status["at"], error=_status["error"], sellRule=rule)
 
 
 def warm(proxy):
