@@ -501,6 +501,7 @@ def purge_old(keep=KEEP, prefix=DOC_PREFIX):
     이름이 `daily-YYYYMMDD` 라 **그냥 정렬하면 오래된 것이 앞**이다.
     날짜를 따로 뜯을 필요가 없다.
     """
+    return 0                                           # 보관 정리 끔 — 받은 정보는 더하기만(재권님 「지우는것도 절대 안된다」 · 「이건 고쳐」 11-30 16:1x · CLAUDE.md 「서버는 받은 정보를 더하기만 한다」)
     names = sorted(docstore.list_docs(prefix))
     if len(names) <= keep:
         return 0

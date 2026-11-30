@@ -92,7 +92,7 @@ def note(text, status, why=None, kind=None):
             conn.execute("INSERT INTO tg_log (at, day, kind, code, head, text, status, why) VALUES (?,?,?,?,?,?,?,?)",
                          (now.isoformat(timespec="seconds"), now.strftime("%Y%m%d"), kind or kind_of(text),
                           m.group(1) if m else None, head, text, status, (why or None) and str(why)[:200]))
-            conn.execute("DELETE FROM tg_log WHERE day < ?", ((now - timedelta(days=KEEP_DAYS)).strftime("%Y%m%d"),))
+            # 지난 알림 기록 지우기 — 보관 정리 끔 — 받은 정보는 더하기만(재권님 「지우는것도 절대 안된다」 · 「이건 고쳐」 11-30 16:1x · CLAUDE.md 「서버는 받은 정보를 더하기만 한다」)
         return True
     except Exception:
         return False
