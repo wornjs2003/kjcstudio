@@ -2000,7 +2000,11 @@ def combo_buy_fill(proxy, b):
     log = {}
     if mode == "seen":
         log, why = chip_log_get(proxy, b["day"], [r["code"] for r in rows])
-        if why or not log:
+        first_log = min((e["at"] for v in log.values() for e in v), default=None) if log and not why else None
+        if first_log and first_log > _hhmm(o) + ":59":
+            pk["atNote"] = "그날 칩 기록이 %s 부터 — 장 시작을 덮지 않아 칩이 정한 시각으로 셈" % first_log[:5]   # 11-24(기록 14:33 부터)에 모든 조합이 14:33 으로 셈돼 산 종목 0 이었음(재권님 「응 고쳐」 11-30 15:3x)
+            mode, log = "chip", {}
+        elif why or not log:
             mode = "chip"                              # 칩 기록이 없는 날(11-24 전) · 못 읽음 — 칩이 정한 시각으로(pk.atNote)
             pk["atNote"] = "그날 칩 기록 없음 — 칩이 정한 시각으로 셈" if not why else "칩 기록 못 읽음(%s) — 칩이 정한 시각으로 셈" % why
     smode = chip_seen_mode()
@@ -2426,7 +2430,7 @@ def live_merge(b, data_only=False):
 
 
 TRADE_VER = "t1"              # 지난 판 거래 값 셈(_past_trade)이 바뀌면 올린다 — 남은 되채운 판마다 한 번 다시 채운다(meta.tradeVer)
-CF_VER = "f1"                 # 칩 시각 공식(chip_first_backfill)이 바뀌면 올린다 — 남은 판마다 한 번 다시 채운다(meta.cfVer)
+CF_VER = "f2"                 # f2: 늦게 연 날 1분봉 판정을 그날 여는 시각으로(11-19 10:00 개장이 「1분봉 없음」 으로 읽혀 초반상승이 10:05 · 재권님 「응 고쳐」 11-30 15:3x) · 칩 시각 공식(chip_first_backfill)이 바뀌면 올린다 — 남은 판마다 한 번 다시 채운다(meta.cfVer)
 
 
 def chip_first_backfill(proxy, day, b):
@@ -2443,7 +2447,8 @@ def chip_first_backfill(proxy, day, b):
         with proxy.db_conn() as conn:
             vi = dict(conn.execute("SELECT code, MIN(at) FROM vi_day WHERE day = ? AND regular = 1 AND code IN (%s) GROUP BY code"
                                    % ",".join("?" * len(codes)), [day] + codes).fetchall())
-            has1m = conn.execute("SELECT 1 FROM candles WHERE period = '1m' AND ts LIKE ? LIMIT 1", (day + "09%",)).fetchone() is not None
+            has1m = conn.execute("SELECT 1 FROM candles WHERE period = '1m' AND ts = ? LIMIT 1",
+                                 (day + _hhmm(OPEN_AT[0] * 60 + OPEN_AT[1] + lm).replace(":", ""),)).fetchone() is not None   # 그날 여는 분 1분봉(늦게 연 날은 그 시각 — 전에는 9시대만 봐 11-19 를 「없음」 으로 읽음)
     except Exception:
         vi, has1m = {}, False
     o_end = _hhmm(OPEN_AT[0] * 60 + OPEN_AT[1] + lm + (send_min() if has1m else open_rise.PAST_BAR_MIN)) + ":00"   # 1분봉 있는 날 — 굳히는 시간 끝(11-30)
