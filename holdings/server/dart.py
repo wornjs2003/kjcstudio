@@ -233,6 +233,18 @@ SCHEMA = [
          market      TEXT DEFAULT 'KOSPI'   -- KOSPI | KOSDAQ (2026-10-06)
        )""",
 
+    # 시가총액 목록을 받을 때마다 더해 쌓는 기록 — 덮어쓰지 않음(재권님 「시가총액 덮어쓰기가 아니고 일별로 기록이 더해져야지」 · 「응 고쳐」(11-30 16:31)) · dart_universe 는 지금 목록(일하는 사본)
+    """CREATE TABLE IF NOT EXISTS dart_universe_hist (
+         day         TEXT NOT NULL,         -- 받은 날 YYYYMMDD
+         at          TEXT NOT NULL,         -- 받은 시각(ISO · KST)
+         market      TEXT NOT NULL,
+         stock_code  TEXT NOT NULL,
+         name        TEXT,
+         rank        INTEGER,
+         market_cap  INTEGER,
+         PRIMARY KEY (at, market, stock_code)
+       )""",
+
     # 받아온 공시. rcept_no 가 접수번호이자 원문 주소의 열쇠다.
     """CREATE TABLE IF NOT EXISTS dart_disclosures (
          rcept_no    TEXT PRIMARY KEY,
@@ -260,10 +272,19 @@ def db_conn():
     return marketdb.connect(timeout=10)
 
 
+_uh_seeded = {"done": False}
+
+
 def db_init():
     with _db_lock, db_conn() as conn:
         for sql in SCHEMA:
             conn.execute(sql)
+        if not _uh_seeded["done"] and marketdb.writable():   # 쌓기 전 마지막 목록(그때 받은 값)을 한 번 옮겨 둠 — 이미 있으면 그대로(더하기만)
+            _uh_seeded["done"] = True
+            if _universe_has_market(conn):
+                conn.execute("INSERT OR IGNORE INTO dart_universe_hist (day, at, market, stock_code, name, rank, market_cap) "
+                             "SELECT replace(substr(updated_at, 1, 10), '-', ''), updated_at, COALESCE(market, 'KOSPI'), stock_code, name, rank, market_cap "
+                             "FROM dart_universe WHERE updated_at IS NOT NULL")
         # 옛 표에는 market 칸이 없다 — 쓸 수 있는 서버만 붙인다 (2026-10-06).
         # 읽기 전용 서버는 못 붙이므로 아래 읽기 함수가 칸이 없으면 전부 코스피로 읽는다.
         if marketdb.writable() and not _universe_has_market(conn):
@@ -629,12 +650,44 @@ def refresh_universe():
                 [(it["code"], it["name"], i + 1, it["cap"], now) + ((market,) if has else ())
                  for i, it in enumerate(items)],
             )
+            conn.executemany(                  # 받은 목록을 날짜 · 시각과 함께 더해 쌓음(덮어쓰지 않음 · universe_rows_on 이 읽음)
+                "INSERT OR IGNORE INTO dart_universe_hist (day, at, market, stock_code, name, rank, market_cap) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [(_today(), now, market, it["code"], it["name"], i + 1, it["cap"]) for i, it in enumerate(items)])
     if "KOSPI" in got:
         _meta_set("dart_universe_date", _today())
     out = {"ok": not errs, "count": universe_size()}
     if errs:
         out["error"] = " · ".join(errs)
     return out
+
+
+_uni_miss = {}                 # 날 → 그날 장 열기 전 목록 기록이 없어 지금 목록으로 읽은 시각(「못 잼」 표시 · universe_on_miss)
+
+
+def universe_rows_on(day, market=None):
+    """그날(YYYYMMDD) 정규장 열기(09:00) 앞에 마지막으로 받은 시가총액 목록 — 전일 종가 기준(재권님 「시가총액 덮어쓰기가 아니고 일별로 기록이 더해져야지」 · 「응 고쳐」(11-30 16:31)).
+    열: stock_code · name · rank · market_cap · market · 코스피가 먼저. 그 앞 기록이 없는 날(쌓기 전 날)은 지금 목록(universe_rows)으로 읽고 universe_on_miss(day) 가 참."""
+    db_init()
+    cut = "%s-%s-%sT09:00" % (day[:4], day[4:6], day[6:8])
+    rows = []
+    with _db_lock, db_conn() as conn:
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'dart_universe_hist'").fetchone():   # 읽기 전용 서버는 쓰는 서버가 표를 만들기 전까지 없음
+            for mk, at in conn.execute("SELECT market, MAX(at) FROM dart_universe_hist WHERE at < ? GROUP BY market "
+                                       "ORDER BY CASE market WHEN 'KOSPI' THEN 0 ELSE 1 END, market", (cut,)).fetchall():
+                if market and mk != market:
+                    continue
+                rows += conn.execute("SELECT stock_code, name, rank, market_cap, market FROM dart_universe_hist WHERE market = ? AND at = ? ORDER BY rank",
+                                     (mk, at)).fetchall()
+    if rows:
+        _uni_miss.pop(day, None)
+        return rows
+    _uni_miss[day] = datetime.now(KST).strftime("%H:%M:%S")
+    return universe_rows(market)
+
+
+def universe_on_miss(day):
+    """그날 목록 기록이 없어 지금 목록으로 읽었으면 그 시각 「HH:MM:SS」 · 아니면 None."""
+    return _uni_miss.get(day)
 
 
 def universe_rows(market="KOSPI", limit=None):
