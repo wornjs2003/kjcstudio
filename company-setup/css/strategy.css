@@ -169,6 +169,7 @@
 .dt .dt-row2 > [data-orise-l][hidden] { display: none; }
 .dt [data-orise-box] { display: contents; }
 .dt .dt-orb { white-space: nowrap; }
+.dt .dt-fee.is-off, .dt .dt-fee .is-off { opacity: .45; }   /* 쓰지 않는 칸 — 흐리게 · 못 고침(11-30 재권님 「비활성화」) */
 .dt .dt-orb input { width: 3.5em; }
 .dt .dt-fee input { font: inherit; width: 5em; padding: 1px 6px; border: 1px solid var(--kh-border-strong); border-radius: var(--kh-radius-sm); background: var(--kh-bg-card); color: var(--kh-text-primary); text-align: right; }
 .dt .dt-days { flex-direction: column; align-items: stretch; gap: 6px; overflow: visible; }   /* 달 줄 위 · 그 달 날짜 줄 아래(11-12 재권님 「달이 있어야 되고 해당달하위로 날짜가」) */
