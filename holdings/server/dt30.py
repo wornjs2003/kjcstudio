@@ -5159,9 +5159,11 @@ def _buy_combo(proxy, bb, o, R, now_m, on, tmin):
         with proxy.db_conn() as conn:
             buy_px = _m1_px(conn, bb["day"], cand, bb["day"] + _hhmm(se - 1).replace(":", ""), "close")   # 사는 시각(se 분 0초) 값 = 그때 끝난 봉(se − 1 분) 종가 · 9시~사는 분 상승률(_early_rise)과 같은 봉
             open_px = _m1_px(conn, bb["day"], cand, bb["day"] + _hhmm(o).replace(":", ""), "open")
+        m1_err = None
     except Exception as e:
         print("  [단타 30] 사는 분 1분봉 못 읽음 — %s" % proxy.safe_message(e, 120), flush=True)
-        buy_px, open_px = {}, {}
+        buy_px, open_px, m1_err = {}, {}, type(e).__name__   # 못 읽음 ≠ 봉 없음(개념정의 덧 11-30 — 굳히는 순간 산 것 0 으로 굳지 않게 가름)
+        bb.setdefault("meta", {})["buyPxErr"] = "사는 시각 1분봉 못 읽음(%s) — 산 값 못 잼" % m1_err
     import dart
     cap_of = {u["stock_code"]: u["market_cap"] for u in dart.universe_rows_on(bb["day"])}   # 시가총액은 그날 전일 종가 기준 기록(판 줄 값 · 지금 목록 아님)
     for r in rows:
@@ -5190,7 +5192,7 @@ def _buy_combo(proxy, bb, o, R, now_m, on, tmin):
         info = {"kind": "조합", "at": _hhmm(se if buy else at), "chipAt": str(B.get("at") or "")[:5] or _hhmm(tm_), "turn": _turn_at(r, max(1, at - o)),
                 "rise": round(rise, 2) if rise is not None else None, "px": px, "pxSrc": "사는 시각 값(그때 끝난 1분봉 종가)" if buy else B.get("src"),
                 "combo": B.get("key"), "comboN": nch, "earlyRise": round(e_r, 2) if e_r is not None else None, "cap": cap,
-                "pxWhy": None if px else "사는 분 1분봉 없음",
+                "pxWhy": None if px else ("1분봉 못 읽음" if m1_err else "사는 시각 1분봉 없음"),
                 "out": bool(r.get("out")), "outAt": r.get("outAt"), "outWhy": r.get("outWhy")}   # 판에서 빠진 줄 — 자리 그대로 · 화면은 이름 파랑
         # 차례 — ① 조합 된 분 빠른 순 ② 같은 분이면 맞은 고른 조합 묶음 많은 것 → 산 값 있는 것 → 산 값(사는 분 1분봉 종가)의 시가 대비 상승률 높은 순 ③ 9시~사는 분 상승률 → 시가총액(전일 종가 기준 기록)
         #   셈 재료는 받은 정보(칩 기록 · 1분봉 · 그날 시총 기록)뿐 — 판을 다시 짓거나 서버가 다시 떠도 같은 답 · 룰 탭 값을 바꿀 때만 바뀜
@@ -5198,7 +5200,7 @@ def _buy_combo(proxy, bb, o, R, now_m, on, tmin):
         if not buy:
             rest.append((key, r, dict(info, below=True, why="사는 분(%s) 뒤에 조합 됨 — 아래 칸" % _hhmm(se))))
         elif not px:
-            rest.append((key, r, dict(info, below=True, why="사는 분 1분봉 값이 없어 안 삼")))
+            rest.append((key, r, dict(info, below=True, why="1분봉 못 읽어 못 잼" if m1_err else "사는 시각 1분봉 값이 없어 안 삼")))
         else:
             got.append((key, r, info))
     rest.sort(key=lambda x: x[0])
@@ -5597,6 +5599,19 @@ def _view_key(proxy, day):
         return None
 
 
+def _today_sig(proxy, day):
+    """그날 판 열쇠 덧 — 칩 기록 수 · 마지막 시각 · 장중이면 지금 분(장 끝 + 10분 뒤는 「끝」)."""
+    try:
+        with proxy.db_conn() as conn:
+            cl = conn.execute("SELECT COUNT(*), MAX(at) FROM dt30_chip_log WHERE day = ?", (day,)).fetchone() \
+                if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'dt30_chip_log'").fetchone() else None
+    except Exception:
+        cl = None
+    now = _now()
+    hm = now.hour * 60 + now.minute
+    return "%s|%s" % (json.dumps(list(cl) if cl else None), now.strftime("%H%M") if hm < _close_min(proxy, now) + 10 else "끝")
+
+
 def board_view(proxy, day=None, cfg=None):
     """주소 /api/kis/dt30 이 부르는 길 — 끝난 판(refreshMs 없음)은 들고 있던 셈 결과를 그대로 · 아니면 board 그대로.
     돌려준 판은 여럿이 함께 쓰므로 고치지 않는다(응답으로 내기만)."""
@@ -5605,17 +5620,20 @@ def board_view(proxy, day=None, cfg=None):
         threading.Thread(target=_view_warm, args=(proxy,), daemon=True, name="dt30-view-warm").start()
     ds = days(proxy)
     day = day or (ds[0] if ds else None)
-    if not day or day == _now().strftime("%Y%m%d"):
-        return board(proxy, day, cfg)                  # 그날 판(장 뒤 굳은 것도)은 늘 새로 — 장 뒤 마감 값 · 늦게 나온 칩이 이어 들어온다
+    if not day:
+        return board(proxy, day, cfg)
+    today = day == _now().strftime("%Y%m%d")
     with _view["lock"]:
         lk = _view["locks"].setdefault(day, threading.Lock())
     with lk:                                           # 같은 날을 동시에 부르면 하나만 셈하고 나머지는 그 값(재권님 「단타판 날짜 바꾸면 로딩이 엄청 느린데」)
         key = _view_key(proxy, day)
+        if key is not None and today:                  # 그날 판도 들고 있음 — 칩 기록이 늘거나 장중 분이 바뀌면 다시 셈(장중 1분에 한 번 · 장 뒤는 받은 정보가 바뀔 때만 · 재권님 「로딩도 겁나게 쳐 느려」 11-30 17:2x · 오늘 판 읽기 1.6~3.5초 · 다시 뜬 뒤 첫 읽기 51초)
+            key += "|" + _today_sig(proxy, day)
         hit = _view["d"].get(day)
         if key is not None and hit and hit[0] == key:
             return hit[1]
         b = board(proxy, day, cfg)
-        if b is not None and key is not None and b.get("meta", {}).get("refreshMs") is None:
+        if b is not None and key is not None and (today or b.get("meta", {}).get("refreshMs") is None):
             b["meta"]["computedAt"] = _now().strftime("%Y-%m-%d %H:%M:%S")
             with _view["lock"]:
                 _view["d"][day] = (key, b)
