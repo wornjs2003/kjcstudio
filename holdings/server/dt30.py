@@ -1871,6 +1871,21 @@ def combo_tiers():
     return num("comboTop"), num("comboLow")
 
 
+def combo_yellow():
+    """산 종목 노랑 경계 % | None — 셈 칸 rules.dt30.set.comboYellow(기본 dt30_win.SET_DEF · 70). 사는 문턱(comboUp)과 따로:
+    산 조합 승률이 이 값 미만이면 comboBuy.tier 「노랑」(사되 칠만 노랑) — 재권님 「승률 70% 미만은 노랑색으로 하라고 한건」 → (가) 사는 문턱 65 그대로 · 65~70 은 사되 칠만 노랑(11-30 18:4x)."""
+    import dt30_win
+    try:
+        st = dt30_win._set(live=True) or {}
+    except Exception:
+        st = {}
+    v = st.get("comboYellow", dt30_win.SET_DEF["comboYellow"])
+    try:
+        return float(v) if v not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
+
+
 def combo_at_mode():
     """(조합 된 때 셈 「seen」 | 「chip」, 프리장부터 셈 참 | 거짓, 빠져도 남김 참 | 거짓) — 셈 칸 comboAt · preChk · comboKeep 지금 저장값(문턱과 같은 길)."""
     import dt30_win
@@ -1961,10 +1976,11 @@ def combo_buy_fill(proxy, b):
     표가 없거나 셈 칸이 표를 셈한 때와 다르면 싣지 않고 meta.comboPick.why — 화면이 셈."""
     up, nn = combo_pick()
     top, low = combo_tiers()
+    yel = combo_yellow()
     tab, fday, sig = combo_day_get(proxy, b["day"])
     cur = combo_sig()
-    pk = {"up": up, "n": nn, "from": fday, "sig": cur, "top": top, "low": low,
-          "tierNote": "comboBuy.tier — 승률 top 이상 「보라」 · 아니면 「보통」 · comboLow — low 이상 up 미만 「노랑」(사지 않음) · 재권님 「90~100 은 보라색」 → 「응」 11-27"}
+    pk = {"up": up, "n": nn, "from": fday, "sig": cur, "top": top, "low": low, "yellow": yel,
+          "tierNote": "comboBuy.tier — 승률 top 이상 「보라」 · yellow 미만 「노랑」(산 종목 · 사되 칠만 노랑 · 사는 문턱 up 과 따로 · 재권님 (가) 11-30 18:4x) · 그 사이 「보통」 · comboLow — low 이상 up 미만 「노랑」(사지 않음) · 재권님 「90~100 은 보라색」 → 「응」 11-27"}
     b["meta"]["comboSig"], b["meta"]["comboPick"] = cur, pk
     if tab is None or sig != cur or up is None or nn is None:
         pk["why"] = "전날까지 조합 표 없음" if tab is None else "셈 칸이 표를 셈한 때와 다름" if sig != cur else "문턱 칸이 빔 — 안 고름"
@@ -2136,7 +2152,7 @@ def combo_buy_fill(proxy, b):
         pick = (lambda cand: first(r, ev, cand)) if mode == "chip" else (lambda cand: first_seen(r, cand))
         hit = pick(sel) if sel else None
         if hit:
-            hit["tier"] = "보라" if top is not None and (hit["upPct"] or 0) >= top else "보통"
+            hit["tier"] = "보라" if top is not None and (hit["upPct"] or 0) >= top else "노랑" if yel is not None and (hit["upPct"] or 0) < yel else "보통"   # 노랑 — 사되 칠만 노랑(사는 문턱과 따로 · combo_yellow)
             r["comboBuy"] = hit
             n += 1
             continue
