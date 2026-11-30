@@ -146,10 +146,7 @@ def fill(proxy):
             conn.execute("INSERT OR REPLACE INTO dt30_win VALUES (?,?,?,?)",
                          (day, "%s|%s" % (got[1], VER), json.dumps(rows, ensure_ascii=False), _now().strftime("%Y-%m-%d %H:%M:%S")))
         n += 1
-    with proxy._db_lock, proxy.db_conn() as conn:
-        keep = set(d for d, _ in boards)
-        gone = [d for (d,) in conn.execute("SELECT day FROM dt30_win") if d not in keep]
-        conn.executemany("DELETE FROM dt30_win WHERE day = ?", [(d,) for d in gone])   # 판이 지워진 날(DAYS_KEEP 밖)은 같이
+    # 판이 지워진 날 승률 줄 지우기 — 보관 정리 끔 — 받은 정보는 더하기만(재권님 「지우는것도 절대 안된다」 · 「이건 고쳐」 11-30 16:1x · CLAUDE.md 「서버는 받은 정보를 더하기만 한다」)
     return n
 
 
