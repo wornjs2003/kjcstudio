@@ -69,6 +69,8 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
+import row_hist           # 받은 정보 쌓기 — 보기에 못 하는 쓰기(UPSERT · OR IGNORE · rowcount) 대신 (2026-11-30)
+
 KST = timezone(timedelta(hours=9))
 SEND = False                  # 슬랙으로 매수 목록 보내기 — 켜기는 재권님 지시 때만(되돌릴 수 없는 발송 · CLAUDE.md 「켜기」)
 READ_SEC = 5                  # 슬랙 채널 읽는 간격(초) — 재권님 「메세지가 가면 바로 읽을수 있으면」(11-23 14:4x) · conversations.history 는 분당 50회 넘게 되는 등급(Tier 3 · 슬랙 문서) · 12회/분
@@ -288,7 +290,7 @@ def send_today(proxy, day):
             cur = conn.execute("INSERT INTO trade_journal (day, rank, code, name, amount_won, made_at, status, note, lock_px, rule_ver) VALUES (?,?,?,?,?,?,?,?,?,?)",
                                (day, r["buyRule"]["order"], r["code"], r.get("name"), amt, made, "보낼 차례" if why is None else "안 보냄", why,
                                 r.get("buy"), st["ver"]))
-            ids.append(cur.lastrowid)
+            ids.append(conn.execute("SELECT MAX(id) FROM trade_journal").fetchone()[0])   # 보기에 넣어 lastrowid 가 없다(쌓기 · 11-30)
         return ids
     ids = _db(proxy, ins)
     if why is not None:
@@ -427,7 +429,7 @@ def _apply_result(conn, line, pcs):
         return False, "번호 %s · %s 는 이미 결과가 있음(안 덮음)" % (jid, pc)
     nums = [bpx, spx, qty, profit, tax]
     if not all(_NUM.match(x) or x == "-" for x in nums):
-        conn.execute("INSERT OR IGNORE INTO trade_result (journal_id, pc, raw) VALUES (?,?,?)", (int(jid), pc, "결과 못 읽음(숫자 아님) · " + line[:280]))
+        row_hist.insert_new(conn, "trade_result", ("journal_id", "pc", "raw"), [(int(jid), pc, "결과 못 읽음(숫자 아님) · " + line[:280])])
         return False, "숫자 아님"
     f = lambda x: None if x == "-" else float(x)
     q = int(float(qty)) if _NUM.match(qty) else None

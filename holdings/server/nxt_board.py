@@ -38,6 +38,7 @@ from datetime import datetime, timedelta, timezone
 
 import closing_bet
 import nxt_pre
+import row_hist           # 받은 정보 쌓기 — 보기에 못 하는 쓰기(UPSERT · OR IGNORE · rowcount) 대신 (2026-11-30)
 from secrets_guard import safe_message
 
 KST = timezone(timedelta(hours=9))
@@ -125,8 +126,7 @@ def save_main_vol(proxy, day):
     rows = [(day, code, nxt_pre.MARKET_OF.get(code), name or (nx.get(code) or {}).get("name"),
              nx[code]["vol"] if code in nx else None, stamp) for code, name in names.items()]
     with proxy._db_lock, proxy.db_conn() as conn:
-        conn.executemany("INSERT INTO nxt_board (day, code, market, name, main_vol, saved_at) VALUES (?,?,?,?,?,?) "
-                         "ON CONFLICT(day, code) DO UPDATE SET main_vol = COALESCE(excluded.main_vol, nxt_board.main_vol)", rows)  # 다시 돌 때 빠진 종목이 첫 값을 안 지움
+        row_hist.merge(conn, "nxt_board", ("day", "code", "market", "name", "main_vol", "saved_at"), rows, coalesce=("main_vol",))  # 다시 돌 때 빠진 종목이 첫 값을 안 지움
     _status.update(mainVolDay=day, mainVolAt=stamp, mainVolCodes=len(rows), error=None)
     return len(rows)
 
@@ -144,9 +144,8 @@ def save_close(proxy, day):
     rows = [(day, code, nxt_pre.MARKET_OF.get(code), name or (krx.get(code) or {}).get("name"),
              (krx.get(code) or {}).get("price") or None, (krx.get(code) or {}).get("open") or None, stamp) for code, name in names.items()]
     with proxy._db_lock, proxy.db_conn() as conn:
-        conn.executemany("INSERT INTO nxt_board (day, code, market, name, close, open, saved_at) VALUES (?,?,?,?,?,?,?) "
-                         "ON CONFLICT(day, code) DO UPDATE SET close = excluded.close, open = COALESCE(excluded.open, nxt_board.open), "
-                         "market = excluded.market, name = excluded.name", rows)
+        row_hist.merge(conn, "nxt_board", ("day", "code", "market", "name", "close", "open", "saved_at"), rows,
+                       update=("close", "market", "name"), coalesce=("open",))
     _status.update(closeDay=day, closeAt=stamp, closeCodes=len(rows), error=None)
     try:                                         # 종가배팅 판 후보 — 같은 J 값으로(2026-11-18 · server/closing_bet.py)
         closing_bet.save_candidates(proxy, day, krx)
@@ -179,9 +178,8 @@ def save_after(proxy, day):
         rows.append((day, code, nxt_pre.MARKET_OF.get(code), name or n.get("name"),
                      (n.get("price") or None) if traded else None, vol, stamp))
     with proxy._db_lock, proxy.db_conn() as conn:
-        conn.executemany("INSERT INTO nxt_board (day, code, market, name, after, after_vol, saved_at) VALUES (?,?,?,?,?,?,?) "
-                         "ON CONFLICT(day, code) DO UPDATE SET after = excluded.after, after_vol = excluded.after_vol, "
-                         "saved_at = excluded.saved_at", rows)
+        row_hist.merge(conn, "nxt_board", ("day", "code", "market", "name", "after", "after_vol", "saved_at"), rows,
+                       update=("after", "after_vol", "saved_at"))
     _status.update(afterDay=day, afterAt=stamp, afterCodes=len(rows), afterTraded=sum(1 for r in rows if r[4]), error=None)
     return len(rows)
 

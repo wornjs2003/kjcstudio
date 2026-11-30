@@ -29,6 +29,7 @@ import sqlite3
 
 import docstore            # 관심종목 문서(watchlist) — watchlist()
 import marketdb
+import row_hist            # 받은 정보 쌓기 — ON CONFLICT DO NOTHING 대신 insert_new (2026-11-30)
 import tglog                # 오늘 보낸 텔레그램 글 기록(2026-10-26) — telegram_send 가 적는다
 import threading
 import time
@@ -445,10 +446,7 @@ def refresh_corps(key):
     with _db_lock, db_conn() as conn:
         conn.executemany(
             """INSERT INTO dart_corps (corp_code, stock_code, corp_name, modify_date)
-               VALUES (?, ?, ?, ?)
-               ON CONFLICT(corp_code) DO UPDATE SET
-                 stock_code=excluded.stock_code, corp_name=excluded.corp_name,
-                 modify_date=excluded.modify_date""",
+               VALUES (?, ?, ?, ?)""",      # 쌓기(11-30) — 보기에 넣으면 앞 줄과 다를 때만 새 줄로 더한다
             rows,
         )
     _meta_set("dart_corps_date", _today())
@@ -845,18 +843,14 @@ def save_disclosures(items, only_codes=None, notified=0):
             #
             # `ON CONFLICT` 로 두고 `rowcount` 를 보면 **실제로 들어간 것만**
             # 남는다 — 워커의 `meta.changes` 와 같은 자리다.
-            cur = conn.execute(
-                """INSERT INTO dart_disclosures
-                     (rcept_no, corp_code, stock_code, corp_name, report_nm,
-                      flr_nm, rcept_dt, rm, received_at, notified)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                   ON CONFLICT(rcept_no) DO NOTHING""",
-                (row["rcept_no"], row["corp_code"], row["stock_code"],
-                 row["corp_name"], row["report_nm"], row["flr_nm"],
-                 row["rcept_dt"], row["rm"],
-                 datetime.now(KST).isoformat(timespec="seconds"), notified),
-            )
-            if not cur.rowcount:
+            # 쌓기(11-30) — 표가 보기라 ON CONFLICT · rowcount 가 안 된다. 그 접수번호가 없을 때만 넣고, 넣었는지는 돌려받은 목록으로 본다
+            if not row_hist.insert_new(conn, "dart_disclosures",
+                                       ("rcept_no", "corp_code", "stock_code", "corp_name", "report_nm",
+                                        "flr_nm", "rcept_dt", "rm", "received_at", "notified"),
+                                       [(row["rcept_no"], row["corp_code"], row["stock_code"],
+                                         row["corp_name"], row["report_nm"], row["flr_nm"],
+                                         row["rcept_dt"], row["rm"],
+                                         datetime.now(KST).isoformat(timespec="seconds"), notified)]):
                 continue
             fresh.append(row)
     return fresh
