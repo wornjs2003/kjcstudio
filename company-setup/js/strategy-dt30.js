@@ -688,7 +688,7 @@ function calcDay(d) {
   // 매도 시각보다 늦게(같은 때 포함) 든 종목은 안 산 것으로 — 셈 · 돈 나누기에서 뺌(11-20 qa 덧 → 재권님 「가」)
   const boughtOf = (r) => { const B = buyOf(r); return B && S.endAt && B.at >= S.endAt ? null : B; };
   const times = Array.isArray(d.times) ? d.times : [];
-  // 판에서 빠진 줄(meta.outRows) — 알림을 보낸 종목 · 조합이 된 종목은 늘 판에 남김 · 자리만 「판에서 빠지면」 칸대로(아래 keepOut · 11-30 재권님 「처음 들어온 종목은 빼지않는다. 추가로 들어온 종목 순서대로 하위로 정렬한다」 · qa — 화면이 outRows 를 안 읽어 보낸 다섯 중 넷이 사라졌음) · 차례는 그대로 조합 된 때 순
+  // 판에서 빠진 줄(meta.outRows) — 알림을 보낸 종목은 늘 · 조합이 된 종목은 「판에서 빠지면 남김」 일 때 판에 남김(11-30 재권님 「처음 들어온 종목은 빼지않는다. 추가로 들어온 종목 순서대로 하위로 정렬한다」 · qa — 화면이 outRows 를 안 읽어 보낸 다섯 중 넷이 사라졌음) · 차례는 그대로 조합 된 때 순
   //   → 재권님 「칩조건이 맞아서 들어온 종목은 들어온 조건에 맞춰서 들어와 있어야 하고 조건이 안맞으면 표기가 되는 방향으로」(12:1x) — 조합이 된 종목은 전부 남기고 이름 밑에 「조건 안 맞음」(nameB)
   const all0 = Array.isArray(d.rows) ? d.rows : [], have0 = new Set(all0.map((r) => r.code));
   const all = [...all0, ...(((d.meta || {}).outRows) || []).filter((o) => o && !have0.has(o.code) && (sentOrdOf(d, o) != null || o.comboBuy))];
@@ -703,9 +703,9 @@ const cbUpOf = (r) => { const h = comboHit(r), C = st.cbStat; if (!h || !C || !A
 const live = d.flat930 || comboMode() ? live0.map((r, i) => [r, cbOrdAt(r), i, comboMode() ? comboRise(r) : null, comboMode() ? cbUpOf(r) : null]).sort((a, b) => (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : (comboMode() ? (b[4] ?? -Infinity) - (a[4] ?? -Infinity) || (b[3] ?? -Infinity) - (a[3] ?? -Infinity) || (riseOf(b[0]) - riseOf(a[0]) || 0) || (Number(b[0].cap) || 0) - (Number(a[0].cap) || 0) : 0) || a[2] - b[2])).map((x) => x[0]) : live0;   // 켜진 칩으로 다시 셈한 단타 차례 · 차례 점수를 넣었으면 그 합으로(11-23)
   // 장중 줄 먼저 · 다시 지으며 더한 줄은 아래(11-24 재권님 「나」 — 장중 종목은 장중 값 · 3천억 이상 칩 하나라도 든 종목은 아래에 더함) — 서버 rows[].live 가 있는 판만 · 각 묶음 안 차례는 그대로
   const liveP0 = all.some((r) => r.live) ? [...live.filter((r) => r.live), ...live.filter((r) => !r.live)] : live;
-  const keepOut = !!(S.comboKeep ?? SELL_DEF.comboKeep);   // 「판에서 빠지면」 칸 — 남김이면 알림 보낸 차례가 맨 위 · 빠진 줄도 그 자리 / 뺌이면 서버 매수 차례 그대로 · 빠진 줄은 맨 아래(재권님 「남겨놔 소팅하게 해놓으면돼」 11-30 · qa — 뺌인데 알림 차례로 올려 11-26 판이 서버 차례와 갈렸음)
-  const liveP = comboMode() && keepOut ? [...liveP0.filter((r) => sentOrdOf(d, r) != null).sort((a, b) => sentOrdOf(d, a) - sentOrdOf(d, b)), ...liveP0.filter((r) => sentOrdOf(d, r) == null)] : liveP0;   // 조합으로 살 때 — 알림 보낸 종목이 보낸 차례대로 맨 위 · 그 뒤로 들어온 종목은 조합 된 때 순(11-30 재권님 「처음 들어온 종목은 빼지않는다. 추가로 들어온 종목 순서대로 하위로 정렬한다」)
-  // 뺌이면 빠진 줄을 맨 아래로(줄은 남김 · 이름 파랑 그대로)
+  const liveP = comboMode() ? [...liveP0.filter((r) => sentOrdOf(d, r) != null).sort((a, b) => sentOrdOf(d, a) - sentOrdOf(d, b)), ...liveP0.filter((r) => sentOrdOf(d, r) == null)] : liveP0;   // 조합으로 살 때 — 알림 보낸 종목이 보낸 차례대로 맨 위 · 그 뒤로 들어온 종목은 조합 된 때 순(11-30 재권님 「처음 들어온 종목은 빼지않는다. 추가로 들어온 종목 순서대로 하위로 정렬한다」)
+  // 「판에서 빠지면」 칸 — 남김이면 빠진 줄도 든 차례 그대로 · 뺌이면 빠진 줄을 맨 아래로(줄은 남김 · 이름 파랑 그대로) — 재권님 「남겨놔 소팅하게 해놓으면돼」(11-30 12:3x)
+  const keepOut = !!(S.comboKeep ?? SELL_DEF.comboKeep);
   const liveK = keepOut ? liveP : [...liveP.filter((r) => !r.out), ...liveP.filter((r) => r.out)];
   const rows1 = st.only ? liveK.filter((r) => liveChip(r, st.only)) : liveK;   // 거르고 나서 순번 · 상위 N · 평균을 다시 셈
   const rows0 = comboMode() ? rows1.filter((r) => comboHit(r)) : S.minChip > 0 ? rows1.filter((r) => nEver(r) >= S.minChip) : rows1;   // 조합으로 사기면 고른 조합이 된 종목만(11-26)   // 칩 N개 이상만(11-18) — 켜진 칩으로 센 수 · 한 번 붙었다 빠진 칩도 셈(nEver · 11-24)
