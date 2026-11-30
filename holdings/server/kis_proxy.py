@@ -8644,6 +8644,28 @@ def claude_sources(ctx):
     return out
 
 
+DT30_BAR_KEYS = ("bars", "bars5", "barSrc")   # 판 줄에서 1분봉 · 5분봉 칸 — 판 크기의 절반 넘게(11-27 판 4.4MB 중 2.7MB · 개발3 잼)
+
+
+def dt30_bars_buy(b):
+    """/api/kis/dt30?bars=buy — 같은 판에서 서버 매수 차례에 든 종목(buyRule.order · 보낸 종목)만 봉을 싣고 나머지 줄은 봉 칸을 뺀 사본.
+    달 합계가 지난 판을 날마다 받을 때 무게를 덜려고(11-30 재권님 「칩과 매수 매도 룰에 맞게 사야할 ()종목의 오늘정보만 먼저 보내고 그걸 그린다」 · 개발3).
+    셈은 화면이 그대로 한다 — 화면이 고른 종목이 봉 없는 줄이면 봉이 든 판을 다시 받는다(meta.barsFor 로 가름). 판은 여럿이 함께 쓰므로 고치지 않고 사본만."""
+    m = b.get("meta") or {}
+    br = m.get("buyRule") or {}
+    keep = {o.get("code") for o in (br.get("order") or []) if isinstance(o, dict)}
+    for x in (br.get("sent"), m.get("tgBuy")):
+        if isinstance(x, dict):
+            keep.update(x.keys())
+    keep.discard(None)
+    cut = lambda rows: [r if r.get("code") in keep else {k: v for k, v in r.items() if k not in DT30_BAR_KEYS}
+                        for r in (rows or [])]
+    meta = dict(m, barsFor=sorted(keep))
+    if "outRows" in m:
+        meta["outRows"] = cut(m.get("outRows"))
+    return dict(b, rows=cut(b.get("rows")), meta=meta)
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=SITE_ROOT, **kwargs)
@@ -10752,6 +10774,8 @@ class Handler(SimpleHTTPRequestHandler):
                     self._send_json({"ok": False, "error": "day 는 YYYYMMDD 입니다."}, 400)
                     return
                 b = dt30.board_view(sys.modules[__name__], day or None, cfg)   # 끝난 판은 들고 있던 셈 결과(재권님 「응 만들어」 11-30)
+                if b is not None and (qs.get("bars") or [""])[0] == "buy":
+                    b = dt30_bars_buy(b)
                 self._send_json({"ok": b is not None, "data": b,
                                  "meta": dict(dt30.status(), days=dt30.days(sys.modules[__name__]))})
                 return
