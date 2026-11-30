@@ -180,7 +180,7 @@ def _set(live=False):
 #   /api/kis/chip-rules meta.sellDef 로 내주고 화면 단타 판은 받기만(11-20 재권님 「가」 · 두 벌 합치기 — 화면 DEF_SET 의 같은 칸은 시황분석이 지움)
 SET_DEF = {"stop": -1, "turn": True, "turnBy": "both", "turnPct": 0, "trail": None,
            "cut": False, "cutMin": 90, "cutPct": 2, "flat": False, "flatMin": None, "flatPct": None,
-           "inUntil": "0905", "comboUp": 70, "comboN": 2, "comboTop": 90, "comboLow": 65, "comboYellow": 70,
+           "inUntil": "0905", "comboUp": 70, "comboN": 2, "comboTop": 90, "comboLow": 65, "comboYellow": 70, "ordBy": "srv",
            "comboAt": "seen", "preChk": True, "comboKeep": True, "chipSeen": "first", "chipSeenAt": "first", "sendMin": 1, "buySession": "reg", "blueSell": False}
 # blueSell — 「종목 색 변환」: 켜면 조합으로 산 종목이 산 뒤 이름이 파랑이 된 첫 때(판에서 빠짐 · 산 조합 칩 빠짐 중 이른 것 · dt30.blue_sell) 그 시각 값에 파는 타이밍을 셈해 내줌(저장 안 함) — 재권님 「9시 1분~6분사이 매수 신호로 잡혀서 매수가 된후에 해당 종목의 색이 파랑으로 바뀌었을때 매도 … 종목색변환 버튼 하나 만들고 그거 누르면 해당룰에 맞는 종목 매도 되는셈 하나 만들어줘」(11-30 16:56) · 「서버가 매도결과를 주는게 아니고 해당 정보를 바탕으로 매도해야 하는타이밍을 잡는거」(17:00)
 # buySession — 조합 매수 때: 「reg」 정규장(여는 시각 + sendMin 끝 값에 삼 · 지금 셈) · 「pre」 프리장(프리장에 조합이 찬 그 순간 넥스트레이드 체결가에 삼) — 재권님 「매수를 프리장 정규장 버튼이 필요해. 프리장 - 프리장에 칩조합이 차면 매수한다 … 그때를 기준으로 매수가격이 보이도록 / 정규장 - 지금처럼 매수한다」(11-30 17:47)
@@ -194,6 +194,7 @@ SET_DEF = {"stop": -1, "turn": True, "turnBy": "both", "turnPct": 0, "trail": No
 # preChk — 켜면 프리장(08:00)부터 칩 붙은 시각을 셈 · 끄면 정규장 여는 시각부터(장 전에 붙어 그때까지 붙어 있던 칩은 여는 시각에 든 것) · 재권님 「프리장 체크를 켜면 프리장부터 … 셈이 다시 되도록」
 # comboKeep — 켜면 조합이 된 종목은 칩이 빠져 판에서 빠져도 조합 줄(매수 차례)에 남김 · 끄면 판에 남은 종목만(재권님 「판에 남아있는 종목만」 11-27 08:4x)
 #   기본 켬 — 재권님 「응」(11-30 13:4x · 조합 된 종목은 판에서 빠져도 차례에 남기고 빠진 때 · 까닭 표시)
+# ordBy — 조합 매수 차례: 「srv」 지금 차례(조합 된 분 → 승률 평균 → 묶음 수 → 상승률 → 시총) · 「riseCap」 사는 분 전 조합 된 종목 안에서 초반상승(9시~사는 분 상승률) 높은 순위 + 시가총액 가벼운 순위의 합 작은 순 · 같으면 지금 차례(재권님 「버튼으로 만들면 활성화 되게? 만해줘」 11-30 19:2x)
 # comboYellow — 산 종목 노랑 경계(%) · 사는 문턱 comboUp 과 따로 · 산 조합 승률이 이 값 미만이면 사되 칠만 노랑(재권님 「승률 70% 미만은 노랑색으로」 → (가) 11-30 18:4x)
 # comboTop · comboLow — 조합 승률 칸 나눔(%) · comboTop 이상은 「보라」 · comboUp~comboTop 은 「보통」 · comboLow~comboUp 은 「노랑」(사지 않고 따로 보이기만)
 #   재권님 「100인건 보라」 → 「90~100 은 보라색」 → 「응」(11-27 18:2x · 65~70 노랑) · 비워 저장하면 그 칸 없음
