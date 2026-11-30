@@ -14,9 +14,10 @@ Object.entries(META_URL).forEach(([k, u]) => { (async () => { try { const r = aw
 loadTiming();
 
 // 고르는 조건 — 두 자리 공용(m = 그 칩 서버 meta · val = 값 칸 꼴)
+const eok = (n) => { const v = Number(n); return !Number.isFinite(v) ? '—' : v >= 10000 ? `${v / 10000}조` : `${v.toLocaleString()}억`; };   // 시가총액 구간 글(억원 → 「3,000억」 · 1조 이상은 「5조」)
 export const COND = {
   프리장: (m, val) => `전날 정규장 종가보다 ${val(m.riseMinPct)}% 넘게 오른 종목 중 넥스트레이드 프리마켓 거래대금 상위 ${val(m.topN)}위 안`,   // 서버 pre_flow.py 셈 그대로(RISE_MIN_PCT · topN) — 프로그램 순매수는 칸만이지 조건이 아님(qa 11-20)
-  초반상승: (m, val) => `장 시작 ${val(m.barFrom)} ~ ${val(m.barTo)}(종목 굳히는 시간) 동안 시가 대비 ${val(m.risePct)}% 이상 오름 · 그 분이 끝날 때 붙음 · ETF 뺌 · 늦게 여는 날은 여는 시각부터`,   // 첫 1분봉 시가 → 종목 굳히는 시간(단타 판 셈 칸 sendMin) 끝 1분봉 종가 · 문턱은 서버 칩 룰 risePct(11-30 재권님 「그 옆에 ()% 를 내가 지정하도록 / 이게 초반상승 룰을 대처하는걸로」 → 「응 맞아」 · 개발2 — 프리장 대비 · 2분 · 3분 갈래 걷음) · 값은 서버 meta 그대로
+  초반상승: (m, val) => `장 시작 ${val(m.barFrom)} ~ ${val(m.barTo)}(종목 굳히는 시간) 동안 시가 대비 ${Array.isArray(m.riseBands) && m.riseBands.length ? `시가총액 구간별 문턱 이상 오름(${m.riseBands.map((b) => `${eok(b.fromEok)}${b.toEok == null ? ' 이상' : `~${eok(b.toEok)}`} ${val(b.pct)}%`).join(' · ')})` : `${val(m.risePct)}% 이상 오름`} · 그 분이 끝날 때 붙음 · ETF 뺌 · 늦게 여는 날은 여는 시각부터`,   // 첫 1분봉 시가 → 종목 굳히는 시간(단타 판 셈 칸 sendMin) 끝 1분봉 종가 · 문턱은 서버 meta.riseBands(시가총액 구간 아래 끝 넣음 · 위 끝 뺌 · 11-30 재권님 「초반상승을 시가총액별로 다르게 지정할려고해」 · 개발2) · 옛 서버는 risePct 하나 · 값은 서버 meta 그대로
   장외: () => '정규장 종가 뒤(넥스트레이드 애프터 · 다음 날 프리마켓)에 종가보다 오른 종목 · 문턱 없음',
 };
 
