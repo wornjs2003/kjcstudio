@@ -34,7 +34,18 @@ RULES = {
                        "전일 정규장 종가 대비 이 % 를 넘어야 든다 — 0 이면 보합은 안 든다(11-12 「가」)", (-30.0, 30.0)),
     },
     "초반상승": {
-        # 시가총액 구간별 문턱 여섯 — 아래 RISE_BANDS 한 곳에서 만든다(열쇠 risePct<아래 끝 억원>)
+        "how": ("new", "초반상승 셈 고르기", "",
+                "「new」 오늘 룰 — 9시부터 「종목 굳히는 시간」 끝까지 상승률이 시가총액 구간 문턱 이상 · 「old」 지난 룰 — 첫 1분봉 · 프리장 대비 · 2분 · 3분 중 하나 — 재권님 「초반상승을 지난룰과 오늘 추가한거로 고르도록 해줘」(11-30 17:44)", ["new", "old"]),
+        # 아래 넷은 지난 룰(how old) 문턱 — 11-23 ~ 11-29 셈 그대로
+        "risePct": (1.5, "지난 룰 · 첫 1분봉 상승 문턱", "%",
+                    "정규장 첫 1분봉(09:00~09:01)이 시가보다 이 % 이상 올라 끝난 종목 — 재권님 문턱 「나」 1.5%(11-18)", (0.1, 30.0)),
+        "preRisePct": (2.0, "지난 룰 · 프리장 대비 상승 문턱", "%",
+                       "또는 — 첫 1분봉 끝 값이 넥스트레이드 프리장 마지막 값보다 이 % 이상 높은 종목 · 프리장 체결이 없던 종목은 이 셈을 안 한다 — 재권님 「프리장보다 2%이상 오를때」(11-23)", (0.1, 30.0)),
+        "rise2Pct": (2.0, "지난 룰 · 2분 상승 문턱", "%",
+                     "또는 — 시가부터 2분(09:01 1분봉 끝 값)이 그날 시가(첫 1분봉 시가)보다 이 % 이상 높은 종목 — 재권님 「가 해줘 3분까지만 하자」(11-23)", (0.1, 30.0)),
+        "rise3Pct": (3.0, "지난 룰 · 3분 상승 문턱", "%",
+                     "또는 — 시가부터 3분(09:02 1분봉 끝 값)이 그날 시가보다 이 % 이상 높은 종목 · 3분까지만 센다 — 재권님 「가 해줘 3분까지만 하자」(11-23)", (0.1, 30.0)),
+        # 오늘 룰 문턱 — 시가총액 구간별 여섯은 아래 RISE_BANDS 한 곳에서 만든다(열쇠 risePct<아래 끝 억원>)
     },
     "프리장대비": {
         "preUpPct": (3.0, "프리장 대비 상승 문턱", "%",
@@ -111,6 +122,8 @@ def _ok(v, default, rng):
     """문서 값이 받을 만한가 — 기본값과 같은 꼴(수 · 목록)이고 범위 안이면."""
     if isinstance(default, list):
         return isinstance(v, list) and all(isinstance(x, str) and x for x in v)
+    if isinstance(default, str):                       # 고르는 칸(초반상승 how) — 고를 것 목록 안의 글자만
+        return isinstance(v, str) and (not rng or v in rng)
     if isinstance(v, bool) or not isinstance(v, (int, float)):
         return False
     lo, hi = rng or (None, None)
@@ -122,7 +135,7 @@ def get(chip, key):
     default, _n, _u, _d, rng = RULES[chip][key]
     v = (_doc().get(chip) or {}).get(key)
     if v is not None and _ok(v, default, rng):
-        return type(default)(v) if isinstance(default, (int, float)) and not isinstance(default, bool) else list(v)
+        return type(default)(v) if isinstance(default, (int, float)) and not isinstance(default, bool) else v if isinstance(default, str) else list(v)
     return list(default) if isinstance(default, list) else default
 
 
