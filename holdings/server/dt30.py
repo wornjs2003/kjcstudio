@@ -5887,7 +5887,19 @@ def _today_sig(proxy, day):
 
 def board_view(proxy, day=None, cfg=None):
     """주소 /api/kis/dt30 이 부르는 길 — 끝난 판(refreshMs 없음)은 들고 있던 셈 결과를 그대로 · 아니면 board 그대로.
-    돌려준 판은 여럿이 함께 쓰므로 고치지 않는다(응답으로 내기만)."""
+    돌려준 판은 여럿이 함께 쓰므로 고치지 않는다(응답으로 내기만).
+    다시 셈했거나 0.5초 넘게 걸린 읽기는 서버 기록에 한 줄 — 날 · 초 · 들고 있음/다시 셈(작업우선순위 · 재권님 「되는데 너~~~~~무 느려」 11-30 19:3x — 기록으로 재게)."""
+    t0 = time.time()
+    st = {"hit": None}
+    try:
+        return _board_view(proxy, day, cfg, st)
+    finally:
+        dt = time.time() - t0
+        if st["hit"] is False or dt > 0.5:
+            print("  [단타 30] 판 읽기 %s %.2f초 %s" % (day or "최근", dt, "다시 셈" if st["hit"] is False else "들고 있음" if st["hit"] else "-"), flush=True)
+
+
+def _board_view(proxy, day, cfg, st):
     warm_start(proxy)                                  # 서버가 뜰 때 이미 시작했으면 아무 일 없음
     ds = days(proxy)
     day = day or (ds[0] if ds else None)
@@ -5902,7 +5914,9 @@ def board_view(proxy, day=None, cfg=None):
             key += "|" + _today_sig(proxy, day)
         hit = _view["d"].get(day)
         if key is not None and hit and hit[0] == key:
+            st["hit"] = True
             return hit[1]
+        st["hit"] = False
         b = board(proxy, day, cfg)
         bad = any((b or {}).get("meta", {}).get(k) for k in VIEW_NO_KEEP)   # 못 읽은 것이 있는 판은 안 들고 있음 — 다음 읽기에 다시 셈(qa 걸림 11-30 · 장 뒤 「못 잼」 이 남지 않게)
         if b is not None and key is not None and not bad and (today or b.get("meta", {}).get("refreshMs") is None):
