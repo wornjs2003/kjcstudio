@@ -5218,7 +5218,7 @@ def buy_rule_meta(proxy, b):
 def _buy_rule_meta(proxy, b):
     now = _now()
     hm = now.hour * 60 + now.minute if b.get("day") == now.strftime("%Y%m%d") else None
-    rows, R = buy_order(proxy, b, hm, inplace=True)
+    rows, R = _buy_order(proxy, b, hm, inplace=True)   # 읽기는 굳힌 칸(buySet)을 안 거침 — 사는 분을 바꾸면 매수가도 따라감(qa 걸림 11-30 · buy_order 가 다시 감쌌음)
     on, tmin = turn_rule()
     cf = chip_filter()
     b["meta"]["buyRule"] = {"ruleAt": _hhmm(R), "ruleMin": rule_min(), "need": buy_need(), "top": buy_top(), "fill": _set_val("fill") is True,
