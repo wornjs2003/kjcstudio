@@ -15,6 +15,7 @@ ETF 일봉 · 코스피 투자자는 이 폴더 서버(--port, 기본 8771)의 K
 """
 import csv, io, json, os, sys, urllib.request
 from datetime import datetime, timedelta
+import _save   # 받은 값 날짜별로 쌓기(keep)
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -111,6 +112,7 @@ def main():
         res["errors"]["investor-flow"] = type(ex).__name__
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(res, f, ensure_ascii=False, indent=1)
+    _save.keep(res, "world-flow")
     print("✓ 받음 — 나라 %d · 업종 %d · 채권 ETF %d · 금리 %d · 못 받음 %d" % (len(res["countries"]), len(res["sectors"]), len(res["bondEtfs"]), len(res["yields"]), len(res["errors"])))
     for k, v in res["errors"].items():
         print("  ✗", k, v)

@@ -22,6 +22,7 @@ DART 키는 열쇠 파일(tools/_secrets.py 순서)의 dart.api_key, 회사 고�
 """
 import io, json, os, re, sqlite3, sys, time, zipfile, urllib.request, urllib.parse
 from datetime import datetime
+import _save   # 받은 값 날짜별로 쌓기(keep)
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -729,6 +730,7 @@ def main():
     with open(tmp, "w", encoding="utf-8") as fp:
         json.dump(out, fp, ensure_ascii=False, indent=1)
     os.replace(tmp, OUT)
+    _save.keep(out, "company-cards")
     log("저장: %s — 카드 %d장 (이번에 받음 %d · 오류 있음 %d)" % (os.path.relpath(OUT, ROOT), len(cards), n_ok, n_err))
 
 
