@@ -1873,6 +1873,41 @@ def combo_tiers():
     return num("comboTop"), num("comboLow")
 
 
+def combo_at_mode():
+    """(조합 된 때 셈 「seen」 | 「chip」, 프리장부터 셈 참 | 거짓, 빠져도 남김 참 | 거짓) — 셈 칸 comboAt · preChk · comboKeep 지금 저장값(문턱과 같은 길)."""
+    import dt30_win
+    try:
+        st = dt30_win._set(live=True) or {}
+    except Exception:
+        st = {}
+    d = dt30_win.SET_DEF
+    at = st.get("comboAt", d["comboAt"])
+    return (at if at in ("seen", "chip") else d["comboAt"]), bool(st.get("preChk", d["preChk"])), bool(st.get("comboKeep", d["comboKeep"]))
+
+
+def chip_seen(log, open_s, pre):
+    """그 종목 칩 기록 → {칩: 「HH:MM:SS」 서버가 처음 붙인 시각} — 하위(sub) 줄은 뺌.
+    pre 참이면 처음 붙은 기록 그대로 · 거짓이면 여는 시각(open_s) 앞 기록은 「그때 붙어 있었나」 로만 — 붙어 있었으면 여는 시각 · 아니면 여는 시각 뒤 처음 붙은 때."""
+    out, on = {}, {}
+    for e in log or []:
+        if e.get("sub"):
+            continue
+        c, at, k = e["chip"], e["at"], e["kind"]
+        if c in out:
+            continue
+        if pre or at >= open_s:
+            if k == "on":
+                out[c] = at if (pre or not on.get(c)) else open_s
+            elif not pre and on.get(c):
+                out[c] = open_s                        # 여는 시각에 붙어 있다 뒤에 빠짐 — 여는 시각에 든 것
+        else:
+            on[c] = k == "on"
+    for c, v in on.items():
+        if v and c not in out:
+            out[c] = open_s                            # 장 전에 붙어 여는 시각 뒤 기록이 없음 — 여는 시각에 든 것
+    return out
+
+
 def combo_day_get(proxy, before):
     """(그 날 앞 마지막 날의 조합 표 rows | None, 그 날 「YYYYMMDD」 | None, sig) — 그날 고르기는 전날까지 셈한 표로(그날 결과를 미리 보지 않게)."""
     try:
@@ -1924,6 +1959,42 @@ def combo_buy_fill(proxy, b):
     split = ((b.get("meta") or {}).get("viSplit") or vi_split(o - OPEN_AT[0] * 60 - OPEN_AT[1])).replace(":", "")
     wr_auto = (b.get("meta") or {}).get("watchRule") == "자동"
     n = 0
+    mode, pre, _keep = combo_at_mode()
+    log = {}
+    if mode == "seen":
+        log, why = chip_log_get(proxy, b["day"], [r["code"] for r in rows])
+        if why or not log:
+            mode = "chip"                              # 칩 기록이 없는 날(11-24 전) · 못 읽음 — 칩이 정한 시각으로(pk.atNote)
+            pk["atNote"] = "그날 칩 기록 없음 — 칩이 정한 시각으로 셈" if not why else "칩 기록 못 읽음(%s) — 칩이 정한 시각으로 셈" % why
+    pk["at"], pk["preChk"] = mode, pre
+    open_s = _hhmm(o) + ":00"
+    p1s = _hhmm(o + 1) + ":00"
+
+    def first_seen(r, cand):
+        """서버가 칩을 실제로 붙인 시각으로 — 조합마다 그 칩들이 다 찬 때(가장 늦게 붙은 칩) · 가장 이른 조합(같으면 칩 많은 · 승률 높은 것)."""
+        seen = chip_seen(log.get(r["code"]), open_s, pre)   # 판에 든 때는 안 섞음 — 조합 된 때는 그 조합의 마지막 칩이 찬 때 하나(재권님 「판에 처음든때를 칩 조합으로 하면 칩조합의 마지막 칩이 찬때여야」 11-30 10:0x)
+        best = None
+        for k, ch in cand:
+            ts = [seen.get(c) for c in ch]
+            if not ts or None in ts:
+                continue
+            t = max(ts)
+            key = (t, -len(ch), -(ups.get(k) or 0))
+            if best is None or key < best[0]:
+                best = (key, k, ch, t, {c: seen[c] for c in ch})
+        if best is None:
+            return None
+        _, k, ch, t, cat = best
+        if t < p1s:
+            px, src = _p9(r), "9시 1분 값"             # 장 전 · 여는 분에 다 참 — 9시 1분 값
+        else:
+            px = next((e.get("px") for e in log.get(r["code"]) or [] if not e.get("sub") and e["at"] == t and e.get("kind") == "on" and e["chip"] in ch and e.get("px")), None)
+            src = "칩 붙인 순간 값(서버가 본 시세)"
+            if not px:                                 # 그 순간 기록에 값이 없음 — 그 순간 본 값 · 없으면 그 분 1분봉 종가(chipPx)
+                px = (r.get("seenPx") or {}).get(t) or (r.get("chipPx") or {}).get(t[:5])
+                src = "그 순간 본 값" if (r.get("seenPx") or {}).get(t) else ("그 분 1분봉 종가" if px else "산 값 없음")
+        bt = max(t, p1s)[:5]
+        return {"key": k, "chips": ch, "at": t, "buyAt": bt, "px": px, "src": src, "upPct": ups.get(k), "chipAt": cat}
 
     def first(r, ev, cand):
         """그 줄이 cand 조합 중 하나를 처음 품은 순간 — {key · chips · at · buyAt · px · src · upPct} | None."""
@@ -1943,14 +2014,15 @@ def combo_buy_fill(proxy, b):
         r["comboBuy"] = r["comboLow"] = None
         if not sel and not lsel:
             continue
-        ev = _ct_row(r, b, cf, split, dc, wr_auto)
-        hit = first(r, ev, sel) if sel else None
+        ev = _ct_row(r, b, cf, split, dc, wr_auto) if mode == "chip" else None
+        pick = (lambda cand: first(r, ev, cand)) if mode == "chip" else (lambda cand: first_seen(r, cand))
+        hit = pick(sel) if sel else None
         if hit:
             hit["tier"] = "보라" if top is not None and (hit["upPct"] or 0) >= top else "보통"
             r["comboBuy"] = hit
             n += 1
             continue
-        lo = first(r, ev, lsel) if lsel else None     # 노랑 — 고른 조합은 안 됐고 그 아래 칸 조합만 된 줄(사지 않음 · 따로 보이기만)
+        lo = pick(lsel) if lsel else None     # 노랑 — 고른 조합은 안 됐고 그 아래 칸 조합만 된 줄(사지 않음 · 따로 보이기만)
         if lo:
             lo["tier"] = "노랑"
             r["comboLow"] = lo
@@ -4840,6 +4912,8 @@ def _buy_combo(proxy, bb, o, R, now_m, on, tmin):
     9시 30분(여는 시각 + COMBO_UNTIL_MIN) 전에 된 것만 · 산 값(rows[].comboBuy.px)이 안 나오면 BUY_WAIT_MIN 분 기다렸다 「매수값 미확인」(px null · pxWhy)으로 삼(재권님 「산값을 못 잰 종목이 나와야 사야되는데」 11-26 · 화면 ecd26ab 와 같게 · qa 덧).
     고른 조합은 서버 고르기(meta.comboPick · 전날까지 표 · 문턱) — 표가 없으면 아무것도 안 보냄(화면 comboPending 과 같게) · 전일 거래량 칸(volOn)은 화면만 셈(어림)."""
     rows = bb.get("rows") or []                        # 판에 남아 있는 종목만 — 빠진 줄(outRows)은 화면이 안 그려 차례가 갈렸음(재권님 「판에 남아있는 종목만」 11-27 08:4x · qa 덧)
+    if combo_at_mode()[2]:                             # 셈 칸 comboKeep — 조합이 된 종목은 판에서 빠져도 차례에 남김(재권님 「응」 11-30)
+        rows = rows + [r for r in ((bb.get("meta") or {}).get("outRows") or []) if r.get("comboBuy")]
     if _set_val("comboAuto") is False:                 # 손으로 고른 조합은 화면 이름(칩 이름 다리 표가 화면에만)이라 서버가 아직 못 셈 — 안 보내고 까닭만(재권님께 알림 · 11-26)
         bb.setdefault("meta", {})["comboPick"] = {"why": "손으로 고른 조합 — 서버 알림 아직 못 셈"}
         return []
@@ -4867,7 +4941,8 @@ def _buy_combo(proxy, bb, o, R, now_m, on, tmin):
         op = r.get("open") if isinstance(r.get("open"), (int, float)) and r.get("open") > 0 else None
         src = str(B.get("src") or "")
         rise = (B["px"] / op - 1) * 100 if op and B.get("px") and not ("어림" in src or "대체" in src) else None
-        got.append(((at, -(B.get("upPct") if isinstance(B.get("upPct"), (int, float)) else -1e9), -(rise if rise is not None else -1e9), -(r.get("rise") if isinstance(r.get("rise"), (int, float)) else -1e9), -(r.get("cap") or 0)),
+        sec = str(B.get("at") or "") if combo_at_mode()[0] == "seen" else ""   # 조합이 다 찬 시각(초까지) — 같은 분이면 먼저 찬 것 위(재권님 「다 찬 시각을 기록해놔야하고 이걸 우선순위로」 11-30)
+        got.append(((at, sec, -(B.get("upPct") if isinstance(B.get("upPct"), (int, float)) else -1e9), -(rise if rise is not None else -1e9), -(r.get("rise") if isinstance(r.get("rise"), (int, float)) else -1e9), -(r.get("cap") or 0)),
                     r, {"kind": "조합", "at": _hhmm(at), "chipAt": str(B.get("at") or "")[:5] or _hhmm(tm_), "turn": _turn_at(r, max(1, at - o)),
                         "rise": round(rise, 2) if rise is not None else None, "px": B.get("px"), "combo": B.get("key"),
                         "pxWhy": None if B.get("px") else "매수값 미확인"}))
