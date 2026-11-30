@@ -4935,8 +4935,9 @@ class _frozen_set:
     """그날 판 meta.buySet(보내기 시작 때 굳힌 셈 칸)이 있으면 그 셈 동안 셈 칸을 그 값으로 — 재권님 「가」(11-26 12:0x · 매수 알림 창 안에서
     화면 자동 저장(09:03:40)이 셈 칸을 바꿔 알림 차례가 뒤집힘). 지난 날 판(그날 아님)은 안 굳힘 — 지난 판은 지금 룰로 다시 셈(재권님 「나」 11-26)."""
     def __init__(self, b):
-        m = (b or {}).get("meta") or {}
-        self.v = m.get("buySet") if isinstance(m.get("buySet"), dict) and (b or {}).get("day") == _now().strftime("%Y%m%d") else None
+        # 굳히지 않는다 — 장중에 룰 탭 값을 바꾸면 그날 판 · 알림도 바꾼 값으로 다시 셈(재권님 「나」 11-30 18:2x · 11-26 「가」 를 거둠).
+        # 굳힌 값과 지금 값이 한 셈 안에서 섞여 조합 날 알림이 0 이 되던 것(개념정의 전수검사 ① · ②)을 지금 값 하나로 맞춤 · meta.buySet 은 9시 1분 그때 값 기록으로만 남김
+        self.v = None
 
     def __enter__(self):
         self.prev = getattr(_SET_TL, "v", None)
@@ -5336,7 +5337,7 @@ def buy_rule_meta(proxy, b):
         b["meta"]["buyRule"]["blueSellErr"] = "파랑 매도 셈 못 함(%s)" % type(e).__name__
         print("  [단타 30] 파랑 매도 셈 못 함 — %s" % proxy.safe_message(e, 120), flush=True)
     # 읽기는 지금 룰 탭 저장값 — 사는 분(sendMin)을 바꾸면 차례 · 매수가가 따라 바뀜(재권님 11-30 17:3x) · 보내기 창의 굳힌 칸(buySet)은 알림 쪽만
-    b["meta"]["buyRule"]["frozenAt"] = b["meta"].get("buySetAt") if (b.get("day") == _now().strftime("%Y%m%d") and b["meta"].get("buySet") is not None) else None
+    b["meta"]["buyRule"]["frozenAt"] = None             # 셈 칸을 굳히지 않음(재권님 「나」 11-30 18:2x) — 9시 1분 그때 값 기록은 meta.buySet · buySetAt
 
 
 def _buy_rule_meta(proxy, b):
@@ -5382,24 +5383,37 @@ def buy_text(r):
     return "%s 매수하세요" % (r.get("name") or r["code"])
 
 
+def send_window(proxy, day, b=None):
+    """매수 알림 창 한 곳 → (여는 시각 분, 처음 보내는 분, 받는 끝 분) — buy_send · trade_signal.day_times 가 함께 씀(개념정의 전수검사 ③ · 11-30 · 전에는 슬랙 쪽이 여는 시각 + 1 · 기준 시각 + 늦음으로 따로 셈).
+    처음 = 여는 시각 + 셈 칸 sendMin · 끝 = 여는 시각 + 기준 시각(ruleMin · 조합 날은 9시 30분까지) + BUY_SEND_LATE."""
+    o = _open_min(proxy, day, b)
+    late = (max(rule_min(), COMBO_UNTIL_MIN) if _set_val("comboOn") is True else rule_min()) + BUY_SEND_LATE   # 조합으로 사는 날은 9시 30분까지 채움
+    return o, o + send_min(), o + late
+
+
 def buy_send(proxy, b, hm):
     """여는 시각부터 기준 시각 + BUY_SEND_LATE 분까지 — 매수 룰(buy_order)로 새로 정해진 종목을 meta.tgTop 에 더하고(meta.tgBuy 에 차례 · 시각 · 찬/채움) 텔레그램 한 통씩 → 더한 수."""
-    fz = buy_set_freeze(proxy, b, hm)                         # 보내기 창 시작에 셈 칸을 굳힘 — 그날은 그 값으로만(재권님 「가」 11-26)
-    with _frozen_set(b):
-        late = (max(rule_min(), COMBO_UNTIL_MIN) if _set_val("comboOn") is True else rule_min()) + BUY_SEND_LATE   # 조합으로 사는 날은 9시 30분까지 채움
-    o = _open_min(proxy, b["day"], b)
+    fz = buy_set_freeze(proxy, b, hm)                         # 9시 1분 그때 셈 칸 기록(meta.buySet) — 셈은 늘 지금 값(재권님 「나」 11-30)
+    o, first, end = send_window(proxy, b["day"], b)
+    late = end - o
     m = b.setdefault("meta", {})
     if o + late < hm <= o + late + BUY_PX_FILL_MIN and any(v.get("px") is None and v.get("kind") == "조합" for v in (m.get("tgBuy") or {}).values()):
         return _buy_px_fill(proxy, b) or (1 if fz else 0)   # 보내기 창 뒤 — 「매수값 미확인」 으로 보낸 종목 값만 들어오는 대로 채움(새로 보내지는 않음 · 개념정의 덧 11-26)
-    with _frozen_set(b):
-        first = o + send_min()                         # 매수 메시지를 처음 보내는 분 — 여는 시각 + 셈 칸 sendMin(1~5 · 재권님 11-30 14:1x) · 그 순간 차례가 굳는다
-    if hm < first or hm > o + late:
+    if hm < first or hm > o + late:                    # first — 매수 메시지를 처음 보내는 분(여는 시각 + 셈 칸 sendMin · 재권님 11-30 14:1x)
         return 1 if fz else 0                          # 굳힌 것도 저장되게(바뀐 것으로 셈)
-    with _frozen_set(b):
-        combo_day = _set_val("comboOn") is True
+    combo_day = _set_val("comboOn") is True
     if combo_day:
         if hm < first + 1 or m.get("buyDoneAt"):
             return 1 if fz else 0                      # 조합으로 사는 날 — 사는 분(여는 시각 + sendMin)이 끝난 뒤 첫 바퀴에 한 번만 · 그 뒤 된 종목은 아래 칸(안 삼 · 재권님 룰 11-30 14:2x)
+        _t, _d, sig = combo_day_get(proxy, b["day"])
+        if _t is not None and sig != combo_sig():
+            m["buyWait"] = "칩 칸이 바뀌어 조합 표를 다시 셈하는 중 — 끝나면 보냄 %s" % _now().strftime("%H:%M:%S")
+            try:
+                combo_table(proxy)                     # 표 다시 셈을 뒤에서 시작(열쇠가 다르면 · 이미 세는 중이면 그대로) — 화면이 조합 표를 안 열어도 서게
+            except Exception as e:
+                print("  [단타 30] 칩 칸 바뀐 뒤 조합 표 못 셈 — %s" % proxy.safe_message(e, 120), flush=True)
+            return 1 if fz else 0                      # 칩 칸을 바꾼 직후 표가 아직 옛 칩 칸 것 — 이 바퀴에 보내면 고른 조합 0 으로 굳어 알림 0(개념정의 전수검사 ①) · 다음 바퀴에 다시(보내기 창 끝까지)
+        m.pop("buyWait", None)
         m["buyDoneAt"] = _now().strftime("%H:%M:%S")
     top = m.setdefault("tgTop", [])
     rows, _ = buy_order(proxy, b, hm)
