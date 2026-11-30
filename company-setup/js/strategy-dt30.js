@@ -1126,14 +1126,21 @@ function paint0(d) {
 function fit2row(tb) {
   if (!tb) return;
   // 잰 값은 화면 배율(작은 창에서 통째로 줄이는 zoom)을 되돌려 CSS 값으로 — getBoundingClientRect 는 줄어든 값을 줌(11-20 좁은 창에서 붙는 칸이 3/4 자리에 섰음)
+  // 재기를 먼저 한꺼번에 · 바꾸기를 그 뒤 한꺼번에(11-30 재권님 「셈된 날짜를 바꾸면 로딩이 느린데 이유찾아」 → 「응」 · 개발3) — 칸마다 재고 바꾸기를 번갈아 하면
+  //   바꿀 때마다 큰 표 전체를 다시 재서 날짜 바꿈 한 번에 이 함수만 1.6~3.9초였다(메인 잼 · 고친 뒤 0.14~0.4초 · 칸 폭 · 자리는 같음)
   const k = tb.offsetWidth / (tb.getBoundingClientRect().width || 1), W = (el) => el.getBoundingClientRect().width * k;
   const fx = [...tb.querySelectorAll('.dt-fx')], n = Math.max(0, ...fx.map((f) => f.children.length));
-  for (let i = 0; i < n; i++) { let w = 0; fx.forEach((f) => { const b = f.children[i]; if (b) w = Math.max(w, Math.ceil(W(b))); }); fx.forEach((f) => { const b = f.children[i]; if (b) b.style.width = `${w}px`; }); }
+  const ws = [];
+  for (let i = 0; i < n; i++) { let w = 0; fx.forEach((f) => { const b = f.children[i]; if (b) w = Math.max(w, Math.ceil(W(b))); }); ws.push(w); }
+  for (let i = 0; i < n; i++) fx.forEach((f) => { const b = f.children[i]; if (b) b.style.width = `${ws[i]}px`; });
   const sc = tb.closest('.dt-box'), sx = sc ? sc.scrollLeft : 0; if (sc) sc.scrollLeft = 0;   // 옆으로 민 채 다시 그려지면 붙은 칸이 밀린 자리로 재짐 — 0 으로 두고 잰 뒤 되돌림
   const T = tb.getBoundingClientRect();
-  tb.querySelectorAll('.dt-sl').forEach((c) => { c.style.left = `${(c.getBoundingClientRect().left - T.left) * k}px`; });
-  tb.querySelectorAll('.dt-sr').forEach((c) => { c.style.right = `${(T.right - c.getBoundingClientRect().right) * k}px`; });
-  const nm = tb.querySelector('th.st-name'); if (nm) tb.style.setProperty('--dt-fx-l', `${(nm.getBoundingClientRect().right - T.left) * k}px`);   // 윗줄 상자 묶음은 종목 칸 오른쪽에 붙음
+  const sl = [...tb.querySelectorAll('.dt-sl')], sr = [...tb.querySelectorAll('.dt-sr')];
+  const L = sl.map((c) => (c.getBoundingClientRect().left - T.left) * k), R = sr.map((c) => (T.right - c.getBoundingClientRect().right) * k);
+  const nm = tb.querySelector('th.st-name'), nmR = nm ? (nm.getBoundingClientRect().right - T.left) * k : null;
+  sl.forEach((c, i) => { c.style.left = `${L[i]}px`; });
+  sr.forEach((c, i) => { c.style.right = `${R[i]}px`; });
+  if (nm) tb.style.setProperty('--dt-fx-l', `${nmR}px`);   // 윗줄 상자 묶음은 종목 칸 오른쪽에 붙음
   if (sc) sc.scrollLeft = sx;
   let top = 0; tb.querySelectorAll('tr.dt-h').forEach((tr) => { tr.querySelectorAll('th').forEach((th) => { th.style.top = `${top}px`; }); top += tr.offsetHeight; });
 }
