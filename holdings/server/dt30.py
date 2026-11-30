@@ -2370,7 +2370,7 @@ def _ct_run(proxy, key):
                     # 값 고정 — 이미 남긴 날 표는 칩 룰 · 칩 칸 · 셈 판(src)이 같으면 다시 안 씀: 지난 판 되채움(거래비율 칩 시각 채우기 같은)으로 표가 낮에 다시 세어져
                     # 고른 조합이 바뀌던 것(11-27 12:11 · 0 → 2) — 재권님 「칩에 걸리는 것들로 인한 갯수나 보여지는 목록만 달라져야해」 → 「응 만들어」(11-30 07:5x) · 칩 룰 · 칸이 바뀌면 다시 씀
                     conn.executemany("INSERT OR REPLACE INTO dt30_combo_day (day, sig, at, used, body, src) VALUES (?,?,?,?,?,?)",
-                                     [(d, val["sig"], val["at"], json.dumps(u), json.dumps(rws, ensure_ascii=False), src) for d, rws, u in snaps if u and (src is None or have.get(d) != src)])
+                                     [(d, val["sig"], val["at"], json.dumps(u), json.dumps(rws, ensure_ascii=False), src) for d, rws, u in snaps if u and (d not in have if PAST_FROZEN else (src is None or have.get(d) != src))])   # PAST_FROZEN — 남긴 날 표는 덮지 않고 없는 날만 더함(12-01 · 11-30 21:14 전 날 덮어 지난 판 고른 조합이 바뀌었음)
     except Exception as e:
         print("  [단타 30] 칩 조합 표 못 셈 — %s" % proxy.safe_message(e, 120), flush=True)
     finally:
@@ -3526,6 +3526,7 @@ def track(proxy, cfg, b, hhmm, late):
 #   매수가     09:05 봉 시가(09:06 값에 가장 가까운 쌓인 값) · pct 는 앞 거래일 종가 대비 · 현재상승은 그 값이 09:00 시가보다 now_rise_pct() 이상
 #   시가총액 · 섹터 · 시장은 지금 값이다(그날 값 기록이 없다)
 # 5분봉이 쌓인 종목은 순위 목록(코스피 200 · 코스닥 150) 둘레뿐이다 — 그 밖 종목은 칩에 못 든다
+PAST_FROZEN = True            # 지난 판은 있으면 다시 짓거나 덮지 않는다 — 없는 날만 새로 짓는다(룰 지문 · 문턱 · 공식 판이 바뀌어도) · 재권님 「서버가 그날그날 내려받는 정보는 … 수정되면 안된다 … 지우는것도 절대 안된다」(11-30 16:0x) · 「어제저녁이랑 셈이 같아야해」(12-01 08:4x — 11-30 21:35~21:47 지난 판 통째 다시 지어 덮어 달 합계가 바뀜) · 셈은 읽을 때 그때 룰 탭 값으로
 BACKFILL_DAYS = 30            # 되채울 거래일 수 — 「지난 30일」 · 보관(DAYS_KEEP)과 갈랐다(11-20 — 보관을 1년으로 늘려도 지난 날 되채움이 한꺼번에 250일로 늘어 KIS 를 몰아 쓰지 않게)
 JOINT_TOP = 30                # 「매수」 어림 — 외 · 기 순매수 합 상위 몇
 VI_PROBE_PCT = 3.0            # 지난 날 VI 를 KIS 에 물을 종목 — 09:00 · 09:05 봉 고가가 앞 거래일 종가보다 이 % 이상(동적 VI 가장 낮은 문턱 · 코스피200 3%)
@@ -3693,6 +3694,8 @@ def vol_past_sweep(proxy, today):
     for d in days(proxy):
         if d > today:
             continue
+        if PAST_FROZEN and d < today:
+            continue                                   # 있는 지난 판은 그대로(PAST_FROZEN · 12-01)
         got = _load(proxy, d)
         if not got or (d == today and not got[0].get("closed")):
             continue                                   # 오늘 판은 닫힌 뒤(14:00 칸) 한 번 — 10:30 까지 쌓인 봉으로 칩 시각을 채우고, 그 뒤는 vol_live_attach 가 나오는 대로
@@ -4106,6 +4109,8 @@ def m1_fill(proxy, cfg, limit=BACKFILL_DAYS):
     받아 봤는데 빈 종목(정지 등)은 표를 남겨 다시 안 묻는다."""
     today = _now().strftime("%Y%m%d")
     n = 0
+    if PAST_FROZEN:
+        return 0                                       # 있는 지난 판에 여는 값을 채워 덮어 저장하지 않음(PAST_FROZEN · 12-01) — 오늘 판은 장중에 쌓음
     for day in [d for d in days(proxy) if d < today][:limit]:
         got = _load(proxy, day)
         if not got or not got[0].get("rows"):
@@ -4536,6 +4541,9 @@ def backfill(proxy, today, limit=BACKFILL_DAYS, since=None, today_too=False):
     for d in days(proxy):                              # 관심 없이 세어 둔 되채운 날(watchSrc 칸 전)은 한 번 다시 센다(11-12 「응」)
         got = _load(proxy, d, strict=True)            # 못 읽으면 되채우기 통째 멈춤 — 판 없음으로 보고 다시 지어 덮지 않게(단타 리뷰 ②)
         m = (got[0].get("meta") or {}) if got else {}
+        if got and PAST_FROZEN and d < today:
+            have.add(d)                                # 있는 지난 판은 그대로(PAST_FROZEN)
+            continue
         stale = got and (m.get("capMinEok") != cap_min_eok() or (not m.get("allRows") and d < ALL_ROWS_SINCE))   # 문턱이 바뀐 판 · 줄을 자르던 옛 판(라이브로 굳힌 날 포함)은 한 번 다시 센다
                                                        # — 그 뒤 라이브 판(allRows 없음)은 날마다 다시 짓지 않는다(개념정의 덧 11-23 · 장중 기록을 어림 판으로 덮지 않게)
         lm = m.get("lateMin") if isinstance(m.get("lateMin"), int) else 0
@@ -4579,13 +4587,15 @@ def backfill(proxy, today, limit=BACKFILL_DAYS, since=None, today_too=False):
             _redo_gone(proxy, d, b)
             _store(proxy, b)
             n += 1
+    if PAST_FROZEN:                                    # 있는 지난 판에 지문 찍기 · 공식 채우기 · 장중 값 되돌리기로 덮어 저장하지 않음 — 새로 지은 날은 위에서 지을 때 다 채움
+        base = []
     for d in base:                                     # 지문만 찍기
         got = _load(proxy, d)
         if got and not (got[0].get("meta") or {}).get("ruleSig"):
             got[0].setdefault("meta", {})["ruleSig"] = sig
             got[0]["meta"]["ruleSigBase"] = True       # 지문이 생긴 날(11-26) 찍음 — 그때 룰로 지었는지는 모름
             _store(proxy, got[0])
-    for d in days(proxy)[:limit]:                      # 칩 시각 공식(CF_VER)을 남은 판마다 한 번 — 기록이 없던 칩도 시각을 갖게(11-23 19:0x 「공식도 있어야해」)
+    for d in ([] if PAST_FROZEN else days(proxy)[:limit]):   # 칩 시각 공식(CF_VER)을 남은 판마다 한 번 — 기록이 없던 칩도 시각을 갖게(11-23 19:0x 「공식도 있어야해」)
         got = _load(proxy, d)
         m = (got[0].get("meta") or {}) if got else {}
         if got and m.get("liveBefore") and not m.get("liveMerged"):
