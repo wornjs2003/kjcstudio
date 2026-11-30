@@ -71,12 +71,12 @@ const ORDER_FN = { vi: (a, b) => has(b, 'VI·급등') - has(a, 'VI·급등') || 
 const DT_CHIPS = [];
 // 매도 셈 기본값(손절 · 꺾임 · 고점 · 시각 미달 · 횡보 열한 칸)도 같은 주소 meta.sellDef 한 곳(11-20 재권님 「가」 · 개발2 3523082 — 칩별 승률 표 서버 셈과 한 벌) · 못 받으면 비워 두고 「서버 값 못 받음」 · 짐작 안 함
 const SELL_DEF = {};
-let ORISE = [];   // 초반상승 문턱 칸(서버 칩 룰 표 rules.chips.초반상승.risePct<구간 아래 끝 억원> · 값 · 범위 · 저장 자리) — 룰 탭 「종목 굳히는 시간」 옆(11-30 재권님 「그 옆에 ()% 를 내가 지정하도록」 → 「초반상승을 시가총액별로 다르게 지정할려고해」 · 개발2 여섯 구간) · 옛 서버면 risePct 한 칸 · 못 받으면 칸 안 그림
+let ORISE = null;   // 초반상승 문턱 칸(서버 칩 룰 표 rules.chips.초반상승.risePct · 값 · 범위 · 저장 자리) — 룰 탭 「종목 굳히는 시간」 옆 칸(11-30 재권님 「그 옆에 ()% 를 내가 지정하도록 / 이게 초반상승 룰을 대처하는걸로」 · 개발2) · 못 받으면 칸 안 그림
 async function loadDtChips() {
   try {
     const r = await fetch('/api/kis/chip-rules', { cache: 'no-store' }); const j = r.ok ? await r.json() : null;
     const v = j && j.ok && Array.isArray(j.data) ? (j.data.find((x) => x.chip === '단타' && x.key === 'ovChips') || {}).value : null;
-    ORISE = (j && j.ok && Array.isArray(j.data) ? j.data.filter((x) => x.chip === '초반상승' && /^risePct\d*$/.test(String(x.key)) && x.docPath) : []).sort((a, b) => (Number(String(a.key).slice(7)) || 0) - (Number(String(b.key).slice(7)) || 0));
+    ORISE = (j && j.ok && Array.isArray(j.data) ? j.data.find((x) => x.chip === '초반상승' && x.key === 'risePct' && x.docPath) : null) || null;
     const sd = j && j.meta && j.meta.sellDef; if (sd && typeof sd === 'object') { Object.assign(SELL_DEF, sd); st.sellFail = false; } else st.sellFail = true;
     if (Array.isArray(v) && v.length) { DT_CHIPS.splice(0, DT_CHIPS.length, ...volNext(v.map(chipName))); if (!CHIP_SEEN.length) CHIP_SEEN.push(...v.map(chipName));   /* 칩 색은 서버 목록 차례 그대로 — 칸을 옮겨도 색이 안 바뀜 */ st.chipFail = false; addNewChips(v.map(chipName)); }
   } catch (e) { st.sellFail = true; /* 못 받음 — 빈 목록 그대로 · 다음 판 받기 때 다시 */ }
@@ -1405,9 +1405,7 @@ function setFill() {
     box.querySelectorAll('[data-cbat]').forEach((b) => b.classList.toggle('is-active', A != null && b.dataset.cbat === A));
     box.querySelectorAll('[data-prechk]').forEach((b) => b.classList.toggle('is-active', P != null && (b.dataset.prechk === '1') === !!P));
     box.querySelectorAll('[data-cbkeep]').forEach((b) => b.classList.toggle('is-active', K != null && (b.dataset.cbkeep === '1') === !!K));
-    { const L = box.querySelector('[data-orise-l]'), X = box.querySelector('[data-orise-box]'); if (L && X) { L.hidden = !ORISE.length;
-      const sig = ORISE.map((x) => x.docPath).join('|'); if (X.dataset.sig !== sig) { X.dataset.sig = sig; X.innerHTML = ORISE.map((x) => `<label class="dt-orb">${esc(x.key === 'risePct' ? '' : String(x.name || '').replace(/\s*상승 문턱$/, ''))} <input data-orise="${esc(x.docPath)}" class="rl-in rl-num" inputmode="decimal" aria-label="${esc(x.name || '초반상승')} %">%</label>`).join(''); }
-      ORISE.forEach((x) => { const I = X.querySelector(`[data-orise="${CSS.escape(x.docPath)}"]`); if (I && document.activeElement !== I) { I.value = String(x.value ?? ''); I.placeholder = String(x.default ?? ''); } }); } }
+    { const L = box.querySelector('[data-orise-l]'), I = box.querySelector('[data-orise]'); if (L && I) { L.hidden = !ORISE; if (ORISE && document.activeElement !== I) { I.value = String(ORISE.value ?? ''); I.placeholder = String(ORISE.default ?? ''); } } }
     { const M = dv('sendMin'); box.querySelectorAll('[data-sendmin]').forEach((b) => b.classList.toggle('is-active', M != null && Number(b.dataset.sendmin) === Number(M))); }   // 메시지 보내는 때 — 서버 rules.dt30.set.sendMin(기본 meta.sellDef.sendMin · 개발2 11-30) · 못 받으면 안 켬
     const W = dv('chipSeen'), WA = dv('chipSeenAt');   // 칩 든 때 셈(개발2 11-30 · 재권님 「처음든 시각 · 마지막에 든 시각 · 등락이 있을시 … 평균」) — 시각 칸은 「붙음이 많을 때만」 일 때만 씀
     box.querySelectorAll('[data-cbseen]').forEach((b) => b.classList.toggle('is-active', W != null && b.dataset.cbseen === W));
@@ -1441,11 +1439,11 @@ async function saveDt(patch) {
   throw new Error('다른 곳에서 계속 고치는 중');
 }
 // 초반상승 문턱(룰 탭 「종목 굳히는 시간」 옆 칸) — 서버 칩 룰 자리(ORISE.docPath · rules.chips.초반상승.risePct)에 바로 저장 · 범위는 서버 값 · 빈칸이면 지워 서버 기본 · 서버가 다음 셈부터 씀
-const oMsg = (el, t) => { const m = el.closest('[data-orise-l]') && el.closest('[data-orise-l]').querySelector('[data-orise-msg]'); if (m) m.textContent = t ? ` ${t}` : ''; };
+const oMsg = (el, t) => { const m = el.parentElement && el.parentElement.querySelector('[data-orise-msg]'); if (m) m.textContent = t ? ` ${t}` : ''; };
 async function saveORise(el) {
-  const X = ORISE.find((x) => x.docPath === el.dataset.orise); if (!X) return; const t = String(el.value).trim(), v = t === '' ? null : Number(t), [lo, hi] = X.range || [];
-  if (v != null && (!Number.isFinite(v) || (lo != null && v < lo) || (hi != null && v > hi))) { el.value = String(X.value ?? ''); oMsg(el, `${lo ?? ''}~${hi ?? ''} 사이 값만`); return; }
-  const keys = X.docPath.split('.');
+  if (!ORISE) return; const t = String(el.value).trim(), v = t === '' ? null : Number(t), [lo, hi] = ORISE.range || [];
+  if (v != null && (!Number.isFinite(v) || (lo != null && v < lo) || (hi != null && v > hi))) { el.value = ORISE.source === 'default' ? '' : String(ORISE.value ?? ''); oMsg(el, `${lo ?? ''}~${hi ?? ''} 사이 값만`); return; }
+  const keys = ORISE.docPath.split('.');
   try {
     for (let n = 0; n < 2; n++) {
       const g = await fetch(DOC, { cache: 'no-store' }); if (!g.ok) throw new Error(`문서를 못 읽어 저장 안 함 · ${g.status}`);
@@ -1782,7 +1780,7 @@ const TPL = `
                 <label class="dt-fee" data-tip="칩이 든 시각을 언제부터 세나 · 저장 단추로 남김">칩 시각 <span class="dt-seg"><button type="button" class="kh-chip" data-prechk="1" data-tip="프리장 08:00 부터 칩이 든 시각 그대로">프리장부터</button><button type="button" class="kh-chip" data-prechk="0" data-tip="장 전에 붙어 있던 칩은 여는 시각에 든 것으로">여는 시각부터</button></span></label>
                 <label class="dt-fee" data-tip="조합이 된 종목이 그 뒤 판에서 빠지면 · 저장 단추로 남김">판에서 빠지면 <span class="dt-seg"><button type="button" class="kh-chip" data-cbkeep="0">차례에서 뺌</button><button type="button" class="kh-chip" data-cbkeep="1">차례에 남김</button></span></label>
                 <div class="dt-row2"><label class="dt-fee" data-tip="장 여는 시각에서 몇 분 뒤에 종목을 굳혀 사나 · 그 분이 끝날 때 차례가 굳고 매수 메시지를 보냄 · 그 뒤 조합이 된 종목은 아래 칸 · 서버가 셈 · 저장 단추로 남김">종목 굳히는 시간 여는 시각 + <span class="dt-seg">${[1, 2, 3, 4, 5, 6].map((n) => `<button type="button" class="kh-chip" data-sendmin="${n}">${n}분</button>`).join('')}</span></label>
-                <span class="dt-fee" data-orise-l hidden data-tip="정규장 첫 1분봉 시가에서 종목 굳히는 시간 끝 1분봉 종가까지 이 % 이상 오른 종목에 초반상승 칩이 붙음 · 시가총액 구간마다 따로 · 그 분이 끝날 때 · 서버 칩 룰 값 · 넣으면 바로 저장 · 빈칸이면 서버 기본">초반상승 <span data-orise-box></span><small data-orise-msg></small></span></div>
+                <label class="dt-fee" data-orise-l hidden data-tip="정규장 첫 1분봉 시가에서 종목 굳히는 시간 끝 1분봉 종가까지 이 % 이상 오른 종목에 초반상승 칩이 붙음 · 그 분이 끝날 때 · 서버 칩 룰 값 · 넣으면 바로 저장 · 빈칸이면 서버 기본">초반상승 <input data-orise class="rl-in rl-num" inputmode="decimal" aria-label="초반상승 %">%<small data-orise-msg></small></label></div>
                 <label class="dt-fee" data-tip="손절로 판 돈을 그 시각 가장 많이 오른 종목에 더 삽니다 · 더 산 몫은 그 종목을 팔 때 함께 팝니다">불타기 <span class="dt-seg"><button type="button" class="kh-chip" data-pyr="1">켬</button><button type="button" class="kh-chip" data-pyr="0">끔</button></span></label>
                 <!-- 매수 메시지 보내기 칸(sendFrom · sendN)은 11-24 걷음 — 재권님 「가」(새 매수 룰이 돌면 없애고 사는 종목 수는 「칩 모자라면 채움」 칸 하나) · 서버 e07cd5e 가 더는 안 읽음 -->
                 <!-- 매수 룰 정의(11-24 재권님 「이거 추가해서 다 정리하고 정리한거 단타에다가 매수룰정의에 넣어줘 접기로해서」 → 「매수룰을 여기안에 접기로 넣어줄래? 언제든 수정가능하도록 대비해놓」) — 정한 룰 글 · 칩 수는 위 칸 값(minChip)을 글로만 · 사는 종목 수는 상위 ( )종목 칸(top)을 글로만 · ( ) 칸은 셈 칸 값과 같은 열쇠(turnMin)라 어디서 바꿔도 같음 · 기준 시각(set.ruleMin · 여는 시각 + 분)만 새 열쇠 · 판 셈 · 서버는 아직 이 룰대로 안 돎 · 3번 다음 상위 — 재권님 「상승률이 우선이고 유통대비거래는 조건이야」 -->
