@@ -49,7 +49,22 @@ KST = timezone(timedelta(hours=9))
 
 BAR_MIN = 1              # 첫 봉의 길이(분) — 첫 1분봉(09:00~09:01) · 재권님 「초반상승을 첫 1분봉으로」 → 문턱 「나」 1.5%(11-18 20:0x · 그날 1분봉으로 센 하루 평균 40종목 — 5분봉 2% 셈과 비슷)
 BAR_PERIOD = "1m"        # 그 봉을 읽는 기간 — 5분봉을 받을 때 1분봉도 함께 저장된다(kis_proxy get_chart · 2026-11-11)
-RISE_PCT = chip_rules.RULES["초반상승"]["risePct"][0]   # 기본값(1.5%) — 첫 1분봉 시가 → 굳히는 시간 끝 종가 상승률 문턱 · 지금 값은 chip_rules.get(「초반상승」, risePct) · 룰 문서로 고침(2026-11-20 · 11-30 셈 바뀜)
+RISE_BANDS = (3000, 5000, 10000, 50000, 100000, 500000)   # 초반상승 문턱 시가총액 구간 아래 끝(억원) — 칩 룰 표 열쇠 risePct<아래 끝> · 아래 끝 넣음 · 위 끝 뺌 · 맨 아래보다 작으면 첫 구간
+RISE_PCT = chip_rules.RULES["초반상승"]["risePct3000"][0]   # 기본값(1.5%) — 구간마다 chip_rules.get(「초반상승」, risePct<아래 끝>) · 재권님 구간별(11-30)
+
+
+def rise_pct_of(cap):
+    """그 시가총액(억원) 구간의 초반상승 문턱 % — 시가총액 모르면 첫 구간."""
+    lo = RISE_BANDS[0]
+    for b in RISE_BANDS:
+        if cap is not None and cap >= b:
+            lo = b
+    return chip_rules.get("초반상승", "risePct%d" % lo)
+
+
+def rise_bands():
+    """응답용 [{fromEok, toEok, pct}] — 구간마다 지금 문턱."""
+    return [{"fromEok": b, "toEok": (RISE_BANDS[i + 1] if i + 1 < len(RISE_BANDS) else None), "pct": chip_rules.get("초반상승", "risePct%d" % b)} for i, b in enumerate(RISE_BANDS)]
 LAST_MIN = 6             # 굳히는 시간(win_min)이 될 수 있는 가장 큰 분 — 단타 판 셈 칸 sendMin 범위 끝(dt30.SEND_MIN_HI)과 같게 · 응답 meta.lastMin
 PAST_BAR_MIN = 5         # 지난 날 다시 셈(day_top_fill · dt30 rebuild)은 첫 5분봉 그대로 — 1분봉은 11-12 부터만 쌓여 있어 그 전 날은 셀 수 없다
 PAST_RISE_PCT = 2.0      # 〃 문턱(11-18 전 셈 그대로)
@@ -109,9 +124,10 @@ def decided_at(proxy, day, codes, open_min):
     n = win_min()
     today = day == proxy._minutes_trade_day() and day == datetime.now(KST).strftime("%Y%m%d")
     wr = window_rise(proxy, day, codes, open_min, n, fresh_check=today)
-    rp = chip_rules.get("초반상승", "risePct")
     at = "%02d:%02d:00" % divmod(open_min + n, 60)
-    return {c: at for c, p in wr.items() if p >= rp}
+    import dart
+    cap = {r["stock_code"]: r["market_cap"] for r in dart.universe_rows(None)} if wr else {}
+    return {c: at for c, p in wr.items() if p >= rise_pct_of(cap.get(c))}   # 그 종목 시가총액 구간 문턱(11-30)
 
 
 def _snap_get(day, k, code):
@@ -181,7 +197,6 @@ def build(proxy, now=None):
                 if r["ts"][8:12] == t_last:
                     last[r["code"]] = r["close"]
     rows, pending, no_bar, snap_used = [], 0, 0, 0
-    rise_pct = chip_rules.get("초반상승", "risePct")
     end = open_min + n
     for u in cand:
         b = bars.get(u["code"])
@@ -201,7 +216,7 @@ def build(proxy, now=None):
             continue
         pct = (cl - op) / op * 100
         snap_used += snapped
-        if pct >= rise_pct:
+        if pct >= rise_pct_of(u["cap"]):              # 그 종목 시가총액 구간 문턱(재권님 구간별 11-30)
             rows.append({"src": "봉 끝 시세" if snapped else "1분봉", "code": u["code"], "name": u["name"], "market": u["market"], "cap": u["cap"],
                          "open": op, "close": cl, "high": (b or {}).get("high"), "volume": (b or {}).get("volume"),
                          "pct": round(pct, 2), "winMin": n, "by": ["win"],
@@ -209,7 +224,7 @@ def build(proxy, now=None):
     rows.sort(key=lambda x: -x["pct"])
     phase = "pending" if pending else "nodata" if cand and no_bar == len(cand) else "done"
     return dict(head, barTo="%02d:%02d" % divmod(end, 60), phase=phase, rows=rows, candidates=len(cand), pending=pending, noBar=no_bar, capMissing=cap_missing, etfOut=etf,
-                risePct=rise_pct, winMin=n, lastMin=LAST_MIN, pendingLater=0, lastTo="%02d:%02d" % divmod(end, 60),
+                risePct=None, riseBands=rise_bands(), winMin=n, lastMin=LAST_MIN, pendingLater=0, lastTo="%02d:%02d" % divmod(end, 60),
                 snapUsed=snap_used if live_today else None, snapAt={k: v.get("at") for k, v in _snap["k"].items()} if live_today and _snap.get("day") == day else {})
 
 

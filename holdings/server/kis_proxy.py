@@ -10868,11 +10868,11 @@ class Handler(SimpleHTTPRequestHandler):
                     "meta": {"asof": datetime.fromtimestamp(at, KST).strftime("%Y-%m-%d %H:%M:%S"),
                              "day": d["day"], "phase": d["phase"], "candidates": d["candidates"], "pending": d["pending"],
                              "noBar": d["noBar"], "capMissing": d["capMissing"], "etfOut": d["etfOut"],
-                             "risePct": d.get("risePct", chip_rules.get("초반상승", "risePct")), "minCapEok": dart.rank_min_cap_eok(),
+                             "risePct": None, "riseBands": d.get("riseBands") or open_rise.rise_bands(), "minCapEok": dart.rank_min_cap_eok(),
                              "winMin": d.get("winMin"), "lastMin": open_rise.LAST_MIN, "lastTo": d.get("lastTo"), "pendingLater": d.get("pendingLater"),
                              "snapUsed": d.get("snapUsed"), "snapAt": d.get("snapAt"),
                              "barFrom": d["barFrom"], "barTo": d["barTo"], "barMin": open_rise.BAR_MIN,
-                             "note": "DB 에 쌓인 1분봉 — 첫 1분봉 시가 → 굳히는 시간(winMin · 단타 판 셈 칸 sendMin · 여는 시각 + 1~6분) 끝 1분봉 종가 상승률 ≥ risePct · 그 분이 끝나야 셈(barTo) · 1분봉을 끝난 뒤 아직 못 받은 종목은 그 순간 묶음 시세(줄 src 「봉 끝 시세」 · snapUsed) · pending 은 아직 · 옛 칸(preRisePct · rise2Pct · rise3Pct · m2Pct · m3Pct)은 걷음(11-30) · 시가총액 단위 억원",
+                             "note": "DB 에 쌓인 1분봉 — 첫 1분봉 시가 → 굳히는 시간(winMin · 단타 판 셈 칸 sendMin · 여는 시각 + 1~6분) 끝 1분봉 종가 상승률 ≥ risePct · 그 분이 끝나야 셈(barTo) · 1분봉을 끝난 뒤 아직 못 받은 종목은 그 순간 묶음 시세(줄 src 「봉 끝 시세」 · snapUsed) · 문턱은 시가총액 구간별 riseBands [{fromEok · toEok(null = 끝 없음) · pct}](아래 끝 넣음 · risePct 는 null · 11-30) · pending 은 아직 · 옛 칸(preRisePct · rise2Pct · rise3Pct · m2Pct · m3Pct)은 걷음(11-30) · 시가총액 단위 억원",
                              "cacheTtl": open_rise.CACHE_TTL, "first": open_rise.first_status()},
                 })
                 return
