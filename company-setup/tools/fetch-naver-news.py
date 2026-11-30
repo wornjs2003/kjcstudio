@@ -16,6 +16,7 @@
 """
 import argparse, json, os, sys, time, urllib.error, urllib.request
 from datetime import datetime
+import _save   # 받은 값 날짜별로 쌓기(keep)
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -99,6 +100,7 @@ def main():
         except Exception as e:
             out[key] = None
             fails.append("%s(%s)" % (key, type(e).__name__))
+    _save.keep(out, "naver-news")   # 보드 문서 · 파일 어느 쪽으로 가든 받은 값은 한 벌 남긴다
     if args.to_board:
         # 전부 못 받았으면 쓰지 않는다 — 빈 값으로 멀쩡한 저장본을 덮지 않는다(docstore 도 빈 값을 거부한다)
         if all(out[k] is None for k in FEEDS):

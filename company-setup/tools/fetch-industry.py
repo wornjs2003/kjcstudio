@@ -17,6 +17,7 @@
 """
 import json, os, sys, urllib.request
 from datetime import datetime
+import _save   # 받은 값 날짜별로 쌓기(keep)
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -112,6 +113,7 @@ def main():
     with open(tmp, "w", encoding="utf-8") as fp:
         json.dump(doc, fp, ensure_ascii=False, indent=1)
     os.replace(tmp, OUT)
+    _save.keep(doc, "industry")
     log("저장: %s" % os.path.relpath(OUT, ROOT))
 
 

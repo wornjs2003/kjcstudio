@@ -15,6 +15,7 @@ KIS 는 우리 서버(기본 8765)의 중계(/api/kis/relay)로 부른다 — KI
 """
 import json, os, sys, time, urllib.request, urllib.parse, urllib.error
 from datetime import datetime, timedelta
+import _save   # 받은 값 날짜별로 쌓기(keep)
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -95,6 +96,7 @@ def main():
         json.dump(out, f, ensure_ascii=False, indent=1)
         f.write("\n")
     os.replace(tmp, OUT)
+    _save.keep(out, "brokers")
     print(f"저장: {os.path.relpath(OUT)} · 종목 {len(items)} · 못 받음 {len(errors)}")
     return 1 if errors and not any(c in items for c in codes) else 0
 

@@ -8,6 +8,31 @@
 쓰기는 임시 파일 → 바꿔 끼우기(os.replace) — 쓰는 중에 화면이 읽어도 안 깨진다. 무역 발표 도구(fetch-trade.py --also)와 같은 길.
 """
 import json, os, sys
+from datetime import datetime
+
+#: 받은 값을 날짜별로 쌓는 곳 — 이 폴더 아래 <이름>/<받은 시각>.json · 저장소에 안 담는다(history/.gitignore)
+HISTORY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "history")
+
+
+def keep(data, name):
+    """받은 값을 그 시각 이름의 새 파일로 한 벌 더 남긴다 — 이미 있는 파일은 덮지도 지우지도 않는다 (2026-11-30 재권님 「그렇게 해」 ·
+    CLAUDE.md 「서버는 받은 정보를 더하기만 한다」). 화면이 읽는 파일(<이름>.json)은 늘 가장 최근 값 한 벌이고, 지난 값은 여기에만 남는다.
+    못 남기면 받기 자체는 멈추지 않고 한 줄 알린다. 돌려주는 값 = 남긴 경로 · 못 남겼으면 None"""
+    d = os.path.join(HISTORY, name)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    try:
+        os.makedirs(d, exist_ok=True)
+        for i in range(100):
+            p = os.path.join(d, stamp + ("" if not i else "-%d" % i) + ".json")
+            try:
+                with open(p, "x", encoding="utf-8", newline="\n") as f:     # "x" — 같은 이름이 있으면 쓰지 않고 다음 이름으로
+                    json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+                return p
+            except FileExistsError:
+                continue
+    except OSError as ex:
+        print("지난 값 남기기 못 함(%s): %s" % (name, type(ex).__name__))
+    return None
 
 
 def targets(default):
