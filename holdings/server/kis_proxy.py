@@ -10672,6 +10672,7 @@ class Handler(SimpleHTTPRequestHandler):
                 # 관심 아래 칩 룰 값 — 한 곳(server/chip_rules.py · 2026-11-20 재권님 「응」) · 값은 룰 문서 rules.chips 가 있으면 그것 · 화면 룰 표 · 다른 서버가 받는다
                 self._send_json({"ok": True, "data": chip_rules.table(),
                                  "meta": {"doc": "strategy-rules", "readTtl": chip_rules.READ_TTL,
+                                          "docRead": chip_rules.doc_state(),   # 룰 문서를 못 읽어 기본값 · 지난 값으로 셈했나(read false) — 「기본값」 과 「못 읽음」 을 가름(단타 리뷰 ④ 11-30)
                                           "note": "칩마다 칸 — value 지금 값 · default 기본값 · source doc(룰 문서 값) | default · bad 범위 밖이라 안 쓴 문서 값 · docPath 문서 자리",
                                           # 단타 매도 셈 칸이 비었을 때 기본값 — 한 곳 dt30_win.SET_DEF(승률 표가 쓰는 값) · 화면 단타 판은 이 값을 받기만(11-20 재권님 「가」 16:05 · 두 벌 합치기)
                                           "sellDef": dt30_win.SET_DEF,
