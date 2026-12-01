@@ -65,7 +65,16 @@ def rise_pct_of(cap):
 def rise_bands():
     """응답용 [{fromEok, toEok, pct}] — 구간마다 지금 문턱."""
     return [{"fromEok": b, "toEok": (RISE_BANDS[i + 1] if i + 1 < len(RISE_BANDS) else None), "pct": chip_rules.get("초반상승", "risePct%d" % b)} for i, b in enumerate(RISE_BANDS)]
-LAST_MIN = 6             # 굳히는 시간(win_min)이 될 수 있는 가장 큰 분 — 단타 판 셈 칸 sendMin 범위 끝(dt30.SEND_MIN_HI)과 같게 · 응답 meta.lastMin
+LAST_MIN = 10            # 굳히는 시간(win_min)이 될 수 있는 가장 큰 분 — 값은 last_min() 이 dt30.SEND_MIN_HI 한 곳에서 읽음 · 이 수는 못 읽을 때만(12-01 7~10분 · 개념정의 검수 — 두 곳이라 6 이 남았던 것)
+
+
+def last_min():
+    """굳히는 시간 범위 끝 — dt30.SEND_MIN_HI 한 곳 · 못 읽으면 LAST_MIN. 응답 meta.lastMin · 봉 끝 묶음 시세 찍는 창."""
+    try:
+        import dt30
+        return int(dt30.SEND_MIN_HI)
+    except Exception:
+        return LAST_MIN
 PAST_BAR_MIN = 5         # 지난 날 다시 셈(day_top_fill · dt30 rebuild)은 첫 5분봉 그대로 — 1분봉은 11-12 부터만 쌓여 있어 그 전 날은 셀 수 없다
 PAST_RISE_PCT = 2.0      # 〃 문턱(11-18 전 셈 그대로)
 MIN_CAP_EOK = dart.RANK_MIN_CAP_EOK   # 시가총액 문턱(억원) — 단타 · 순위 문턱 한 곳(dart.RANK_MIN_CAP_EOK · 3천억 · 재권님 「3000으로 통일」 → 「나」 11-20 · 그 전 5천억 11-12) · 단위 억원
@@ -307,7 +316,7 @@ def build(proxy, now=None):
     rows.sort(key=lambda x: -x["pct"])
     phase = "pending" if pending else "nodata" if cand and no_bar == len(cand) else "done"
     return dict(head, how="new", barTo="%02d:%02d" % divmod(end, 60), phase=phase, rows=rows, candidates=len(cand), pending=pending, noBar=no_bar, capMissing=cap_missing, etfOut=etf,
-                risePct=None, riseBands=rise_bands(), winMin=n, lastMin=LAST_MIN, pendingLater=0, lastTo="%02d:%02d" % divmod(end, 60),
+                risePct=None, riseBands=rise_bands(), winMin=n, lastMin=last_min(), pendingLater=0, lastTo="%02d:%02d" % divmod(end, 60),
                 snapUsed=snap_used if live_today else None, snapAt={k: v.get("at") for k, v in _snap["k"].items()} if live_today and _snap.get("day") == day else {})
 
 
@@ -391,7 +400,7 @@ def _snap_once(proxy, now):
     sec = now.hour * 3600 + now.minute * 60 + now.second
     if _snap.get("day") != day:
         _snap.update(day=day, k={})
-    if not (open_min * 60 < sec < (open_min + LAST_MIN + 1) * 60):
+    if not (open_min * 60 < sec < (open_min + last_min() + 1) * 60):
         return None                                   # 굳히는 시간이 될 수 있는 창 밖 — 셈 칸도 안 읽음
     for k in (win_min() - 1,):                        # 굳히는 시간(win_min)이 끝나는 순간 한 번
         end = (open_min + k + 1) * 60
