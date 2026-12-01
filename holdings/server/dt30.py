@@ -5756,7 +5756,7 @@ def buy_send(proxy, b, hm):
     o, first, end = send_window(proxy, b["day"], b)
     late = end - o
     m = b.setdefault("meta", {})
-    if hm > end and m.get("buyWait") and not m.get("buyDoneAt") and not m.get("buyWaitTold"):
+    if hm > end and m.get("buyWait") and not m.get("buyDoneAt") and not m.get("tgTop") and not m.get("buyWaitTold"):
         # 칩 칸을 바꾼 뒤 조합 표 다시 셈이 보내기 창 끝까지 안 끝나 매수 알림을 하나도 못 보냄 — 재권님께 한 통(재권님 「그래」 11-30 18:3x · 창구 봐야 할 자리)
         m["buyWaitTold"] = _now().strftime("%H:%M:%S")
         if TG_SEND:
@@ -5770,8 +5770,9 @@ def buy_send(proxy, b, hm):
     if hm < first + 1:
         return 1 if fz else 0                          # 「종목 굳히는 시간」 분이 끝난 뒤부터 — 칩 개수로 사는 날도(그 분 바퀴엔 굳히는 시간 상승률이 아직 없어 시가총액 순으로 보낼 수 있었음 · 개념정의 검수 12-01 10:4x)
     combo_day = _set_val("comboOn") is True
-    if combo_day and buy_when() != "arrive":           # 확정 — 사는 분에 한 번 · 들어온 때는 종목마다 사는 분이 와서 바퀴마다
-        if hm < first + 1 or m.get("buyDoneAt"):
+    arr = buy_when() == "arrive"
+    if combo_day:                                      # 확정 — 사는 분에 한 번 · 들어온 때는 종목마다 사는 분이 와서 바퀴마다(조합 표 다시 셈 기다림은 둘 다 — qa 12-02)
+        if not arr and (hm < first + 1 or m.get("buyDoneAt")):
             return 1 if fz else 0                      # 조합으로 사는 날 — 사는 분(여는 시각 + sendMin)이 끝난 뒤 첫 바퀴에 한 번만 · 그 뒤 된 종목은 아래 칸(안 삼 · 재권님 룰 11-30 14:2x)
         _t, _d, sig = combo_day_get(proxy, b["day"])
         if _t is not None and sig != combo_sig():
@@ -5782,7 +5783,8 @@ def buy_send(proxy, b, hm):
                 print("  [단타 30] 칩 칸 바뀐 뒤 조합 표 못 셈 — %s" % proxy.safe_message(e, 120), flush=True)
             return 1 if fz else 0                      # 칩 칸을 바꾼 직후 표가 아직 옛 칩 칸 것 — 이 바퀴에 보내면 고른 조합 0 으로 굳어 알림 0(개념정의 전수검사 ①) · 다음 바퀴에 다시(보내기 창 끝까지)
         m.pop("buyWait", None)
-        m["buyDoneAt"] = _now().strftime("%H:%M:%S")
+        if not arr:
+            m["buyDoneAt"] = _now().strftime("%H:%M:%S")
     top = m.setdefault("tgTop", [])
     rows, _ = buy_order(proxy, b, hm)
     n = 0
