@@ -4725,8 +4725,14 @@ def nx_fill(proxy, cfg, day, hm):
     q = nx_quotes(proxy, cfg, [r["code"] for r in b["rows"]], day, hm)
     if q is None:
         return None
+    asked = {r["code"] for r in b["rows"]}
+    got = _load(proxy, prev[0])                        # 값을 받는 동안 그 판이 바뀌었을 수 있음 — 들고 있던 판으로 덮지 않고 지금 판을 다시 읽어 nx 칸만 더함(12-01 10:14 되돌린 11-30 판을 재시작 전 판으로 덮음 · 받은 정보 룰 11-30)
+    if not got or (got[0].get("meta") or {}).get("nxDay") == day:
+        return 0
+    b = got[0]
     for r in b["rows"]:
-        r["nx"] = q.get(r["code"]) or {"day": day, "px": None, "src": None, "vol": None}
+        if r["code"] in asked:                         # 물은 종목만 — 새로 든 줄은 물은 적이 없어 칸을 안 만듦
+            r["nx"] = q.get(r["code"]) or {"day": day, "px": None, "src": None, "vol": None}
     b["meta"].update(nxAt="%02d:%02d" % NX_AT, nxDay=day,
                      nxNote="nx — 다음 거래일 넥스트레이드 %02d:%02d 값(src now = 그때 현재가 · 1m = 그날 그 시각까지의 1분봉 마지막 종가) · 거래가 없거나 못 받으면 px null" % NX_AT)
     _store(proxy, b)
