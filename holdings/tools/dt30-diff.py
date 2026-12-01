@@ -21,6 +21,7 @@
 종료 0 바뀐 줄 0 · 1 바뀐 줄 있음 · 2 못 잼(서버가 안 뜸 · 판을 못 받음) — 「0」 과 「못 잼」 을 가른다.
 """
 import argparse
+import ast
 import concurrent.futures as cf
 import json
 import os
@@ -156,6 +157,56 @@ def facts(b):
     return codes(br.get("order")), codes(br.get("full")), rows
 
 
+def _fns(path):
+    """dt30.py → ({함수 이름: 소스}, {함수 이름: 부르는 함수 이름들}, 맨 위 상수 소스)."""
+    try:
+        src = open(path, encoding="utf-8").read()
+    except OSError:
+        return {}, {}, ""
+    t = ast.parse(src)
+    fn = {n.name: n for n in t.body if isinstance(n, ast.FunctionDef)}
+    body = {k: ast.get_source_segment(src, v) for k, v in fn.items()}
+    calls = {k: {c.func.id for c in ast.walk(v) if isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id in fn}
+             for k, v in fn.items()}
+    top = "\n".join(ast.get_source_segment(src, n) or "" for n in t.body if isinstance(n, (ast.Assign, ast.AnnAssign)))
+    return body, calls, top
+
+
+def _reach(calls, roots):
+    seen, st = set(roots), list(roots)
+    while st:
+        for y in calls.get(st.pop(), ()):
+            if y not in seen:
+                seen.add(y)
+                st.append(y)
+    return seen
+
+
+def paths(ea, eb):
+    """바뀐 dt30.py 함수를 읽는 길 · 판 짓는 길로 가른다 — 이름을 박지 않고 셈한다:
+    읽는 길 = 주소가 부르는 board 가 닿는 함수 · 짓는 길 = 판을 저장하는 _store 를 부르는 함수가 닿는 함수.
+    → (짓는 길에만 있는 바뀐 함수, 두 길 다, 읽는 길에만, 맨 위 상수 바뀜, dt30.py 밖 서버 파일 바뀜)."""
+    pa = os.path.join(ea, "holdings", "server", "dt30.py")
+    pb = os.path.join(eb, "holdings", "server", "dt30.py")
+    ba, ca, ta = _fns(pa)
+    bb, cb, tb = _fns(pb)
+    calls = {k: ca.get(k, set()) | cb.get(k, set()) for k in set(ca) | set(cb)}
+    changed = {k for k in set(ba) | set(bb) if ba.get(k) != bb.get(k)}
+    read = _reach(calls, ["board"])
+    build = _reach(calls, [k for k, v in calls.items() if "_store" in v])
+    only_b = sorted(k for k in changed if k in build and k not in read)
+    both = sorted(k for k in changed if k in build and k in read)
+    only_r = sorted(k for k in changed if k not in build)
+    other = []
+    sa, sb = os.path.join(ea, "holdings", "server"), os.path.join(eb, "holdings", "server")
+    for f in sorted(set(os.listdir(sa)) | set(os.listdir(sb))):
+        if f.endswith(".py") and f != "dt30.py":
+            x, y = os.path.join(sa, f), os.path.join(sb, f)
+            if not (os.path.exists(x) and os.path.exists(y) and open(x, "rb").read() == open(y, "rb").read()):
+                other.append(f)
+    return only_b, both, only_r, ta != tb, other
+
+
 def show(v):
     if isinstance(v, dict):
         return "{%s}" % ", ".join("%s %s" % kv for kv in sorted(v.items())) if v else "없음"
@@ -210,6 +261,16 @@ def main():
             print("DB 사본 뜨는 중(개발 DB 읽기 전용 · 몇 분) …", flush=True)
             make_db(db)
         print("전  %s\n후  %s\n문서 %d개 복사 · DB %s(%.1fGB) · 준비 %.0f초" % (na, nb, nd[0], db, os.path.getsize(db) / 1e9, time.time() - t0), flush=True)
+        only_b, both, only_r, top, other = paths(ea, eb)
+        print("\n견주는 것 — 저장된 판을 읽을 때의 셈(사는 차례 · 산 값 · 칩 시각)뿐 · 판 짓는 셈(저장하기 전 셈 · 다시 짓기 · 장중 고리)은 못 봄"
+              "(견줌 서버는 사본을 읽기만 · 개념정의 덧 12-01)")
+        print("dt30.py 바뀐 함수 — 짓는 길만 %s · 두 길 다 %s · 읽는 길만 %s%s%s" % (
+            show(only_b) if only_b else "없음", show(both) if both else "없음", show(only_r) if only_r else "없음",
+            " · 맨 위 상수 바뀜" if top else "", " · dt30.py 밖 서버 파일 바뀜 " + ", ".join(other) if other else ""), flush=True)
+        if only_b:
+            print("⚠ 판 짓는 길에만 쓰는 함수가 바뀜 — 이 견줌의 0 은 「안 바뀜」 이 아니라 「못 잼」(그 셈은 저장된 판을 다시 지어야 보임)")
+        if both:
+            print("⚠ 두 길에 다 쓰는 함수가 바뀜 — 읽는 셈 몫만 아래에 드러남 · 저장된 판은 옛 셈으로 지은 그대로")
         pa, pb = free_ports(2)
         for d, p in ((ea, pa), (eb, pb)):
             lg = open(os.path.join(tmp, "%d.log" % p), "w")
@@ -245,7 +306,9 @@ def main():
                     print(ln)
         print("\n합 — 바뀐 줄 %d · 대 본 판 %s%s" % (total, ",".join(d for d in days if not any(x.startswith(d) for x in bad)),
                                                  " · 못 잼 " + ", ".join(bad) if bad else ""))
-        rc = 2 if bad and not total else (1 if total else 0)
+        rc = 1 if total else (2 if bad or only_b else 0)
+        if rc == 2 and only_b and not bad:
+            print("종료 2(못 잼) — 바뀐 줄은 0 이지만 판 짓는 길만 바뀐 함수가 있음")
         return rc
     finally:
         for pr in procs:
