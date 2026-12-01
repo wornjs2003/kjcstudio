@@ -131,6 +131,24 @@ else
   lane_files="$files"
 fi
 
+# ── 합치는 중(MERGE_HEAD)이면 받는 쪽 내용 그대로인 파일은 레인 셈에서 뺀다 (2026-12-01 재권님 「응 해」) ──
+#
+# 세션 가지에 staging 을 받다 충돌이 나 손으로 커밋하면 `git diff --cached` 가 **받는 파일 전부**를 내고,
+# 남이 이미 커밋한(그때 이 검사를 지난) 파일이 「내 커밋에 레인 셋」 으로 걸렸다(시황분석1 12:00 · w-home).
+# 재권님 「건너뛰어야 하는것과 그렇지 않아야 하는게 구분이 되나?」 — 파일마다 가른다:
+#     담긴 내용 = MERGE_HEAD(받는 쪽) 내용     →  옮기기만 한 것 · 뺀다(둘 다 없음 = 받는 쪽이 지운 것 그대로)
+#     그 밖(충돌을 풀며 손댐 · 받는 김에 고침)  →  이 세션이 만든 것 · 그대로 센다
+# 셈은 git 개체 번호를 견준다 — 짐작이 없다. 문어발 합침(MERGE_HEAD 여럿)은 첫째만 본다.
+if git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
+  lane_files=$(printf '%s\n' "$lane_files" | while IFS= read -r f; do
+    [ -z "$f" ] && continue
+    mine=$(git rev-parse -q --verify ":$f" 2>/dev/null)
+    theirs=$(git rev-parse -q --verify "MERGE_HEAD:$f" 2>/dev/null)
+    [ "$mine" = "$theirs" ] && continue
+    printf '%s\n' "$f"
+  done)
+fi
+
 # 경로 → 레인. CLAUDE.md 「세션 역할 분담」 표를 따른다.
 # 루트 파일(CLAUDE.md 등)은 어느 레인도 아니므로 세지 않는다.
 lanes=$(printf '%s\n' "$lane_files" | awk -F/ '
