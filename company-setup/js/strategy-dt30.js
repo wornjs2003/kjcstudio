@@ -1165,6 +1165,7 @@ function fit2row(tb) {
   tb.querySelectorAll('.dt-sl').forEach((c) => { c.style.left = `${(c.getBoundingClientRect().left - T.left) * k}px`; });
   tb.querySelectorAll('.dt-sr').forEach((c) => { c.style.right = `${(T.right - c.getBoundingClientRect().right) * k}px`; });
   const nm = tb.querySelector('th.st-name'); if (nm) tb.style.setProperty('--dt-fx-l', `${(nm.getBoundingClientRect().right - T.left) * k}px`);   // 윗줄 상자 묶음은 종목 칸 오른쪽에 붙음
+  if (sc) tb.style.setProperty('--dt-vw', `${sc.clientWidth * k}px`);   // 보이는 폭 — 가로로 밀어도 안 움직이는 줄(미국장 · 묶음 머리)이 이 폭에서 줄바꿈
   if (sc) sc.scrollLeft = sx;
   let top = 0; tb.querySelectorAll('tr.dt-h').forEach((tr) => { tr.querySelectorAll('th').forEach((th) => { th.style.top = `${top}px`; }); top += tr.offsetHeight; });
 }
