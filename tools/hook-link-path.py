@@ -33,6 +33,10 @@ import sys
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+try:
+    import hook_retry as _retry          # 막는 글 끝 한 줄(12-01 · 「재권님께 여쭙는 글은 읽기 쉽게」 6번)
+except Exception:
+    _retry = None
 
 MODE = os.environ.get("KJC_LINK_HOOK", "look")
 CONFIRM = re.compile(r"^\s*(?:[-*>]\s*)?(?:\*\*)?▶")    # 확인란 줄 — 목록 · 인용 · 굵게 꼴도
@@ -152,10 +156,10 @@ def main():
     text = data.get("last_assistant_message") or last_text(data.get("transcript_path") or "")
     gbox, gbody, glong = glued(text)
     if gbox and MODE == "block":
-        print(json.dumps({"decision": "block", "reason":
-            "확인란 주소 바로 뒤에 글자가 붙어 있습니다 — 누르면 그 글자까지 주소로 잡혀 안 열립니다. 닫는 백틱 뒤를 한 칸 띄우거나 "
-            "주소를 줄 끝에 두고 다시 써 주십시오(CLAUDE.md 「주소는 백틱으로 감싼다」 아래 「주소 바로 뒤에 글자를 붙이지 않는다」).\n"
-            + "\n".join("  · " + u for u in gbox[:5])}, ensure_ascii=False))
+        reason = ("확인란 주소 바로 뒤에 글자가 붙어 있습니다 — 누르면 그 글자까지 주소로 잡혀 안 열립니다. 닫는 백틱 뒤를 한 칸 띄우거나 "
+                  "주소를 줄 끝에 두고 그 ▶ 줄만 고쳐 주십시오(CLAUDE.md 「주소는 백틱으로 감싼다」 아래 「주소 바로 뒤에 글자를 붙이지 않는다」).\n"
+                  + "\n".join("  · " + u for u in gbox[:5]))
+        print(json.dumps({"decision": "block", "reason": _retry.add(reason) if _retry else reason}, ensure_ascii=False))
         return 0
     hits = find(text)
     if not hits:
@@ -185,11 +189,11 @@ def main():
         return 0
     reason = ("확인란에 파일 경로가 있습니다 — Herdr 는 파일 경로를 자기 뷰어로 열고 크롬으로 안 넘깁니다. "
               "CLAUDE.md 「그림 · 화면은 http 주소로 드린다」. 파일을 저장소 temp/ 에 두고 "
-              "`http://localhost:<포트>/temp/<세션이름>-<무엇>.png` 꼴로 백틱에 감싸 다시 써 주십시오 "
+              "`http://localhost:<포트>/temp/<세션이름>-<무엇>.png` 꼴로 백틱에 감싸 그 ▶ 줄만 고쳐 주십시오 "
               "(개발 폴더 세션은 8765 · 외부접속이면 파일을 보내고 그 말은 본문에).\n"
               + "\n".join("  · " + h for h in hits[:5]))
     if MODE == "block":
-        print(json.dumps({"decision": "block", "reason": reason}, ensure_ascii=False))
+        print(json.dumps({"decision": "block", "reason": _retry.add(reason) if _retry else reason}, ensure_ascii=False))
     else:
         print(json.dumps({"systemMessage": reason}, ensure_ascii=False))
     return 0

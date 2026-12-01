@@ -27,6 +27,10 @@ import sys
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+try:
+    import hook_retry as _retry          # 막는 글 끝 한 줄(12-01 · 「재권님께 여쭙는 글은 읽기 쉽게」 6번)
+except Exception:
+    _retry = None
 
 MODE = os.environ.get("KJC_CONFIRM_HOOK", "look")
 NONE = "지금 답하실 것은 없습니다"
@@ -119,7 +123,7 @@ def main():
               "으로 둡니다. 물을 것이 없으면 끝에 「%s」 한 줄을 적습니다.\n" % NONE
               + "\n".join("  · " + w for w in why))
     if MODE == "block":
-        print(json.dumps({"decision": "block", "reason": reason}, ensure_ascii=False))
+        print(json.dumps({"decision": "block", "reason": _retry.add(reason) if _retry else reason}, ensure_ascii=False))
     else:
         print(json.dumps({"systemMessage": reason}, ensure_ascii=False))
     return 0
