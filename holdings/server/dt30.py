@@ -1559,6 +1559,7 @@ def buy930_fill(proxy, b):
         c = ct.get(r["code"]) or {}
         r["chips930"] = chips930(r, c, until)
         r["buy930"] = buy_point(b, r, c, need, o, until, mode)
+    _buy930_send(proxy, b, rows, o)
     got = sorted((r for r in rows if r["buy930"]), key=lambda r: (r["buy930"]["chipAt"], r.get("rank") or 1e9))
     for i, r in enumerate(got, 1):
         r["buy930"]["rank"] = i                        # 산 차례 — 칩 N개 먼저 찬 순(같은 분이면 판 차례) · 한 번 차면 고정 · 뒤에 찬 종목은 아래로(재권님 19:2x 「칩이 먼저찬 순서대로 순위」)
@@ -1566,6 +1567,34 @@ def buy930_fill(proxy, b):
                            "note": "칩은 %02d:%02d 까지 붙은 것만 · 칩 %d개가 동시에 붙어 있던 첫 순간에 삼(칩 구간 rows[].chipSpans · 그 구간 기록이 없는 판은 한 번 붙은 칩도 셈) · 산 차례(buy930.rank) = 칩 먼저 찬 순 — 차면 고정 · 뒤에 찬 종목은 아래로 · 몇 종목 살지는 화면 · 그 순간이 9시 1분 이하면 9시 1분 값 · 여는 시각 + 1~5분 안이면 그 분 값 · "
                                    "그 뒤 판에 든 때면 든 때 값 · 아니면 다음 30분 칸 값 · 칩 시각 모르면 판에 든 때(그것도 모르면 장 전) · 화면이 끈 칩은 서버 셈에 안 듦(브라우저마다)" % (tuple(CHIP_UNTIL if late else until) + (need,))}
     return b
+
+
+def _buy930_send(proxy, b, rows, o):
+    """칩 개수로 사는 날 — 굳히는 시각(여는 시각 + sendMin) 앞에 사게 된 줄은 그 시각에 끝난 1분봉(se − 1 분) 종가로 산다 · 뒤에 찬 줄은 찬 순간 값 그대로.
+    재권님 「종목 굳히는 시간을 바꾸면 사는값도 바뀌어야 하는데」(12-01 11:2x) → 「응」(11:5x) · 조합으로 사는 날(_buy_combo)과 같은 값 · 같은 봉(_m1_px · 채움 봉이면 다음 첫 체결가).
+    그 봉이 아직 안 굳었거나(오늘 굳히는 시각 + 1분 앞) 없으면 px None — 어림으로 안 삼(재권님 「산값은 정확해야」)."""
+    if _set_val("comboOn") is True:
+        return                                         # 조합 날은 _buy_combo 가 사는 분 값을 씀
+    se = o + send_min()
+    hit = [r for r in rows if r.get("buy930") and r["buy930"].get("at") and int(r["buy930"]["at"][:2]) * 60 + int(r["buy930"]["at"][3:5]) < se]
+    if not hit:
+        return
+    nw = _now()
+    if b["day"] == nw.strftime("%Y%m%d") and nw.hour * 60 + nw.minute < se + 1:
+        px, why = {}, "굳히는 시각 1분봉이 아직 안 굳음"
+    else:
+        try:
+            with proxy.db_conn() as conn:
+                px, why = _m1_px(conn, b["day"], [r["code"] for r in hit], b["day"] + _hhmm(se - 1).replace(":", ""), "close"), "굳히는 시각 1분봉 없음"
+        except Exception as e:
+            print("  [단타 30] 굳히는 시각 1분봉 못 읽음 — %s" % proxy.safe_message(e, 120), flush=True)
+            px, why = {}, "굳히는 시각 1분봉 못 읽음(%s)" % type(e).__name__
+    for r in hit:
+        B = r["buy930"]
+        B["chipPx"], B["chipPxAt"] = B.get("px"), B.get("at")   # 칩 찬 순간 값 — 보기만(산 값 아님)
+        B["px"], B["at"] = px.get(r["code"]), _hhmm(se)
+        B.pop("atSec", None)                           # 초까지 가른 찬 순간은 이제 산 때가 아님
+        B["src"] = "굳히는 시각 값(그때 끝난 1분봉 종가)" if B["px"] else why
 
 
 _cpx = {}                              # (날, 종목, 「HHMM」) → 1분봉 종가 — 굳은 봉만 들고 있음(그 뒤로는 안 바뀜)
