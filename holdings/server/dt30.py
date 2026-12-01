@@ -4763,8 +4763,14 @@ def nx_fill(proxy, cfg, day, hm):
     q = nx_quotes(proxy, cfg, [r["code"] for r in b["rows"]], day, hm)
     if q is None:
         return None
+    asked = {r["code"] for r in b["rows"]}
+    got = _load(proxy, prev[0])                        # 값을 받는 동안 그 판이 바뀌었을 수 있음 — 들고 있던 판으로 덮지 않고 지금 판을 다시 읽어 nx 칸만 더함(12-01 10:14 되돌린 11-30 판을 재시작 전 판으로 덮음 · 받은 정보 룰 11-30)
+    if not got or (got[0].get("meta") or {}).get("nxDay") == day:
+        return 0
+    b = got[0]
     for r in b["rows"]:
-        r["nx"] = q.get(r["code"]) or {"day": day, "px": None, "src": None, "vol": None}
+        if r["code"] in asked:                         # 물은 종목만 — 새로 든 줄은 물은 적이 없어 칸을 안 만듦
+            r["nx"] = q.get(r["code"]) or {"day": day, "px": None, "src": None, "vol": None}
     b["meta"].update(nxAt="%02d:%02d" % NX_AT, nxDay=day,
                      nxNote="nx — 다음 거래일 넥스트레이드 %02d:%02d 값(src now = 그때 현재가 · 1m = 그날 그 시각까지의 1분봉 마지막 종가) · 거래가 없거나 못 받으면 px null" % NX_AT)
     _store(proxy, b)
@@ -5094,7 +5100,7 @@ BUY_PX_FILL_MIN = 60         # 보내기 창 뒤 「매수값 미확인」 값�
 BUY_SEND_LATE = 5            # R + 이 분이 지나면 더 안 보냄(서버가 늦게 뜬 날 묵은 종목을 보내지 않게)
 
 
-SEND_MIN_LO, SEND_MIN_HI = 1, 6   # 종목 굳히는 시간(여는 시각 + 분 · 그 분이 끝날 때 차례가 굳고 매수 메시지) 범위 — 재권님 「1~5분사이에서 내가 조절하게」(11-30 14:1x) → 「종목 굳히는 시간 이라고 만들고 6분까지 추가」(14:3x)
+SEND_MIN_LO, SEND_MIN_HI = 1, 10  # 종목 굳히는 시간(여는 시각 + 분 · 그 분이 끝날 때 차례가 굳고 매수 메시지) 범위 — 재권님 「1~5분사이에서 내가 조절하게」(11-30 14:1x) → 「종목 굳히는 시간 이라고 만들고 6분까지 추가」(14:3x) → 「7 8 9 10 분까지 만들어줄래?」(12-01 14:2x) · 화면 단추 수는 meta.buyRule.sendMinHi 를 받음
 
 
 def send_min():

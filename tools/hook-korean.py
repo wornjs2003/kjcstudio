@@ -19,7 +19,7 @@ CLAUDE.md 「응답 규칙」 의 「한국어 외 혼용 금지」 는 있었�
   25~50% 는 Cloudflare 메뉴 이름처럼 영어 낱말이 많은 **정상 한국어 답**이다 → 걸리면 안 된다
   그래서 LIMIT 0.5 → qa 재시험(턴 7,123)에서 남은 오탐 셋이 50~52% 라 **0.55** 로 올렸다. 막힐 턴 ≈98 · 오탐 0.
 
-걸리면 턴을 끝내지 않고(decision: block) 「한국어로 다시 써 주십시오」 를 돌려준다. 같은 턴에 두 번 막지 않는다 —
+걸리면 턴을 끝내지 않고(decision: block) 「걸린 줄만 한국어로 고쳐 주십시오」 를 돌려준다(12-01 「재권님께 여쭙는 글은 읽기 쉽게」 6번). 같은 턴에 두 번 막지 않는다 —
 `stop_hook_active` 면 지나간다(무한 반복 방지). 막을지 알리기만 할지는 qa 시뮬레이션으로 정한다
 (`KJC_KOREAN_HOOK=block|look|off`).
 """
@@ -30,6 +30,10 @@ import sys
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+try:
+    import hook_retry as _retry          # 막는 글 끝 한 줄(12-01 · 「재권님께 여쭙는 글은 읽기 쉽게」 6번)
+except Exception:
+    _retry = None
 
 MODE = os.environ.get("KJC_KOREAN_HOOK", "look")    # 기본은 알리기만 — 막을지는 qa 뒤 재권님 (작업우선순위 감사)
 LIMIT = 0.55    # 라틴 / (한글 + 라틴) — 0.5 바로 위 오탐 셋이 빠지고 진짜 영어(거의 80% 이상)는 그대로 걸린다(qa 재시험)
@@ -153,10 +157,10 @@ def main():
     if not hits:
         return 0
     reason = ("한국어가 아닌 글이 있습니다 — CLAUDE.md 「응답 규칙」 의 「한국어 외 혼용 금지」. "
-              "중간 안내도 같습니다. 같은 내용을 한국어로 다시 써서 답을 마쳐 주십시오 "
+              "중간 안내도 같습니다. 걸린 줄만 한국어로 고쳐 답을 마쳐 주십시오 "
               "(코드 · 경로 · 명령은 백틱 안이면 그대로 둡니다).\n" + "\n".join(hits[:5]))
     if MODE == "block":
-        print(json.dumps({"decision": "block", "reason": reason}, ensure_ascii=False))
+        print(json.dumps({"decision": "block", "reason": _retry.add(reason) if _retry else reason}, ensure_ascii=False))
     else:
         print(json.dumps({"systemMessage": reason}, ensure_ascii=False))
     return 0
