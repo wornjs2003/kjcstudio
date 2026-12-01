@@ -5251,6 +5251,8 @@ def _buy_order(proxy, b, hm=None, inplace=False):
         out = _buy_combo(proxy, bb, o, R, now_m, on, tmin)
         bb.setdefault("meta", {})["_comboFull"] = [dict({"code": r["code"], "name": r.get("name"), "order": i}, **info) for i, (r, info) in enumerate(out, 1)]   # 종목 수로 자르기 전 차례(화면에서 종목 수만 바꿔도 같은 차례 · 재권님 「상위 10이랑 5랑 … 바뀌는데」 → 「응 고쳐」 11-30 15:2x)
         return _buy_cap(out), R
+    R = o + send_min()                                 # 칩 개수로 사는 날 넣는 범위 = 「종목 굳히는 시간」(여는 시각 + sendMin)까지 찬 종목 — 기준 시각(ruleMin · 기본 09:05) 아님
+                                                       # (재권님 「9시 1분까지 찬종목으로 하면 칩이 9시 1분에 들어온 종목중에 상위로 정열이 되야 하는데」 12-01 15:2x)
 
     def nth(r, lim):
         ct = ct_of(r)
@@ -5284,9 +5286,9 @@ def _buy_order(proxy, b, hm=None, inplace=False):
         if px is None and r.get("chipPx") is not None and ((bb.get("meta") or {}).get("chipPx") or {}).get("ok") and tm_ > o + 1:
             continue                                   # 칩 찬 분 1분봉이 아직 안 굳음(장중) · 그 분 봉이 없음(지난 판) — 정확한 산 값이 생기면 그때 정하고 알림(재권님 「가인데 1분으로 해줘」 · qa 덧 11-25 — 전에는 값 없이 먼저 보내 tgBuy.px 가 비고 「팔 때」 가 개장 1분 값을 기준으로 봄)
         rs = rise_s.get(r["code"])
-        got.append(((tm_, -(rs if rs is not None else -1e9), -(r.get("cap") or 0), r["code"]), r,
+        got.append(((-(rs if rs is not None else -1e9), -(r.get("cap") or 0), r["code"]), r,
                     {"kind": "찬", "at": _hhmm(max(dec - 1, tm_)), "chipAt": _hhmm(tm_), "turn": tv, "rise": rs, "px": px}))
-    got.sort(key=lambda x: x[0])                       # ① 칩 N개 찬 때 ② 굳히는 시간까지 상승률 높은 순 ③ 시가총액 큰 순 ④ 종목 코드 — 판 순위(장중 지금 값)를 안 씀
+    got.sort(key=lambda x: x[0])                       # ① 굳히는 시간까지 상승률 높은 순 ② 시가총액 큰 순 ③ 종목 코드 — 찬 때 순은 뺌(굳히는 시간까지 찬 종목은 다 같은 줄 · 12-01 15:2x) · 판 순위(장중 지금 값)를 안 씀
                                                        # (재권님 「내가 시간 지정하면 그걸 바탕으로 정열이 되면 되는데. 만들어봐」 12-01 10:1x — 같은 08:00 에 찬 종목들이 판 순위로 갈려 장중 계속 바뀌었음)
     out = [(x[1], x[2]) for x in got]
     bb.setdefault("meta", {})["_comboFull"] = [dict({"code": r["code"], "name": r.get("name"), "order": i}, **info) for i, (r, info) in enumerate(out, 1)]   # 종목 수로 자르기 전 차례 — 화면이 이 차례를 그대로 씀
