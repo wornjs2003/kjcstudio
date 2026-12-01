@@ -3944,13 +3944,21 @@ def rebuild(proxy, day, prev, cfg=None):
     for _, c in sorted(jb, reverse=True)[:JOINT_TOP]:
         put(c, "매수")
     o_min = int(S("0900")[:2]) * 60 + int(S("0900")[2:])
-    wr = open_rise.window_rise(proxy, day, [c for c in bars if (cap.get(c) or 0) >= cap_min_eok()], o_min, send_min())   # 1분봉 있는 날(11-12 부터) — 장중과 같은 셈(굳히는 시간까지 · 11-30)
+    big = [c for c in bars if (cap.get(c) or 0) >= cap_min_eok()]
+    if open_rise.how() == "old":                           # 칩 룰 표 「지난 룰」 — 장중 판 짓기와 같은 셈(open_rise.old_eval · 그날 첫 1분봉 · 프리장 대비 · 2분 · 3분 중 하나)
+        oh = open_rise.old_eval(proxy, day, big, o_min)[0]  # 다시 짓기가 고르기를 안 봐 11-30 20:58 지난 판이 오늘 룰로 셈됨(12-01) · 재권님 「나 인데 그날그날 초반상승이여야 하면 괜찮은데?」(12-01 11:3x) — 셈은 그날(day) 1분봉으로만
+        wr = {c: h["pct"] for c, h in oh.items()}
+        rise_ok = lambda c, cp: c in oh
+    else:
+        wr = open_rise.window_rise(proxy, day, big, o_min, send_min())   # 1분봉 있는 날(11-12 부터) — 장중과 같은 셈(굳히는 시간까지 · 11-30)
+        rise_ok = lambda c, cp: c in wr and wr[c] >= open_rise.rise_pct_of(cp)   # 그 종목 시가총액 구간 문턱(11-30)
+    has1m = bool(wr) or bool(open_rise.window_rise(proxy, day, big, o_min, 1))   # 그날 1분봉이 있나 — 지난 룰에 하나도 안 걸려도 5분봉 셈으로 떨어지지 않게
     for c, d in bars.items():                              # 초반상승
         cp = cap.get(c)
         if cp is None or cp < cap_min_eok():
             continue
-        if wr:
-            if c in wr and wr[c] >= open_rise.rise_pct_of(cp):   # 그 종목 시가총액 구간 문턱(11-30)
+        if has1m:
+            if rise_ok(c, cp):
                 put(c, "초반상승", rise=round(wr[c], 2))
             continue
         b = d.get(S("0900"))
