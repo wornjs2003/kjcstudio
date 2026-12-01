@@ -135,7 +135,7 @@ const DM = () => (curD() && curD().meta) || {};
 // 「종목 굳히는 시간」 단추 범위 — 서버 판 meta.buyRule.sendMinLo · sendMinHi(개발2 12-01 · 재권님 「7 8 9 10 분까지」) · 서버가 응답 못 해 값이 없을 때만 1~6분(서버가 주면 안 씀)
 const SEND_MIN_FB = [3, 10];   // 서버 값(meta.buyRule.sendMinLo · sendMinHi)이 없는 판에서만 — 서버 기본 범위와 같게(12-01 개발1 「3~10 · 기본 3」) · 서버가 주면 안 씀
 const sendMinRng = () => { const B = DM().buyRule || {}, lo = Number(B.sendMinLo), hi = Number(B.sendMinHi); return Number.isInteger(lo) && Number.isInteger(hi) && lo >= 1 && hi >= lo ? [lo, hi] : SEND_MIN_FB; };
-const sendMinIn = (v) => { const [lo, hi] = sendMinRng(), n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(hi, Math.max(lo, n)) : null; };   // 범위 밖 저장값(옛 1분 등)은 서버처럼 끝값으로 — 서버가 그렇게 셈(12-01 qa 8767)
+const sendMinIn = (v) => { const [lo, hi] = sendMinRng(), n = Number(v); if (!Number.isFinite(n) || n <= 0) return null; if (n >= lo && n <= hi) return n; const d = Number(SELL_DEF.sendMin); return Number.isInteger(d) && d >= lo && d <= hi ? d : lo; };   // 범위 밖 저장값(옛 1분 등)은 서버처럼 기본값으로 — 서버 dt30._set_int 가 범위 밖이면 기본(meta.sellDef.sendMin)을 씀(12-01 창구 · 개념정의) · 기본을 못 받으면 하한
 const sendMinBtns = () => { const [a, b] = sendMinRng();
   let h = ''; for (let n = a; n <= b; n++) h += `<button type="button" class="kh-chip" data-sendmin="${n}">${n}분</button>`; return h; };
 const addHM = (t, m) => { const x = +t.slice(0, 2) * 60 + +t.slice(2) + (m || 0); return `${String(Math.floor(x / 60)).padStart(2, '0')}${String(x % 60).padStart(2, '0')}`; };
