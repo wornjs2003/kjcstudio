@@ -136,7 +136,7 @@ def day_times(proxy, now=None):
     """그날 시각 — 첫 굳힘 · 스스로 정리(장 끝 동시호가 시작) · 다음 거래일 다시 파는 시각(정규장 첫 값) — 흐름 글 · RULES 줄이 숫자를 박지 않게(개념정의 검수 11-23)."""
     import dt30
     now = now or _now()
-    o, sf, m = dt30.send_window(proxy, now.strftime("%Y%m%d"))   # 매수 알림 창 한 곳(dt30.send_window) — 처음 = 여는 시각 + sendMin · 끝 = 기준 시각(조합 날 9시 30분) + 늦음(개념정의 전수검사 ③ 11-30)
+    o, sf, m = dt30.send_window(proxy, now.strftime("%Y%m%d"))   # 매수 알림 창 한 곳(dt30.send_window) — 처음 = 여는 시각 + sendMin · 끝 = 굳히는 시간(조합 날 9시 30분) + 늦음(개념정의 전수검사 ③ 11-30)
     ra = sf                                            # 매수 룰 기준 시각 = 종목 굳히는 시간(여는 시각 + sendMin) — 기준 시각(ruleMin)은 없앰(재권님 「1 기준시각 - 이건 없어져야하는」 12-01 16:5x)
     clean = dt30._close_min(proxy, now) - AUCTION_MIN
     close = dt30._close_min(proxy, now)
