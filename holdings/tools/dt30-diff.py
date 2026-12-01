@@ -15,6 +15,14 @@
   ③ 두 서버를 빈 포트에 띄운다 — KJC_DB_READONLY=1(사본을 읽기만) · KIS 는 8765 로 넘김(직접 안 부름) · 포트가 8765 가 아니라 알림 안 나감 ·
      KJC_BOARD_UPSTREAM 안 줌(룰 문서는 그 폴더 파일) · KJC_DOCS_GIT=0
   ④ 날마다 /api/kis/dt30?day= 를 두 서버에서 같은 때 받아 견준다 — 차례(buyRule.order · full 종목 순서) · 줄마다 산 값(buy930 px · at · rank) · 칩 시각(chipAt)
+     그 폴더에 단타 셈 한 벌(holdings/js/dt30-calc.js)이 있으면 판 값 대신 그 파일을 node 로 돌린 결과로 견준다(아래)
+
+단타 셈 한 벌 — 재권님 「다」(12-01 15:0x 토론 창 · 셈 코드는 자바스크립트 한 벌을 화면과 서버가 함께) · 자리 홀딩스 폴더(15:4x 「응 맞아」) ·
+견줌 도구도 그 셈을 재게 「맞아」(12-01 개발3 창). 셈 파일은 개발2 · 입력 · 결과 꼴은 개발2 와 맞춤(12-01 — 칸 이름은 차례 2 때 확정 · 그때 calc_input · js_facts 두 곳만 고침).
+  그 폴더 서버에서 재료를 받는다 — 판(dt30?day=) · 봉(dt30-bars · 판 줄 종목 전부) · 룰 문서 strategy-rules 의 rules.dt30 · 칩 룰 표(chip-rules) · 판 meta
+  → node 로 그 폴더 셈 파일의 calc(input) 을 돌린다 → 결과 { order, full, rows:{종목:{buyPx, buyAt, buyRank, chipAt, sellPx, sellAt, pnl}} }
+  전 폴더에 셈 파일이 없으면(셈을 처음 옮기는 고침) 전은 파이썬 판 값 · 후는 JS 셈 → 「옮겨도 판이 같은가」 가 줄마다 나온다
+  파는 값 · 판 시각 · 손익은 두 쪽 다 JS 셈일 때만 견준다(파이썬 판에는 그 칸이 없다) · node 가 없거나 셈이 죽으면 그날은 「못 잼」
   ⑤ 서버를 끄고 임시 폴더를 지운다(--db 로 준 사본은 안 지움 · --keep-db 면 새로 뜬 사본도 남김)
 
 개발 DB · 개발 서버 문서는 읽기만 한다(스킬 main-guard). 「같다」 = 차례는 종목 코드 순서 그대로 · 값은 글자 그대로.
@@ -25,6 +33,7 @@ import ast
 import concurrent.futures as cf
 import json
 import os
+import re
 import shutil
 import socket
 import sqlite3
@@ -48,6 +57,18 @@ READ_WAIT = 900                                    # 판 한 날 받기를 기�
 DAYS_DEFAULT = 3                                   # --days 를 안 주면 오늘 + 지난 판 몇 날
 FULL_SHOW = 10                                     # 조합 종목(full)이 갈릴 때 앞 몇 종목만 보이나
 SKIP = (".db", ".db-wal", ".db-shm", ".log")       # 후 작업 트리에서 얹지 않는 파일
+CALC = os.path.join("holdings", "js", "dt30-calc.js")   # 단타 셈 한 벌(개발2) — 그 폴더에 있으면 node 로 돌려 견줌 · 없으면 파이썬 판 값
+NODE = shutil.which("node") or "/opt/homebrew/bin/node"
+NODE_WAIT = 300                                    # 셈 한 날을 기다리는 초
+BARS_CODES = 60                                    # dt30-bars 한 번에 보내는 종목 수 — 서버 상한(DT30_BARS_MAX_CODES)이 이보다 작으면 400 으로 드러남
+RUNNER = r"""
+import { pathToFileURL } from "node:url";
+import { readFileSync } from "node:fs";
+const a = JSON.parse(readFileSync(0, "utf8"));
+const m = await import(pathToFileURL(a.file).href);
+if (typeof m.calc !== "function") throw new Error("calc 함수 없음");
+process.stdout.write(JSON.stringify(await m.calc(a.input)));
+"""
 
 
 def sh(*a, **k):
@@ -123,7 +144,8 @@ def start(dest, port, db, log):
 
 
 def get(port, path, timeout):
-    return json.loads(urllib.request.urlopen("http://127.0.0.1:%d/api/kis/%s" % (port, path), timeout=timeout).read())
+    path = path if path.startswith("/") else "/api/kis/" + path      # 「/」 로 시작하면 그대로(룰 문서 /api/board/doc/…)
+    return json.loads(urllib.request.urlopen("http://127.0.0.1:%d%s" % (port, path), timeout=timeout).read())
 
 
 def wait_up(port, proc):
@@ -155,6 +177,50 @@ def facts(b):
         rows[r.get("code")] = {"이름": r.get("name"), "산 값": bo.get("px"), "산 시각": bo.get("at"),
                                "산 차례": bo.get("rank"), "칩 시각": r.get("chipAt") or {}}
     return codes(br.get("order")), codes(br.get("full")), rows
+
+
+def calc_input(port, day, b):
+    """그 폴더 서버에서 셈 재료를 받아 셈 파일 입력 꼴로(개발2 와 맞춘 꼴 · 12-01) — 서버는 읽기만(판을 다시 짓지 않음)."""
+    rws = (b.get("rows") or []) + ((b.get("meta") or {}).get("outRows") or [])
+    codes = list(dict.fromkeys(r.get("code") for r in rws if r.get("code")))
+    bars = {}
+    for i in range(0, len(codes), BARS_CODES):
+        j = get(port, "dt30-bars?day=%s&codes=%s" % (day, ",".join(codes[i:i + BARS_CODES])), READ_WAIT)
+        if not j.get("ok"):
+            raise RuntimeError("봉 못 받음 — %s" % j.get("error"))
+        for c, v in (((j.get("data") or {}).get("days") or {}).get(day) or {}).items():
+            bars[c] = {"b5" if v.get("src") == "5m" else "b1": v.get("b1") or []}
+    doc = get(port, "/api/board/doc/strategy-rules", READ_WAIT)
+    rules = (((doc.get("data") or {}).get("rules")) or {}).get("dt30")
+    chip = get(port, "chip-rules", READ_WAIT)
+    if rules is None or not chip.get("ok"):
+        raise RuntimeError("룰 문서 · 칩 룰 표 못 받음")
+    m = b.get("meta") or {}
+    return {"day": day, "board": b, "bars": bars, "rules": rules, "chipRules": chip,
+            "meta": {"openAt": m.get("openAt"), "lateMin": m.get("lateMin")}, "now": time.strftime("%Y-%m-%dT%H:%M:%S")}
+
+
+def run_calc(tmp, side_dir, inp):
+    """그 폴더 셈 파일을 node 로 돌림 → 결과 dict · 죽으면 RuntimeError(못 잼)."""
+    runner = os.path.join(tmp, "runner.mjs")
+    if not os.path.exists(runner):
+        open(runner, "w", encoding="utf-8").write(RUNNER)
+    r = subprocess.run([NODE, runner], input=json.dumps({"file": os.path.join(side_dir, CALC), "input": inp}),
+                       capture_output=True, text=True, timeout=NODE_WAIT, cwd=tmp)
+    if r.returncode:
+        ls = r.stderr.strip().splitlines() or ["?"]
+        raise RuntimeError("셈 파일이 죽음 — " + next((x for x in ls if re.match(r"\s*\w*Error\b", x)), ls[-1]).strip()[:200])   # 마지막 줄은 node 판 이름이라 오류 줄을 고름
+    return json.loads(r.stdout)
+
+
+def js_facts(out, b):
+    """셈 파일 결과 → facts 꼴(이름은 판 줄에서) + 파는 값 · 판 시각 · 손익."""
+    names = {r.get("code"): r.get("name") for r in (b.get("rows") or []) + ((b.get("meta") or {}).get("outRows") or [])}
+    rows = {}
+    for c, v in (out.get("rows") or {}).items():
+        rows[c] = {"이름": names.get(c), "산 값": v.get("buyPx"), "산 시각": v.get("buyAt"), "산 차례": v.get("buyRank"),
+                   "칩 시각": v.get("chipAt") or {}, "판 값": v.get("sellPx"), "판 시각": v.get("sellAt"), "손익": v.get("pnl")}
+    return list(out.get("order") or []), list(out.get("full") or []), rows
 
 
 def _fns(path):
@@ -216,10 +282,11 @@ def show(v):
     return "없음" if v is None else str(v)
 
 
-def compare(day, a, b):
-    """→ 바뀐 줄 글 목록."""
-    oa, fa, ra = facts(a)
-    ob, fb, rb = facts(b)
+def compare(day, a, b, ja=None, jb=None):
+    """→ 바뀐 줄 글 목록 · ja · jb 는 그쪽 셈 파일 결과(없으면 판 값)."""
+    oa, fa, ra = js_facts(ja, a) if ja is not None else facts(a)
+    ob, fb, rb = js_facts(jb, b) if jb is not None else facts(b)
+    keys = ("산 값", "산 시각", "산 차례", "칩 시각") + (("판 값", "판 시각", "손익") if ja is not None and jb is not None else ())
     out = []
     nm = lambda cs: ["%s %s" % (c, ((ra.get(c) or rb.get(c) or {}).get("이름") or "")) for c in cs]
     if oa != ob:
@@ -234,7 +301,7 @@ def compare(day, a, b):
         if x is None or y is None:
             out.append("  %s %s   판 줄 %s → %s" % (c, nm, "있음" if x else "없음", "있음" if y else "없음"))
             continue
-        for k in ("산 값", "산 시각", "산 차례", "칩 시각"):
+        for k in keys:
             if x[k] != y[k]:
                 out.append("  %s %s   %s %s → %s" % (c, nm, k, show(x[k]), show(y[k])))
     return out
@@ -263,6 +330,12 @@ def main():
             make_db(db)
         print("전  %s\n후  %s\n문서 %d개 복사 · DB %s(%.1fGB) · 준비 %.0f초" % (na, nb, nd[0], db, os.path.getsize(db) / 1e9, time.time() - t0), flush=True)
         only_b, both, only_r, none, top, other = paths(ea, eb)
+        js = [os.path.exists(os.path.join(d, CALC)) for d in (ea, eb)]
+        print("셈 — 전 %s · 후 %s%s" % tuple(["JS 셈(%s · node)" % CALC if x else "파이썬 판 값" for x in js] +
+                                         [" · 셈 파일 바뀜" if all(js) and open(os.path.join(ea, CALC), "rb").read() != open(os.path.join(eb, CALC), "rb").read() else ""]))
+        if any(js) and not os.path.exists(NODE):
+            print("못 잼 — node 가 없음(%s)" % NODE)
+            return 2
         print("\n견주는 것 — 저장된 판을 읽을 때의 셈(사는 차례 · 산 값 · 칩 시각)뿐 · 판 짓는 셈(저장하기 전 셈 · 다시 짓기 · 장중 고리)은 못 봄"
               "(견줌 서버는 사본을 읽기만 · 개념정의 덧 12-01)")
         print("바뀐 줄 = 칸 하나 — 사는 차례 한 줄 · 조합 종목 한 줄 · 종목마다 산 값 · 산 시각 · 산 차례 · 칩 시각 칸 하나씩(종목 수가 아님 · qa 덧 12-01)")
@@ -301,7 +374,13 @@ def main():
                 if A is None or B is None:
                     bad.append("%s(판 없음 %s)" % (d, "전" if A is None else "후"))
                     continue
-                lines = compare(d, A, B)
+                try:
+                    J = [run_calc(tmp, dd, calc_input(p, d, X)) if x else None
+                         for x, dd, p, X in zip(js, (ea, eb), (pa, pb), (A, B))]
+                except Exception as e:
+                    bad.append("%s(%s)" % (d, str(e)[:120]))
+                    continue
+                lines = compare(d, A, B, J[0], J[1])
                 total += len(lines)
                 print("\n%s — 바뀐 줄 %d · %.1f초" % (d, len(lines), time.time() - t))
                 for ln in lines:
