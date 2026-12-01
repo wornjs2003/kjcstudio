@@ -1153,6 +1153,18 @@ function paint0(d) {
   fit2row($('dt-box').querySelector('.dt-2row'));
 }
 
+// 가로 막대 — 표 상자(dt-box)의 가로 막대는 감추고, 그 아래에 움직이는 칸 폭만 한 막대를 따로 두어 서로 따라 밀림(12-01)
+//   lw · rw — 왼쪽 · 오른쪽에 붙어 안 움직이는 칸 폭(CSS px) · 밀 거리가 없으면 막대를 숨김
+function hBar(sc, lw, rw) {
+  let bar = sc.nextElementSibling && sc.nextElementSibling.classList.contains('dt-hbar') ? sc.nextElementSibling : null;
+  if (!bar) { bar = document.createElement('div'); bar.className = 'dt-hbar'; bar.innerHTML = '<div></div>'; sc.after(bar);
+    let lock = false; const sync = (a, b) => () => { if (lock) return; lock = true; b.scrollLeft = a.scrollLeft; requestAnimationFrame(() => { lock = false; }); };
+    bar.addEventListener('scroll', sync(bar, sc)); sc.addEventListener('scroll', sync(sc, bar)); }
+  const range = sc.scrollWidth - sc.clientWidth, w = Math.max(0, sc.clientWidth - lw - rw);
+  sc.classList.toggle('has-hbar', range > 0); bar.hidden = !(range > 0 && w > 0);
+  bar.style.marginLeft = `${lw}px`; bar.style.width = `${w}px`; bar.firstElementChild.style.width = `${w + range}px`; bar.scrollLeft = sc.scrollLeft;
+}
+
 // 두 줄 표 다 그린 뒤 맞춤(11-20) — ① 윗줄 상자 폭을 칸마다 가장 넓은 것에 맞춰 종목마다 세로가 맞게 ② 옆으로 밀 때 붙는 칸(dt-sl · dt-sr)의 자리
 //   ③ 머리 네 줄이 위에 차례로 붙게(전에는 둘째 줄 top 을 첫 줄 높이로 — 11-18 재권님 「단타 목록 스크롤하면 칩들이 안보이는 현상」)
 function fit2row(tb) {
@@ -1173,6 +1185,8 @@ function fit2row(tb) {
   sl.forEach((c, i) => { c.style.left = `${L[i]}px`; });
   sr.forEach((c, i) => { c.style.right = `${R[i]}px`; });
   if (nm) tb.style.setProperty('--dt-fx-l', `${nmR}px`);   // 윗줄 상자 묶음은 종목 칸 오른쪽에 붙음
+  if (sc) tb.style.setProperty('--dt-vw', `${sc.clientWidth * k}px`);   // 보이는 폭 — 가로로 밀어도 안 움직이는 줄(미국장 · 묶음 머리)이 이 폭에서 줄바꿈
+  if (sc) hBar(sc, Math.max(0, ...L.map((x, i) => x + sl[i].offsetWidth)), Math.max(0, ...R.map((x, i) => x + sr[i].offsetWidth)));   // 가로 막대는 움직이는 칸(매수가 대비 시간) 아래에만(12-01 재권님 「슬라이드 바가 움지이는곳에만 있으면 되는데」)
   if (sc) sc.scrollLeft = sx;
   let top = 0; tb.querySelectorAll('tr.dt-h').forEach((tr) => { tr.querySelectorAll('th').forEach((th) => { th.style.top = `${top}px`; }); top += tr.offsetHeight; });
 }
