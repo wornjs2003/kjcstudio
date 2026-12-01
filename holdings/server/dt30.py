@@ -1997,10 +1997,11 @@ def combo_buy_fill(proxy, b):
     dead = sorted(c for c in dc if (c in miss) or (opened and rows and not any(c in (r.get("chips") or []) or (r.get("chipTime") or {}).get(c) for r in rows)))
     # 그날 생길 수 없는 칩 — 하루 고정 칩(dayChips · 여는 시각에 정해짐) 중 여는 시각 뒤 판에 한 줄도 없는 것(미국 휴장 날 미국강세처럼) · 그 칩이 든 조합은 그날 고르지 않음(재권님 「가」 11-27 09:3x)
     ups = {t["key"]: t.get("upPct") for t in tab}
-    sel = [(t["key"], t["chips"]) for t in tab if t.get("upPct", 0) >= up and t.get("cnt", 0) >= nn and not set(t["chips"]) & set(dead)]
+    upk = lambda t: t.get("upPct") is not None        # 오른 비율을 못 잰 조합은 고르지 않음 — 「0% 라 문턱 미달」 이 아니라 「못 잼」(단타 리뷰 ③ 11-30 · 표 줄에 upMissing)
+    sel = [(t["key"], t["chips"]) for t in tab if upk(t) and t["upPct"] >= up and t.get("cnt", 0) >= nn and not set(t["chips"]) & set(dead)]
     sel.sort(key=lambda x: -len(x[1]))
     pk["keys"] = [k for k, _ in sel]
-    lsel = [(t["key"], t["chips"]) for t in tab if low is not None and low <= t.get("upPct", 0) < up and t.get("cnt", 0) >= nn and not set(t["chips"]) & set(dead)]
+    lsel = [(t["key"], t["chips"]) for t in tab if low is not None and upk(t) and low <= t["upPct"] < up and t.get("cnt", 0) >= nn and not set(t["chips"]) & set(dead)]
     lsel.sort(key=lambda x: (-len(x[1]), -(ups.get(x[0]) or 0)))
     pk["lowKeys"] = [k for k, _ in lsel]
     if dead:
@@ -2369,7 +2370,7 @@ def _ct_run(proxy, key):
                     # 값 고정 — 이미 남긴 날 표는 칩 룰 · 칩 칸 · 셈 판(src)이 같으면 다시 안 씀: 지난 판 되채움(거래비율 칩 시각 채우기 같은)으로 표가 낮에 다시 세어져
                     # 고른 조합이 바뀌던 것(11-27 12:11 · 0 → 2) — 재권님 「칩에 걸리는 것들로 인한 갯수나 보여지는 목록만 달라져야해」 → 「응 만들어」(11-30 07:5x) · 칩 룰 · 칸이 바뀌면 다시 씀
                     conn.executemany("INSERT OR REPLACE INTO dt30_combo_day (day, sig, at, used, body, src) VALUES (?,?,?,?,?,?)",
-                                     [(d, val["sig"], val["at"], json.dumps(u), json.dumps(rws, ensure_ascii=False), src) for d, rws, u in snaps if u and (src is None or have.get(d) != src)])
+                                     [(d, val["sig"], val["at"], json.dumps(u), json.dumps(rws, ensure_ascii=False), src) for d, rws, u in snaps if u and (d not in have if PAST_FROZEN else (src is None or have.get(d) != src))])   # PAST_FROZEN — 남긴 날 표는 덮지 않고 없는 날만 더함(12-01 · 11-30 21:14 전 날 덮어 지난 판 고른 조합이 바뀌었음)
     except Exception as e:
         print("  [단타 30] 칩 조합 표 못 셈 — %s" % proxy.safe_message(e, 120), flush=True)
     finally:
@@ -2396,7 +2397,9 @@ def combo_table(proxy):
                 threading.Thread(target=_ct_run, args=(proxy, key), daemon=True, name="dt30-combo").start()
     v = _ctab["val"] or {"rows": [], "used": [], "untimed": 0, "rowsN": 0, "sig": None, "at": None}
     up, nn = combo_pick()
-    rows = [dict(x, sel=bool(up is not None and nn is not None and x.get("upPct", 0) >= up and x.get("cnt", 0) >= nn)) for x in (v.get("rows") or [])]   # 서버가 고른 조합(문턱 넘음 · 11-26 「70%이상만」 · 칸이 비면 안 고름)
+    rows = [dict(x, sel=bool(up is not None and nn is not None and x.get("upPct") is not None and x["upPct"] >= up and x.get("cnt", 0) >= nn),
+                 **({"upMissing": "오른 비율 못 잼 — 문턱 미달이 아님(고르지 않음)"} if x.get("upPct") is None else {}))
+            for x in (v.get("rows") or [])]   # 서버가 고른 조합(문턱 넘음 · 11-26 「70%이상만」 · 칸이 비면 안 고름)
     meta = {"sig": v.get("sig"), "at": v.get("at"), "busy": bool(stale), "comboDef": {"n": COMBO_N, "tp": list(COMBO_TP), "sl": list(COMBO_SL), "subMax": CT_SUB_MAX, "ver": COMBO_VER, "up": up, "pickN": nn},
             "note": "굳은 판 전부로 조합마다 건수(cnt) · 날 수 · 오른 비율(upPct · 판 마지막 시각 값 ÷ 산 값) · 평균(avg %) · 익절 × 손절 평균 수익률(res) · 오른 비율(resUp)(1분봉 있는 건만 · resN) · "
                     "조합은 화면 comboLoad 와 같은 셈 · chips 는 서버 칩 이름(화면이 이름 바꾸고 제 칸 차례로 key 다시 지음) · sig 는 셈 칸(chipOff · subOff · chipCols · chipKnown) 글자 — 화면 chipSig 와 다르면 화면이 셈 · "
@@ -3523,11 +3526,16 @@ def track(proxy, cfg, b, hhmm, late):
 #   매수가     09:05 봉 시가(09:06 값에 가장 가까운 쌓인 값) · pct 는 앞 거래일 종가 대비 · 현재상승은 그 값이 09:00 시가보다 now_rise_pct() 이상
 #   시가총액 · 섹터 · 시장은 지금 값이다(그날 값 기록이 없다)
 # 5분봉이 쌓인 종목은 순위 목록(코스피 200 · 코스닥 150) 둘레뿐이다 — 그 밖 종목은 칩에 못 든다
+PAST_FROZEN = True            # 지난 판은 있으면 다시 짓거나 덮지 않는다 — 없는 날만 새로 짓는다(룰 지문 · 문턱 · 공식 판이 바뀌어도) · 재권님 「서버가 그날그날 내려받는 정보는 … 수정되면 안된다 … 지우는것도 절대 안된다」(11-30 16:0x) · 「어제저녁이랑 셈이 같아야해」(12-01 08:4x — 11-30 21:35~21:47 지난 판 통째 다시 지어 덮어 달 합계가 바뀜) · 셈은 읽을 때 그때 룰 탭 값으로
 BACKFILL_DAYS = 30            # 되채울 거래일 수 — 「지난 30일」 · 보관(DAYS_KEEP)과 갈랐다(11-20 — 보관을 1년으로 늘려도 지난 날 되채움이 한꺼번에 250일로 늘어 KIS 를 몰아 쓰지 않게)
 JOINT_TOP = 30                # 「매수」 어림 — 외 · 기 순매수 합 상위 몇
 VI_PROBE_PCT = 3.0            # 지난 날 VI 를 KIS 에 물을 종목 — 09:00 · 09:05 봉 고가가 앞 거래일 종가보다 이 % 이상(동적 VI 가장 낮은 문턱 · 코스피200 3%)
 QUIET = ((7, 30), (20, 10))   # 되채우기(VI 를 KIS 에 묻는다)를 안 하는 때 — 장 전 · 장중 · 넥장(20:00)까지 KIS 몫을 안 쓴다
 VI_WORKERS = 6                # VI 를 겹쳐 묻는 수
+DAY_IX = "CAST(substr(ts, 1, 8) AS INTEGER) = ?"   # 그날 봉만 묻는 조건(값은 int(날)) — 서버 색인 idx_candles_day(kis_proxy SCHEMA)를 이 식으로만 탄다
+                              # 종목 없이 그날 5분봉 전부를 묻는 다시 짓기 물음에만 붙인다 — 종목을 넣은 물음은 옛 색인 그대로(qa 11-30 21:0x 찾음 ·
+                              # 식 없는 (기간 · 시각) 색인은 종목 물음까지 가져가 판 첫 짓기가 느려졌다 — 재권님 「응 해」 20:4x)
+                              # 식을 CAST 로 감싼 까닭 — 다른 물음이 쓰는 「substr(ts, 1, 8)」 그대로면 종목을 준 물음도 이 색인을 골라 오늘 판이 3초 → 8초(사본 잼 21:1x)
 # 서버가 뜨면 QUIET 와 상관없이 이번 주(월요일부터 어제까지) 거래일을 먼저 채운다 — 재권님 「어제랑 어그제라도 먼저 넣어노라고해」 → 「이번주꺼만 넣어줘」(11-12 08:4x) · 하루 VI 묻기 150번 남짓 · 사본 DB 로 두 날 65초
 RECENT_SKIP = ((7, 59), (8, 3))  # 그래도 이때는 미룬다 — BUY_AT 굳힘이 밀리지 않게
 
@@ -3564,9 +3572,9 @@ def past_vol_chip(proxy, day, prev, bars, cap, small, put):
         return {}
     pvol = {}
     with proxy.db_conn() as conn:
-        for code, ts, v in conn.execute("SELECT code, ts, volume FROM candles WHERE period = '5m' AND ts >= ? AND ts <= ?",
-                                        (prev + slots[0][1], prev + slots[-1][1])):
-            pvol.setdefault(code, {})[ts[8:12]] = v or 0
+        for code, ts, v in conn.execute("SELECT code, ts, volume FROM candles WHERE period = '5m' AND " + DAY_IX + " AND ts >= ? AND ts <= ?",
+                                        (int(prev), prev + slots[0][1], prev + slots[-1][1])):
+            pvol.setdefault(code, {})[ts[8:12]] = v   # 거래량 빈 봉은 None 그대로 — 아래에서 「빠진 칸」(pgap)으로(0주로 더하면 분모가 작아져 헐겁게 걸림 · 단타 리뷰 ② 11-30)
     try:
         fl = company_profile.floats()
     except Exception:
@@ -3585,10 +3593,10 @@ def past_vol_chip(proxy, day, prev, bars, cap, small, put):
                 vc += b[3] or 0
                 val += (b[2] or 0) * (b[3] or 0)
             if pd:
-                if phm in pd:
+                if pd.get(phm) is not None:
                     pc += pd[phm]
                 else:
-                    pgap = True
+                    pgap = True                        # 봉이 없거나 거래량이 빈 봉
             at = "%02d:%02d" % divmod(int(hm[:2]) * 60 + int(hm[2:]) + BAR_MIN, 60)
             if "거래비율급증" not in got and pd and not pgap and pc > 0 and vc / pc * 100 >= p_pct:
                 got.add("거래비율급증")
@@ -3654,8 +3662,8 @@ def vol_past_attach(proxy, day, b):
     with proxy.db_conn() as conn:
         bars = {}
         for code, ts, o, h, c, v in conn.execute(
-                "SELECT code, ts, open, high, close, volume FROM candles WHERE period = '5m' AND ts >= ? AND ts <= ?",
-                (day + "0800", day + "1400")):
+                "SELECT code, ts, open, high, close, volume FROM candles WHERE period = '5m' AND " + DAY_IX + " AND ts >= ? AND ts <= ?",
+                (int(day), day + "0800", day + "1400")):
             if code in codes:
                 bars.setdefault(code, {})[ts[8:12]] = (o, h, c, v)
     if not bars:
@@ -3686,6 +3694,8 @@ def vol_past_sweep(proxy, today):
     for d in days(proxy):
         if d > today:
             continue
+        if PAST_FROZEN and d < today:
+            continue                                   # 있는 지난 판은 그대로(PAST_FROZEN · 12-01)
         got = _load(proxy, d)
         if not got or (d == today and not got[0].get("closed")):
             continue                                   # 오늘 판은 닫힌 뒤(14:00 칸) 한 번 — 10:30 까지 쌓인 봉으로 칩 시각을 채우고, 그 뒤는 vol_live_attach 가 나오는 대로
@@ -3783,16 +3793,16 @@ def rebuild(proxy, day, prev, cfg=None):
     with proxy.db_conn() as conn:
         bars = {}
         for code, ts, o, h, c, v in conn.execute(
-                "SELECT code, ts, open, high, close, volume FROM candles WHERE period = '5m' AND ts >= ? AND ts <= ?",
-                (day + "0800", day + S("1400"))):
+                "SELECT code, ts, open, high, close, volume FROM candles WHERE period = '5m' AND " + DAY_IX + " AND ts >= ? AND ts <= ?",
+                (int(day), day + "0800", day + S("1400"))):
             bars.setdefault(code, {})[ts[8:12]] = (o, h, c, v)
         if not any(S("0900") in b for b in bars.values()):
             return None
         pv = {r[0]: r for r in conn.execute("SELECT code, name, close, pct, vol FROM auto_watch_day WHERE day = ?", (prev,))}
         pbar = {}                                          # 앞 거래일 종가를 auto_watch_day 에 없는 종목(대상 밖 작은 종목 · VI 가 잦다)은 앞 날 정규장 끝(market_hours.REG_CLOSE)까지 끝난 마지막 5분봉 종가로
         rc = int(market_hours.REG_CLOSE[:2]) * 60 + int(market_hours.REG_CLOSE[2:])
-        for code, ts, c in conn.execute("SELECT code, ts, close FROM candles WHERE period = '5m' AND ts >= ? AND ts < ? ORDER BY ts",
-                                        (prev + "%02d%02d" % divmod(rc - 30, 60), prev + market_hours.REG_CLOSE)):
+        for code, ts, c in conn.execute("SELECT code, ts, close FROM candles WHERE period = '5m' AND " + DAY_IX + " AND ts >= ? AND ts < ? ORDER BY ts",
+                                        (int(prev), prev + "%02d%02d" % divmod(rc - 30, 60), prev + market_hours.REG_CLOSE)):
             if c:
                 pbar[code] = c
         inv = conn.execute("SELECT code, row FROM investor_daily WHERE date = ?", (prev,)).fetchall()
@@ -4042,7 +4052,9 @@ def _past_trade(proxy, day, prev, rows):
                 for code, c, v in conn.execute(
                         "SELECT code, close, volume FROM candles WHERE period = '5m' AND ts >= ? AND ts < ? AND code IN (%s) ORDER BY ts" % ",".join("?" * len(codes)),
                         [d + market_hours.REG_OPEN, d + market_hours.REG_CLOSE] + codes):
-                    t = tot.setdefault((d, code), [0, 0.0, None])
+                    t = tot.setdefault((d, code), [0, 0.0, None, False])
+                    if v is None:
+                        t[3] = True                    # 거래량 빈 봉 — 그날 합은 못 잼(0 으로 더하지 않음 · 단타 리뷰 ② 11-30)
                     t[0] += v or 0
                     t[1] += (c or 0) * (v or 0)
                     if c:
@@ -4057,6 +4069,7 @@ def _past_trade(proxy, day, prev, rows):
         fl, turnover = {}, None
     for r in rows:
         a, p = tot.get((day, r["code"])), tot.get((prev, r["code"]))
+        a, p = (None if a and a[3] else a), (None if p and p[3] else p)   # 빈 봉이 섞인 날은 「봉이 없는 종목」 과 같게 null
         av, aa = (a[0], round(a[1] / 1e8, 1)) if a else (None, None)
         pv, pa = (p[0], round(p[1] / 1e8, 1)) if p else (None, None)
         r.update(accVol=av, accValue=aa, prevDayVol=pv, prevDayValue=pa, prevSameVol=pv, prevSameSrc="5m" if p else None,
@@ -4096,6 +4109,8 @@ def m1_fill(proxy, cfg, limit=BACKFILL_DAYS):
     받아 봤는데 빈 종목(정지 등)은 표를 남겨 다시 안 묻는다."""
     today = _now().strftime("%Y%m%d")
     n = 0
+    if PAST_FROZEN:
+        return 0                                       # 있는 지난 판에 여는 값을 채워 덮어 저장하지 않음(PAST_FROZEN · 12-01) — 오늘 판은 장중에 쌓음
     for day in [d for d in days(proxy) if d < today][:limit]:
         got = _load(proxy, day)
         if not got or not got[0].get("rows"):
@@ -4383,7 +4398,7 @@ def past_span_fill(proxy, day, b):
         if prev:
             po = OPEN_AT[0] * 60 + OPEN_AT[1] + late_min(proxy, day=prev)
             for code, ts, op, cl, v in conn.execute(q, ["5m", prev + _hhmm(po).replace(":", ""), prev + _hhmm(po + c - o).replace(":", "")] + codes):
-                p5.setdefault(code, {})[int(ts[8:10]) * 60 + int(ts[10:12]) - po + o] = v or 0
+                p5.setdefault(code, {})[int(ts[8:10]) * 60 + int(ts[10:12]) - po + o] = v   # 빈 봉은 None — 아래 gap 으로(단타 리뷰 ② 11-30)
     hh = lambda m: _hhmm(m)
     src = {}
 
@@ -4436,7 +4451,7 @@ def past_span_fill(proxy, day, b):
                 seq, gap = [], False
                 for m, _o, _cl, v in bs:
                     vc += v
-                    if m in pv and not gap:
+                    if pv.get(m) is not None and not gap:
                         pc += pv[m]
                     else:
                         gap = True
@@ -4481,14 +4496,14 @@ def min_series(proxy, day, codes):
             pp, pt = pre_flow._pre_open_min(proxy, prev), pre_flow._pre_open_min(proxy, day)   # 프리장 분은 프리장 연 뒤 몇 분째 · 정규장 분은 정규장 연 뒤 몇 분째(prev_vols_at 과 한 셈 · 개념정의 덧 11-26)
             for code, ts, _cl, v in conn.execute(q, [prev + hm(pre0), prev + hm(po + c - o)] + list(codes)):
                 pm = m4(ts[8:12])
-                pv.setdefault(code, []).append((pm - pp + pt if pm < po else pm - po + o, v or 0))
+                pv.setdefault(code, []).append((pm - pp + pt if pm < po else pm - po + o, v))   # 빈 봉은 None — 그 뒤 앞 날 누적은 못 잼(단타 리뷰 ② 11-30)
     out = {}
     for code, bars in cur.items():
         f, acc = fl.get(code), 0
         pc = []
         s = 0
         for t, v in pv.get(code, []):
-            s += v
+            s = None if s is None or v is None else s + v   # 빈 봉이 나오면 그 뒤 누적은 null(0 으로 더하지 않음)
             pc.append((t, s))
         pc.sort(key=lambda x: x[0])                    # 프리장만 더 옮겨진 날 옮긴 분 차례가 뒤섞임 — 고르는 줄이 차례대로 훑게(개념정의 덧 11-26)
         T, P, V, R, PV = [], [], [], [], []
@@ -4526,6 +4541,9 @@ def backfill(proxy, today, limit=BACKFILL_DAYS, since=None, today_too=False):
     for d in days(proxy):                              # 관심 없이 세어 둔 되채운 날(watchSrc 칸 전)은 한 번 다시 센다(11-12 「응」)
         got = _load(proxy, d, strict=True)            # 못 읽으면 되채우기 통째 멈춤 — 판 없음으로 보고 다시 지어 덮지 않게(단타 리뷰 ②)
         m = (got[0].get("meta") or {}) if got else {}
+        if got and PAST_FROZEN and d < today:
+            have.add(d)                                # 있는 지난 판은 그대로(PAST_FROZEN)
+            continue
         stale = got and (m.get("capMinEok") != cap_min_eok() or (not m.get("allRows") and d < ALL_ROWS_SINCE))   # 문턱이 바뀐 판 · 줄을 자르던 옛 판(라이브로 굳힌 날 포함)은 한 번 다시 센다
                                                        # — 그 뒤 라이브 판(allRows 없음)은 날마다 다시 짓지 않는다(개념정의 덧 11-23 · 장중 기록을 어림 판으로 덮지 않게)
         lm = m.get("lateMin") if isinstance(m.get("lateMin"), int) else 0
@@ -4569,6 +4587,8 @@ def backfill(proxy, today, limit=BACKFILL_DAYS, since=None, today_too=False):
             _redo_gone(proxy, d, b)
             _store(proxy, b)
             n += 1
+    if PAST_FROZEN:                                    # 있는 지난 판에 지문 찍기 · 공식 채우기 · 장중 값 되돌리기로 덮어 저장하지 않음 — 새로 지은 날은 위에서 지을 때 다 채움
+        base = []
     for d in base:                                     # 지문만 찍기
         got = _load(proxy, d)
         if got and not (got[0].get("meta") or {}).get("ruleSig"):
@@ -4576,6 +4596,8 @@ def backfill(proxy, today, limit=BACKFILL_DAYS, since=None, today_too=False):
             got[0]["meta"]["ruleSigBase"] = True       # 지문이 생긴 날(11-26) 찍음 — 그때 룰로 지었는지는 모름
             _store(proxy, got[0])
     for d in days(proxy)[:limit]:                      # 칩 시각 공식(CF_VER)을 남은 판마다 한 번 — 기록이 없던 칩도 시각을 갖게(11-23 19:0x 「공식도 있어야해」)
+        if PAST_FROZEN and d < today:
+            continue                                   # 있는 지난 판은 그대로(PAST_FROZEN) — 오늘 판(닫힌 뒤 돈몰림 · 칩 시각 공식 · 장중 값 되돌리기)은 돈다(개념정의 검수 12-01)
         got = _load(proxy, d)
         m = (got[0].get("meta") or {}) if got else {}
         if got and m.get("liveBefore") and not m.get("liveMerged"):
@@ -4650,7 +4672,11 @@ def _nx_1m(proxy, cfg, code, day, hhmm):
         t = str(r.get("stck_cntg_hour") or "")[:4]
         if r.get("stck_bsop_date") != day or not (nxt_pre.PRE_FROM <= t <= hhmm):
             continue
-        vol += proxy._num(r.get("cntg_vol"), int) or 0
+        cv = proxy._num(r.get("cntg_vol"), int)
+        if cv is None:
+            vol = None                                 # 체결량 빈 줄 — 그 시각까지 거래량 못 잼(0 으로 안 더함 · 단타 리뷰 ② 11-30)
+        elif vol is not None:
+            vol += cv
         if last is None or t > last[0]:
             last = (t, proxy._num(r.get("stck_prpr"), int))
     return (last[1] if last else None), vol
@@ -4699,8 +4725,14 @@ def nx_fill(proxy, cfg, day, hm):
     q = nx_quotes(proxy, cfg, [r["code"] for r in b["rows"]], day, hm)
     if q is None:
         return None
+    asked = {r["code"] for r in b["rows"]}
+    got = _load(proxy, prev[0])                        # 값을 받는 동안 그 판이 바뀌었을 수 있음 — 들고 있던 판으로 덮지 않고 지금 판을 다시 읽어 nx 칸만 더함(12-01 10:14 되돌린 11-30 판을 재시작 전 판으로 덮음 · 받은 정보 룰 11-30)
+    if not got or (got[0].get("meta") or {}).get("nxDay") == day:
+        return 0
+    b = got[0]
     for r in b["rows"]:
-        r["nx"] = q.get(r["code"]) or {"day": day, "px": None, "src": None, "vol": None}
+        if r["code"] in asked:                         # 물은 종목만 — 새로 든 줄은 물은 적이 없어 칸을 안 만듦
+            r["nx"] = q.get(r["code"]) or {"day": day, "px": None, "src": None, "vol": None}
     b["meta"].update(nxAt="%02d:%02d" % NX_AT, nxDay=day,
                      nxNote="nx — 다음 거래일 넥스트레이드 %02d:%02d 값(src now = 그때 현재가 · 1m = 그날 그 시각까지의 1분봉 마지막 종가) · 거래가 없거나 못 받으면 px null" % NX_AT)
     _store(proxy, b)
@@ -5188,8 +5220,15 @@ def _buy_order(proxy, b, hm=None, inplace=False):
         l4 = "%02d%02d" % lim
         return _live_at(r, ct, cs, l4), _nth_live(r, ct, cs, need, l4)   # 칩 N개가 동시에 붙어 있던 첫 순간 · 기준 시각에 붙어 있던 칩(11-25 칩 빠진 시각)
 
-    got = []
+    rise_s = _rise_send(proxy, day, rows, o, now_m)   # 굳히는 시간까지의 상승률 — 이미 쌓인 1분봉으로만(장중 지금 값을 안 씀 · 언제 다시 셈해도 같은 차례)
+    if inplace:
+        for r in rows:
+            r["riseSend"] = rise_s.get(r["code"])          # 화면이 같은 값을 보임(저장 안 함 · 읽는 길만)
+    got, seen = [], set()
     for r in rows:
+        if r["code"] in seen:
+            continue                                   # 판 줄과 빠진 줄에 같은 종목이 함께 있는 날 — 한 번만(11-26 코스맥스 두 번 · 12-01)
+        seen.add(r["code"])
         _, T = nth(r, divmod(R - 1, 60))               # R 전(그 분 포함 안 함)에 N번째 칩
         if not T:
             continue
@@ -5206,9 +5245,13 @@ def _buy_order(proxy, b, hm=None, inplace=False):
         px = (r.get("buy930") or {}).get("px")
         if px is None and r.get("chipPx") is not None and ((bb.get("meta") or {}).get("chipPx") or {}).get("ok") and tm_ > o + 1:
             continue                                   # 칩 찬 분 1분봉이 아직 안 굳음(장중) · 그 분 봉이 없음(지난 판) — 정확한 산 값이 생기면 그때 정하고 알림(재권님 「가인데 1분으로 해줘」 · qa 덧 11-25 — 전에는 값 없이 먼저 보내 tgBuy.px 가 비고 「팔 때」 가 개장 1분 값을 기준으로 봄)
-        got.append((tm_, r.get("rank") or 1e9, r, {"kind": "찬", "at": _hhmm(max(dec - 1, tm_)), "chipAt": _hhmm(tm_), "turn": tv, "rise": None, "px": px}))
-    got.sort(key=lambda x: (x[0], x[1]))
-    out = [(x[2], x[3]) for x in got]
+        rs = rise_s.get(r["code"])
+        got.append(((tm_, -(rs if rs is not None else -1e9), -(r.get("cap") or 0), r["code"]), r,
+                    {"kind": "찬", "at": _hhmm(max(dec - 1, tm_)), "chipAt": _hhmm(tm_), "turn": tv, "rise": rs, "px": px}))
+    got.sort(key=lambda x: x[0])                       # ① 칩 N개 찬 때 ② 굳히는 시간까지 상승률 높은 순 ③ 시가총액 큰 순 ④ 종목 코드 — 판 순위(장중 지금 값)를 안 씀
+                                                       # (재권님 「내가 시간 지정하면 그걸 바탕으로 정열이 되면 되는데. 만들어봐」 12-01 10:1x — 같은 08:00 에 찬 종목들이 판 순위로 갈려 장중 계속 바뀌었음)
+    out = [(x[1], x[2]) for x in got]
+    bb.setdefault("meta", {})["_comboFull"] = [dict({"code": r["code"], "name": r.get("name"), "order": i}, **info) for i, (r, info) in enumerate(out, 1)]   # 종목 수로 자르기 전 차례 — 화면이 이 차례를 그대로 씀
     if need > 1 and _set_val("fill") is True and len(out) < fn and now_m >= R + 1:
         have = {r["code"] for r, _ in out}
         cand, wait = [], False
@@ -5244,6 +5287,30 @@ def _buy_order(proxy, b, hm=None, inplace=False):
             pick.sort(key=lambda x: x[:3])
             out += [(x[3], x[4]) for x in pick[:fn - len(out)]]
     return _buy_cap(out), R
+
+
+def _rise_send(proxy, day, rows, o, now_m):
+    """{code: 여는 시각 시가 → 「종목 굳히는 시간」(여는 시각 + sendMin) 앞 1분봉 종가 상승률 %} — 그 분이 아직 안 끝났으면 {}.
+    값은 쌓인 1분봉(_m1_px · 거래량 0 채움 봉은 건너뜀) · 시가는 여는 분 1분봉 시가 먼저 · 없으면 줄의 open
+    (판에서 빠졌다 다시 든 줄은 open 이 다시 든 때 값이라 차례가 흔들렸음 — 두산에너빌리티 12-01 10:09 · 2.96 → −0.41%)."""
+    n = send_min()
+    if now_m < o + n + 1 or not rows:
+        return {}
+    codes = [r["code"] for r in rows]
+    try:
+        with proxy.db_conn() as conn:
+            cl = _m1_px(conn, day, codes, day + _hhmm(o + n - 1).replace(":", ""), "close")
+            op = _m1_px(conn, day, codes, day + _hhmm(o).replace(":", ""), "open")
+    except Exception as e:
+        print("  [단타 30] 굳히는 시간 상승률 못 읽음 — %s" % proxy.safe_message(e, 120), flush=True)
+        return {}
+    out = {}
+    for r in rows:
+        c = r["code"]
+        o0 = op.get(c) or (r.get("open") if isinstance(r.get("open"), (int, float)) and r.get("open") > 0 else None)
+        if cl.get(c) and o0:
+            out[c] = round((cl[c] / o0 - 1) * 100, 2)
+    return out
 
 
 def _buy_cap(out):
@@ -5535,6 +5602,8 @@ def buy_send(proxy, b, hm):
         return _buy_px_fill(proxy, b) or (1 if fz else 0)   # 보내기 창 뒤 — 「매수값 미확인」 으로 보낸 종목 값만 들어오는 대로 채움(새로 보내지는 않음 · 개념정의 덧 11-26)
     if hm < first or hm > o + late:                    # first — 매수 메시지를 처음 보내는 분(여는 시각 + 셈 칸 sendMin · 재권님 11-30 14:1x)
         return 1 if fz else 0                          # 굳힌 것도 저장되게(바뀐 것으로 셈)
+    if hm < first + 1:
+        return 1 if fz else 0                          # 「종목 굳히는 시간」 분이 끝난 뒤부터 — 칩 개수로 사는 날도(그 분 바퀴엔 굳히는 시간 상승률이 아직 없어 시가총액 순으로 보낼 수 있었음 · 개념정의 검수 12-01 10:4x)
     combo_day = _set_val("comboOn") is True
     if combo_day:
         if hm < first + 1 or m.get("buyDoneAt"):
@@ -5863,7 +5932,11 @@ def _view_key(proxy, day):
         d = d.get("data", d) if isinstance(d, dict) else {}
         if not d:
             return None
-        return "%s|%s|%s|%s|%s" % (sv[0] if sv else None, json.dumps(d.get("rules") or {}, sort_keys=True, ensure_ascii=False),
+        rules = json.loads(json.dumps(d.get("rules") or {}))
+        st_ = ((rules.get("dt30") or {}).get("set") or {})
+        for k in _view_light_keys():
+            st_.pop(k, None)                           # 사는 차례에만 닿는 칸은 열쇠에서 뺌 — 바뀌면 들고 있던 판에서 사는 차례 셈만 다시(_view_relight)
+        return "%s|%s|%s|%s|%s" % (sv[0] if sv else None, json.dumps(rules, sort_keys=True, ensure_ascii=False),
                                    json.dumps(list(ct) if ct else None), COMBO_VER, _code_sig())
     except Exception:
         return None
@@ -5895,8 +5968,8 @@ def board_view(proxy, day=None, cfg=None):
         return _board_view(proxy, day, cfg, st)
     finally:
         dt = time.time() - t0
-        if st["hit"] is False or dt > 0.5:
-            print("  [단타 30] 판 읽기 %s %.2f초 %s" % (day or "최근", dt, "다시 셈" if st["hit"] is False else "들고 있음" if st["hit"] else "-"), flush=True)
+        if st["hit"] in (False, "light") or dt > 0.5:
+            print("  [단타 30] 판 읽기 %s %.2f초 %s" % (day or "최근", dt, "다시 셈" if st["hit"] is False else "사는 차례만 다시 셈" if st["hit"] == "light" else "들고 있음" if st["hit"] else "-"), flush=True)
 
 
 def _board_view(proxy, day, cfg, st):
@@ -5913,7 +5986,14 @@ def _board_view(proxy, day, cfg, st):
         if key is not None and today:                  # 그날 판도 들고 있음 — 칩 기록이 늘거나 장중 분이 바뀌면 다시 셈(장중 1분에 한 번 · 장 뒤는 받은 정보가 바뀔 때만 · 재권님 「로딩도 겁나게 쳐 느려」 11-30 17:2x · 오늘 판 읽기 1.6~3.5초 · 다시 뜬 뒤 첫 읽기 51초)
             key += "|" + _today_sig(proxy, day)
         hit = _view["d"].get(day)
+        light = _view_light()
         if key is not None and hit and hit[0] == key:
+            if len(hit) > 2 and hit[2] != light:       # 사는 차례에만 닿는 칸(굳히는 시각 · 종목 수 · 차례 단추 …)만 바뀜 — 판을 처음부터 다시 셈하지 않고 사는 차례 셈만(재권님 「저장을 해도 느린것도 고쳐야지」 11-30 20:3x)
+                st["hit"] = "light"
+                nb = _view_relight(proxy, hit[1])
+                with _view["lock"]:
+                    _view["d"][day] = (key, nb, light)
+                return nb
             st["hit"] = True
             return hit[1]
         st["hit"] = False
@@ -5922,10 +6002,47 @@ def _board_view(proxy, day, cfg, st):
         if b is not None and key is not None and not bad and (today or b.get("meta", {}).get("refreshMs") is None):
             b["meta"]["computedAt"] = _now().strftime("%Y-%m-%d %H:%M:%S")
             with _view["lock"]:
-                _view["d"][day] = (key, b)
+                _view["d"][day] = (key, b, light)
                 for old in sorted(_view["d"])[:-VIEW_KEEP]:
                     _view["d"].pop(old, None)
         return b
+
+
+VIEW_LIGHT = ("sendMin", "top", "ordBy", "buySession", "blueSell", "comboYellow", "comboTop", "sellBar", "feePct")   # 판 셈에서 사는 차례 · 고른 조합 칸(buy_rule_meta · combo_buy_fill)에만 닿는 셈 칸 + 판 셈에 안 닿는 매도 칸(dt30_win.SELL_KEYS) — 판 들고 있기 열쇠 밖
+
+
+def _view_light_keys():
+    import dt30_win
+    return VIEW_LIGHT + tuple(getattr(dt30_win, "SELL_KEYS", ()))
+
+
+def _view_light():
+    """가벼운 칸 지금 값 글 — 바뀌면 사는 차례 셈만 다시."""
+    try:
+        import dt30_win
+        s_ = dt30_win._set(live=True) or {}
+        return json.dumps({k: s_.get(k) for k in _view_light_keys()}, sort_keys=True, ensure_ascii=False, default=str)
+    except Exception:
+        return None
+
+
+def _view_relight(proxy, b):
+    """들고 있던 판(여럿이 같이 씀 · 안 고침)의 사본에 사는 차례 · 고른 조합만 지금 셈 칸으로 다시 셈 — board() 의 그 두 단계와 같은 차례(buy_rule_meta → combo_buy_fill)."""
+    import copy
+    bb = copy.deepcopy(b)
+    for r in (bb.get("rows") or []) + ((bb.get("meta") or {}).get("outRows") or []):
+        r.pop("buyRule", None)
+    bb.get("meta", {}).pop("buyRule", None)
+    try:
+        buy_rule_meta(proxy, bb)
+    except Exception as e:
+        print("  [단타 30] 매수 룰 차례 못 셈 — %s" % proxy.safe_message(e, 120), flush=True)
+    try:
+        combo_buy_fill(proxy, bb)
+    except Exception as e:
+        print("  [단타 30] 고른 조합 못 셈 — %s" % proxy.safe_message(e, 120), flush=True)
+    bb["meta"]["computedAt"] = _now().strftime("%Y-%m-%d %H:%M:%S")
+    return bb
 
 
 def _view_warm(proxy):
