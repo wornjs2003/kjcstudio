@@ -5080,7 +5080,7 @@ def send_top(proxy, b, head=""):
 
 
 # ── 매수 룰 — 서버 한 곳 (2026-11-24 재권님 · 시황분석1 「매수 룰 정의」 1f47da7 「응 이게 맞아 이대로 만들어줘」 17:5x · 개발2 안 「응」 18:1x) ──
-#  1 기준 시각 R = 여는 시각 + ruleMin 분(셈 칸 rules.dt30.set.ruleMin · 5~30 · 빈칸 5) — 늦게 연 날은 여는 시각이 밀려 저절로 뒤
+#  1 기준 시각 R = 여는 시각 + sendMin 분(「종목 굳히는 시간」 · 3~10 · 빈칸 3 · ruleMin 칸은 12-01 없앰) — 늦게 연 날은 여는 시각이 밀려 저절로 뒤
 #  2 R 전에 칩 N개(셈 칸 minChip · buy_need)가 찬 종목 — 찬 순간(N번째 칩 시각 T) 그 분 유통 대비 거래(rows[].turnMin · T 직전에 끝난 1분 값)가
 #    turnMin % 이상이면 「○○ 매수하세요」 · 못 잰 종목은 안 삼(재권님 「유통대비 거래에 안걸리면 목록에 안나와야해」 → 「가」)
 #  3 R 에 — 2번 종목이 상위 ( )종목(top)에 모자라면 모자란 만큼 칩이 하나 모자란(N−1) 종목 중(채움 켬 · N > 1)
@@ -5619,7 +5619,7 @@ def send_window(proxy, day, b=None):
 
 
 def buy_send(proxy, b, hm):
-    """여는 시각부터 기준 시각 + BUY_SEND_LATE 분까지 — 매수 룰(buy_order)로 새로 정해진 종목을 meta.tgTop 에 더하고(meta.tgBuy 에 차례 · 시각 · 찬/채움) 텔레그램 한 통씩 → 더한 수."""
+    """여는 시각부터 굳히는 시간(조합 날 9시 30분) + BUY_SEND_LATE 분까지 — 매수 룰(buy_order)로 새로 정해진 종목을 meta.tgTop 에 더하고(meta.tgBuy 에 차례 · 시각 · 찬/채움) 텔레그램 한 통씩 → 더한 수."""
     fz = buy_set_freeze(proxy, b, hm)                         # 9시 1분 그때 셈 칸 기록(meta.buySet) — 셈은 늘 지금 값(재권님 「나」 11-30)
     o, first, end = send_window(proxy, b["day"], b)
     late = end - o
