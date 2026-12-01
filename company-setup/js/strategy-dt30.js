@@ -132,9 +132,9 @@ let calcD = null;
 let RC_ON = false;   // 이 날 셈이 미리 보기 「초반상승 + 가벼운 시총」 차례인가 — 판 묶음을 서버 차례(산 종목 / 그 밖) 둘로만 가름
 const curD = () => calcD || st.data;
 const DM = () => (curD() && curD().meta) || {};
-// 「확정」 단추 범위 — 1~10분(12-01 재권님 「1분부터 10분까지」) · 서버 판 meta.buyRule.sendMinLo · sendMinHi 가 그보다 좁으면(개발1 서버 하한 3) 1분 · 2분은 서버가 기본값으로 셈 — 서버 하한을 1 로 내리는 것은 개발1 카드
-const SEND_MIN_FB = [1, 10];   // 「확정」 단추 1~10분 — 12-01 재권님 「1분부터 10분까지」 · 서버 범위가 이보다 넓으면 서버 값
-const sendMinRng = () => { const B = DM().buyRule || {}, lo = Number(B.sendMinLo), hi = Number(B.sendMinHi), [a, b] = SEND_MIN_FB; return Number.isInteger(lo) && Number.isInteger(hi) && lo >= 1 && hi >= lo ? [Math.min(lo, a), Math.max(hi, b)] : SEND_MIN_FB; };
+// 「확정」 단추 범위 — 서버 판 meta.buyRule.sendMinLo · sendMinHi 그대로 · 재권님 「1분부터 10분까지」(12-01)는 서버 하한 1 고침(개발1)이 범위를 내주면 저절로 따라감
+const SEND_MIN_FB = [1, 10];   // 서버 값이 없는 판에서만 — 「확정」 단추 1~10분(12-01 재권님 「1분부터 10분까지」) · 서버가 주면 안 씀
+const sendMinRng = () => { const B = DM().buyRule || {}, lo = Number(B.sendMinLo), hi = Number(B.sendMinHi); return Number.isInteger(lo) && Number.isInteger(hi) && lo >= 1 && hi >= lo ? [lo, hi] : SEND_MIN_FB; };   // 범위 주인은 서버 한 곳(dt30.SEND_MIN_LO · HI) — 화면이 넓히지 않음(12-01 개념정의 검수)
 const sendMinIn = (v) => { const [lo, hi] = sendMinRng(), n = Number(v); if (!Number.isFinite(n) || n <= 0) return null; if (n >= lo && n <= hi) return n; const d = Number(SELL_DEF.sendMin); return Number.isInteger(d) && d >= lo && d <= hi ? d : lo; };   // 범위 밖 저장값(옛 1분 등)은 서버처럼 기본값으로 — 서버 dt30._set_int 가 범위 밖이면 기본(meta.sellDef.sendMin)을 씀(12-01 창구 · 개념정의) · 기본을 못 받으면 하한
 const sendMinBtns = () => { const [a, b] = sendMinRng();
   let h = ''; for (let n = a; n <= b; n++) h += `<button type="button" class="kh-chip" data-sendmin="${n}" aria-label="여는 시각 + ${n}분">${n}분</button>`; return h; };
