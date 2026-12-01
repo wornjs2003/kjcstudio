@@ -1188,14 +1188,6 @@ const dayData = {};
 //   받는 중인 날은 그 약속을 같이 기다림 · 받은 판은 dayData 에 남음(전과 같음)
 const dayProm = {};
 const dayGet = (d) => (dayData[d] !== undefined ? Promise.resolve(dayData[d]) : dayProm[d] || (dayProm[d] = (async () => { try { const r = await fetch(`${API}?day=${d}`, { cache: 'no-store' }); const j = r.ok ? await r.json() : null; dayData[d] = j && j.data && j.data.day === d ? renameChips(j.data) : null; } catch (e) { dayData[d] = null; } finally { delete dayProm[d]; } return dayData[d]; })()));
-// 달 합계용 가벼운 판 — 서버 매수 차례에 든 종목만 봉(1분봉)을 싣고 나머지 줄은 봉을 뺀 판(서버 ?bars=buy · meta.barsFor · 11-30 재권님 「사야할 ()종목의 오늘정보만 먼저 보내고 그걸 그린다 … 어제 … 그저께 … 순차로」 · 개발3)
-//   셈은 같은 calc — 화면이 고른 종목(산 종목 · 그 앞에서 건너뛴 줄)이 봉 없는 줄이면 봉이 든 판(dayGet)을 받아 다시 셈(liteNeedFull) · 그날 판 보기 · 다른 셈은 그대로 dayGet
-const dayLite = {};
-const liteProm = {};
-const liteGet = (d) => (dayData[d] !== undefined ? Promise.resolve(dayData[d]) : dayLite[d] !== undefined ? Promise.resolve(dayLite[d]) : liteProm[d] || (liteProm[d] = (async () => { try { const r = await fetch(`${API}?day=${d}&bars=buy`, { cache: 'no-store' }); const j = r.ok ? await r.json() : null; dayLite[d] = j && j.data && j.data.day === d ? renameChips(j.data) : null; } catch (e) { dayLite[d] = null; } finally { delete liteProm[d]; } return dayLite[d]; })()));
-const liteNeedFull = (D, C) => { const k = D && D.meta && Array.isArray(D.meta.barsFor) ? new Set(D.meta.barsFor) : null; if (!k || !C || !Array.isArray(C.rows)) return false;
-  const top = new Set((C.top || []).map((x) => x && x.r)); let last = -1; C.rows.forEach((r, i) => { if (top.has(r)) last = i; });
-  return C.rows.slice(0, Math.max(last + 1, Number(C.n) || 0)).some((r) => !k.has(r.code)) || [...top].some((r) => r && !k.has(r.code)); };
 let monSeq = 0;
 // 합계 기간 (11-18 재권님 「합계 날짜를 내가 지정할 수 있도록 해줘」) — 시작 · 끝 날을 쌓인 날 중에서 고름 · 안 고르면 지금처럼 고른 달 · 「달로」 로 되돌림
 //   고른 기간은 이 브라우저에만 남김(보는 편의 · 공용 값 아님)
@@ -1223,22 +1215,13 @@ async function monthPaint() {
   const my = ++monSeq, ds = (st.byMon ? st.days : R ? st.days.filter((d) => d >= R.from && d <= R.to) : st.days.filter((d) => monOf(d) === st.mon)).slice().sort();
   const ttl = st.byMon ? '달별' : R ? `${dayTxt(R.from)} ~ ${dayTxt(R.to)}` : monTxt(st.mon);
   if (!ds.length) { el.textContent = '—'; return; }
-  const get = (d) => (st.data && st.data.day === d && (st.data.closed !== true || dayData[d] === undefined) ? st.data : dayData[d] !== undefined || st.byMon ? dayData[d] : dayLite[d]);   // 봉이 든 판이 없으면 가벼운 판(liteGet · 달별은 봉이 든 판만) · 지금 보는 날은 따로 안 받았으면 받아 둔 판(st.data)으로 — 장 끝난 오늘 판을 또 받지 않고 맨 먼저 보임(11-30 · 같은 판에 같은 flat930)
+  const get = (d) => (st.data && st.data.day === d && (st.data.closed !== true) ? st.data : dayData[d]);
   const need = ds.filter((d) => get(d) === undefined);
   const dB = (d, inner) => `<button type="button" class="kh-chip dt-dayb${d === st.day ? ' is-active' : ''}" role="tab" aria-selected="${d === st.day}" data-day="${d}">${inner}</button>`;   // 날짜를 누르면 그날 판(11-24)
-  // 받는 차례 — 최근 날부터 하나씩 받아 오는 대로 그 날 줄을 채움(11-30 재권님 「처음열면 그날 정보먼저 ()만원에 () 몇종목 -> 그전날 같은정보-> 그전날... 이런식으로」 · 개발3)
-  //   전에는 그 달 날마다 판(하나 수 MB)을 한꺼번에 받고 다 받은 뒤 한 번에 그려, 처음 열기가 메인 28초(qa 잼) · 그 사이 누른 날짜 판도 줄을 섰다
-  if (need.length && !st.byMon) {
-    paintDays(el, ds, ttl, get, dB);                    // 받아 둔 날(오늘 판 등)은 바로 · 나머지는 「받는 중」
-    // 가벼운 판(liteGet)을 최근 날부터 한꺼번에 부르고 오는 대로 그 날 줄을 채움 — 둘씩 차례로 받으면 화면 처음 그리기 동안 차례가 밀려 달을 다 채우는 데 고치기 전보다 늦었다(8770 잼 10~11초 ↔ 한꺼번에 6~9초)
-    //   가벼운 판은 하나 수백 KB~1.9MB · 서버 응답 0.03초 남짓이라 그 사이 누른 날짜 판이 오래 줄 서지 않음 · 그리기는 같은 차례에 온 것을 한 번에(셈은 monMemo 가 날마다 한 번)
-    let pend = 0; const kick = () => { if (pend) return; pend = 1; setTimeout(() => { pend = 0; if (my === monSeq && root) paintDays(el, ds, ttl, get, dB); }, MON_PAINT_GAP_MS); };
-    await Promise.all(need.slice().reverse().map((d) => liteGet(d).then(kick)));
-    return;
-  }
-  if (need.length) {   // 달별 보기 — 달마다 합이라 다 받은 뒤 그림(최근 날부터 하나씩 받음)
+  if (need.length) {   // 날마다 판을 다 받기 전에도 날짜는 바로 고를 수 있게 — 차익은 받은 뒤 채움(개념정의 덧 11-24)
     el.innerHTML = `${ttl} 날마다 판 받는 중… (${ds.length - need.length}/${ds.length})<br>${st.monsH || ''}<span role="tablist" aria-label="날짜 — 누르면 그날 판">${ds.slice().reverse().map((d) => dB(d, dayTxt(d))).join('')}</span>`;
-    for (const d of need.slice().reverse()) { await dayGet(d); if (my !== monSeq || !root) return; }
+    await Promise.all(need.map(async (d) => { await dayGet(d); }));
+    if (my !== monSeq || !root) return;
   }
   if (st.byMon) {   // 달마다 한 줄 — 최근 달이 위 · 셈은 날 합계와 같은 calc · 지금 칸 · 칩대로
     const M = {};
@@ -1248,26 +1231,13 @@ async function monthPaint() {
       return `<span>${monTxt(m)} <span class="${signClass(o.tot, NUM) || ''}">${won(o.tot)}</span> <small>매매한 날 ${o.cnt} · 번 날 ${o.w} · 잃은 날 ${o.l}${o.miss ? ` · 못 받은 날 ${o.miss}` : ''}</small></span>`; }).join(' · ')}`;
     return;
   }
-  paintDays(el, ds, ttl, get, dB);
-}
-// 날 줄 그리기 한 곳 — 다 받은 뒤 · 받는 도중(아직 안 온 날은 「받는 중」 · 합계는 받은 날까지) 둘 다 이것으로
-//   날마다 「손익 ( )만원 · ( )종목」(11-30 재권님 「그날 정보먼저 ()만원에 () 몇종목」) — 종목 수는 그날 셈에서 산 종목(C.P.n)
-let liteT = 0;
-const MON_PAINT_GAP_MS = 300;   // 달 합계를 받는 동안 다시 그리는 틈 — 판이 올 때마다 그리면 화면 전체(요소 10만)를 그때마다 다시 재서 다 채우기가 늦음(11-30 잼) · 그리기 주기라 서버 묻는 주기가 아님
-let monMemo = { seq: -1, m: new WeakMap() };   // 한 번 그리는 동안(monSeq 같음) 날마다 셈을 들고 있음 — 받아 올 때마다 모든 날을 다시 셈하던 것(11-30 잼 · 달을 다 채움 12초) · 셈 칸을 바꾸면 monthPaint 가 다시 불려 새로 셈
-const liteFull = (d) => { dayGet(d).then(() => { clearTimeout(liteT); liteT = setTimeout(() => { if (root) monthPaint(); }, 0); }); };   // 받으면 한 번에 다시 그림(같은 차례에 여럿 오면 한 번)
-function paintDays(el, ds, ttl, get, dB) {
-  let tot = 0, won0 = 0, lost = 0, cnt = 0, wait = 0; const miss = [];
+  let tot = 0, won0 = 0, lost = 0, cnt = 0; const miss = [];
   // 최근 날이 앞(11-18 재권님 「11월 합계는 최근날짜가 앞으로 오게」)
-  const parts = ds.slice().reverse().map((d) => { const D = get(d); if (D === undefined) { wait++; return dB(d, `${dayTxt(d)} <small>받는 중…</small>`); }
-    if (!D) { miss.push(dayTxt(d)); return dB(d, `${dayTxt(d)} <span class="st-err">못 받음</span>`); }
-    if (monMemo.seq !== monSeq) monMemo = { seq: monSeq, m: new WeakMap() };
-    const C = monMemo.m.get(D) || calc(D); monMemo.m.set(D, C); if (D === dayLite[d] && liteNeedFull(D, C)) { wait++; liteFull(d); return dB(d, `${dayTxt(d)} <small>받는 중…</small>`); }   // 고른 종목에 봉 없는 줄이 섞이면 봉이 든 판을 받아 다시(같은 셈이 되게)
-    if (!C.P) return dB(d, `${dayTxt(d)} ${noTradeWhy(C, D)}`); const fbT = C.fb905 ? '<small data-tip="그날 룰로는 매매가 없어 여는 시각 + 5분(9시 5분 · 늦게 연 날은 그만큼 뒤)에 산 것으로 셈"> · 9:05 대체</small>' : '';
+  const parts = ds.slice().reverse().map((d) => { const D = get(d); if (!D) { miss.push(dayTxt(d)); return dB(d, `${dayTxt(d)} <span class="st-err">못 받음</span>`); }
+    const C = calc(D); if (!C.P) return dB(d, `${dayTxt(d)} ${noTradeWhy(C, D)}`); const fbT = C.fb905 ? '<small data-tip="그날 룰로는 매매가 없어 여는 시각 + 5분(9시 5분 · 늦게 연 날은 그만큼 뒤)에 산 것으로 셈"> · 9:05 대체</small>' : '';
     cnt++; tot += C.P.net; if (C.P.net > 0) won0++; else if (C.P.net < 0) lost++;
-    return dB(d, `${dayTxt(d)} <span class="${signClass(C.P.net, NUM) || ''}">${won(C.P.net)}</span> <small>${num(C.P.n)}종목</small>${C.LIVE ? '<small>장중</small>' : ''}${fbT}`); });
-  const head = wait ? `${ttl} 합계 — 받은 ${ds.length - wait}/${ds.length}날까지(최근 날부터 받는 중)` : `${ttl} 합계 — 지금 칸 · 칩대로 · 세후`;
-  el.innerHTML = `<b>${head} <span class="${signClass(tot, NUM) || ''}">${won(tot)}</span></b> · 매매한 날 ${cnt} · 번 날 ${won0} · 잃은 날 ${lost}${miss.length ? ` · 못 받은 날 ${miss.length}(합계에서 뺌)` : ''}<br>${st.monsH || ''}<span role="tablist" aria-label="날짜 — 누르면 그날 판">${parts.join('')}</span>`;
+    return dB(d, `${dayTxt(d)} <span class="${signClass(C.P.net, NUM) || ''}">${won(C.P.net)}</span>${C.LIVE ? '<small>장중</small>' : ''}${fbT}`); });
+  el.innerHTML = `<b>${ttl} 합계 — 지금 칸 · 칩대로 · 세후 <span class="${signClass(tot, NUM) || ''}">${won(tot)}</span></b> · 매매한 날 ${cnt} · 번 날 ${won0} · 잃은 날 ${lost}${miss.length ? ` · 못 받은 날 ${miss.length}(합계에서 뺌)` : ''}<br>${st.monsH || ''}<span role="tablist" aria-label="날짜 — 누르면 그날 판">${parts.join('')}</span>`;
 }
 function chips() {
   if (!st.days.length) { $('dt-days').innerHTML = ''; monthPaint(); return; }
