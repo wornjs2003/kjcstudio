@@ -8649,6 +8649,37 @@ def claude_sources(ctx):
     return out
 
 
+DT30_BARS_MAX_DAYS = 60       # /api/kis/dt30-bars 한 번에 받는 날 수 상한 — 판 보관(거래일 1년) 안에서 화면이 달 셈에 쓰는 만큼(38날 · 창구 잼 12-01)
+DT30_BARS_MAX_CODES = 60      # 하루에 받는 종목 수 상한 — 산 종목은 하루 5~10(창구 잼) · 판 줄 전부(30 안팎)보다 넉넉히
+
+
+def dt30_bars(days, codes):
+    """/api/kis/dt30-bars — 단타 판 파는 셈에 쓰는 산 종목 분봉만(재권님 「매도쪽도 걸린 종목들만 셈하는 거라 서버에서 가져와도 되는 거 아닌가?」 → 「응 만들어」 12-01 11:3x · 개발3).
+    날마다 판의 여는 시각(늦게 여는 날 meta.lateMin)부터 판 끝 칸(times 마지막) 앞까지 · 1분봉이 있으면 1분봉 · 없으면 5분봉 — dt30.bars_get 그대로(판 줄 bars 와 같은 봉).
+    판 줄 bars 는 산 분부터 자르지만 여기는 여는 시각부터 — 화면이 저장 전 미리 보기 룰로 다른 분에 살 수 있어서(화면 sellBars 가 산 분 앞 봉은 건너뜀).
+    판을 다시 셈하지 않고 DB 를 읽기만 — 판 JSON 에서 lateMin · times 두 칸만 꺼낸다. 못 찾은 종목 · 판 없는 날은 missing(0 · 빈 줄로 안 냄)."""
+    out, missing = {}, {}
+    with db_conn() as conn:
+        got = {d: (lm, tm) for d, lm, tm in conn.execute(
+            "SELECT day, json_extract(board, '$.meta.lateMin'), json_extract(board, '$.times') FROM dt30 WHERE day IN (%s)" % ",".join("?" * len(days)), days)}
+    for d in days:
+        if d not in got:
+            missing[d] = list(codes)
+            continue
+        lm, tm = got[d]
+        try:
+            tm = json.loads(tm) if tm else []
+        except ValueError:
+            tm = []
+        lo = dt30._hhmm(dt30._open_min(sys.modules[__name__], d, {"meta": {"lateMin": lm}} if isinstance(lm, int) else None)).replace(":", "")
+        bs = dt30.bars_get(sys.modules[__name__], d, codes, lo, str((tm or ["1400"])[-1]).replace(":", ""))
+        out[d] = {c: {"src": per, "b1": b} for c, (per, b) in bs.items() if b}
+        miss = [c for c in codes if c not in out[d]]
+        if miss:
+            missing[d] = miss
+    return out, missing
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=SITE_ROOT, **kwargs)
@@ -10760,6 +10791,22 @@ class Handler(SimpleHTTPRequestHandler):
                 b = dt30.board_view(sys.modules[__name__], day or None, cfg)   # 끝난 판은 들고 있던 셈 결과(재권님 「응 만들어」 11-30)
                 self._send_json({"ok": b is not None, "data": b,
                                  "meta": dict(dt30.status(), days=dt30.days(sys.modules[__name__]))})
+                return
+
+            if route == "dt30-bars":
+                # 산 종목 분봉만(dt30_bars · 12-01) — ?day=YYYYMMDD | days=YYYYMMDD,… &codes=6자리,… → data.days{날:{종목:{src, b1}}} · data.missing{날:[종목]}
+                ds = [x for x in ",".join((qs.get("days") or []) + (qs.get("day") or [])).split(",") if x.strip()]
+                cs = [x.strip() for x in ",".join(qs.get("codes") or []).split(",") if x.strip()]
+                if not ds or not cs or any(not (x.isdigit() and len(x) == 8) for x in ds) or any(not (x.isalnum() and len(x) == 6) for x in cs):
+                    self._send_json({"ok": False, "error": "day(또는 days)는 YYYYMMDD · codes 는 6자리 종목 코드를 쉼표로 · 둘 다 있어야 합니다."}, 400)
+                    return
+                ds, cs = list(dict.fromkeys(ds)), list(dict.fromkeys(cs))
+                if len(ds) > DT30_BARS_MAX_DAYS or len(cs) > DT30_BARS_MAX_CODES:
+                    self._send_json({"ok": False, "error": "한 번에 날 %d · 종목 %d 까지입니다." % (DT30_BARS_MAX_DAYS, DT30_BARS_MAX_CODES)}, 400)
+                    return
+                d, miss = dt30_bars(ds, cs)
+                self._send_json({"ok": True, "data": {"days": d, "missing": miss},
+                                 "meta": {"note": "봉 [「HH:MM」 봉 시작, 시가, 고가, 저가, 종가] · src 1m|5m · 판 여는 시각부터 판 끝 칸 앞까지 · missing 은 판 없는 날이거나 그 종목 봉 없음"}})
                 return
 
             if route == "dt30-snap":
