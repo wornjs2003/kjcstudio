@@ -5279,8 +5279,7 @@ def _buy_order(proxy, b, hm=None, inplace=False):
             continue                                   # 칩 찬 분 1분봉이 아직 안 굳음(장중) · 그 분 봉이 없음(지난 판) — 정확한 산 값이 생기면 그때 정하고 알림(재권님 「가인데 1분으로 해줘」 · qa 덧 11-25 — 전에는 값 없이 먼저 보내 tgBuy.px 가 비고 「팔 때」 가 개장 1분 값을 기준으로 봄)
         rs = rise_s.get(r["code"])
         got.append(((tm_, -(rs if rs is not None else -1e9), -(r.get("cap") or 0), r["code"]), r,
-                    {"kind": "찬", "at": (r.get("buy930") or {}).get("at") if (r.get("buy930") or {}).get("chipPxAt") else _hhmm(max(dec - 1, tm_)),   # 굳히는 시각으로 옮긴 줄은 산 시각도 그 시각(값과 같은 때 · tgBuy.at 이 매도 셈 시작 — 12-01)
-                     "chipAt": _hhmm(tm_), "turn": tv, "rise": rs, "px": px}))
+                    {"kind": "찬", "at": _hhmm(max(dec - 1, tm_)), "chipAt": _hhmm(tm_), "turn": tv, "rise": rs, "px": px}))
     got.sort(key=lambda x: x[0])                       # ① 칩 N개 찬 때 ② 굳히는 시간까지 상승률 높은 순 ③ 시가총액 큰 순 ④ 종목 코드 — 판 순위(장중 지금 값)를 안 씀
                                                        # (재권님 「내가 시간 지정하면 그걸 바탕으로 정열이 되면 되는데. 만들어봐」 12-01 10:1x — 같은 08:00 에 찬 종목들이 판 순위로 갈려 장중 계속 바뀌었음)
     out = [(x[1], x[2]) for x in got]
