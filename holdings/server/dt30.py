@@ -2444,7 +2444,8 @@ def bars_fill(proxy, b):
     if not rows:
         return 0
     o = _hhmm(_open_min(proxy, b["day"], b))          # 산 줄이 없는 종목은 여는 시각부터 — 판에 든 종목 전부(조합으로 산 종목이 비어 화면이 30분 칸으로 팔던 것 · 재권님 「이미 서버에 있는걸 굳이 따로 있을 이유를 물어본건데」 19:13 → 「응 그래」 11-26)
-    at_of = lambda r: (r.get("buy930") or {}).get("at") or o
+    B9 = lambda r: r.get("buy930") or {}
+    at_of = lambda r: o if B9(r).get("chipPxAt") else (B9(r).get("at") or o)   # 굳히는 시각으로 옮긴 줄은 여는 시각부터 — 화면 저장 전 미리 보기가 다른 굳히는 시각 봉을 찾게(qa d077988 · 12-01) · 화면 매도 셈은 산 분 앞 봉을 건너뜀
     lo = min(at_of(r) for r in rows).replace(":", "")
     got = bars_get(proxy, b["day"], [r["code"] for r in rows], lo, (b.get("times") or ["1400"])[-1])
     n = 0
