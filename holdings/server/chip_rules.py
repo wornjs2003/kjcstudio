@@ -164,6 +164,14 @@ RULES_DOC_TTL = 30            # 상류에서 받은 룰 문서를 들고 있는 
 _rd = {"at": 0.0, "doc": None}
 
 
+_rs = {"read": None, "why": None, "at": None}   # 마지막으로 룰 문서를 읽은 결과 — read False 면 기본값 · 지난 값으로 셈한 것(단타 리뷰 ④ 11-30 · 「기본값」 과 「못 읽음」 을 가름)
+
+
+def doc_state():
+    """{read: 참 | 거짓 | None(아직 안 읽음), why, at} — /api/kis/chip-rules meta.docRead 로 나간다."""
+    return dict(_rs)
+
+
 def rules_doc():
     """룰 문서 strategy-rules 의 내용({"rules": …}) — 상류가 있으면 상류 · 없으면 자기 파일 · 못 읽으면 {}(그때 셈은 기본값 · 로그 한 줄)."""
     import json, os, time, urllib.request
@@ -171,9 +179,12 @@ def rules_doc():
     if not up:
         try:
             import docstore
-            return docstore.read_doc(RULES_DOC) or {}
-        except Exception:
+            d = docstore.read_doc(RULES_DOC)
+        except Exception as e:
+            _rs.update(read=False, why="자기 파일 못 읽음(%s)" % type(e).__name__, at=time.strftime("%H:%M:%S"))
             return {}
+        _rs.update(read=True, why=None if d else "룰 문서 없음 — 기본값", at=time.strftime("%H:%M:%S"))
+        return d or {}
     now = time.time()
     if _rd["doc"] is not None and now - _rd["at"] < RULES_DOC_TTL:
         return _rd["doc"]
@@ -183,6 +194,9 @@ def rules_doc():
             d = json.loads(r.read().decode("utf-8")).get("data") or {}
     except Exception as e:
         print("  [룰 문서] 상류에서 못 받음 — %s · 지난 값%s" % (type(e).__name__, "" if _rd["doc"] is not None else " 없음(기본값으로 셈)"), flush=True)
+        _rs.update(read=False, why="상류에서 못 받음(%s) · %s" % (type(e).__name__, "지난 값으로 셈" if _rd["doc"] is not None else "기본값으로 셈"),
+                   at=time.strftime("%H:%M:%S"))
         return _rd["doc"] if _rd["doc"] is not None else {}
+    _rs.update(read=True, why=None, at=time.strftime("%H:%M:%S"))
     _rd.update(at=now, doc=d if isinstance(d, dict) else {})
     return _rd["doc"]

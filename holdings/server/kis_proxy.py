@@ -5765,6 +5765,11 @@ SCHEMA = [
          PRIMARY KEY (code, period, ts)
        )""",
     "CREATE INDEX IF NOT EXISTS idx_candles ON candles (code, period, ts DESC)",
+    # 기간 · 날 · 시각 색인 — 종목 없이 「그날 5분봉 전부」 를 묻는 단타 지난 판 다시 짓기가 표를 통째로 훑지 않게
+    # (재권님 「응 해」 11-30 20:4x). 날 칸을 다른 물음이 안 쓰는 식(CAST(substr …))으로 둬서 그 식을 쓰는 물음(dt30.DAY_IX)만 이 색인을 탄다 —
+    # 식 없는 (기간 · 시각) 색인은 종목을 넣은 물음까지 가져가 단타 판 첫 짓기가 느려졌다(qa 11-30 21:0x 찾음)
+    # 읽기 전용 서버는 marketdb 가 이 줄을 건너뛴다 — 쓰는 서버(8765)가 다시 뜰 때 한 번 만든다(사본 잼 20초 · DB 0.4~0.5GB 늘어남 어림)
+    "CREATE INDEX IF NOT EXISTS idx_candles_day ON candles (period, CAST(substr(ts, 1, 8) AS INTEGER), ts)",
     """CREATE TABLE IF NOT EXISTS sync_meta (
          key TEXT PRIMARY KEY, value TEXT, updated_at TEXT
        )""",
@@ -8644,6 +8649,37 @@ def claude_sources(ctx):
     return out
 
 
+DT30_BARS_MAX_DAYS = 60       # /api/kis/dt30-bars 한 번에 받는 날 수 상한 — 판 보관(거래일 1년) 안에서 화면이 달 셈에 쓰는 만큼(38날 · 창구 잼 12-01)
+DT30_BARS_MAX_CODES = 60      # 하루에 받는 종목 수 상한 — 산 종목은 하루 5~10(창구 잼) · 판 줄 전부(30 안팎)보다 넉넉히
+
+
+def dt30_bars(days, codes):
+    """/api/kis/dt30-bars — 단타 판 파는 셈에 쓰는 산 종목 분봉만(재권님 「매도쪽도 걸린 종목들만 셈하는 거라 서버에서 가져와도 되는 거 아닌가?」 → 「응 만들어」 12-01 11:3x · 개발3).
+    날마다 판의 여는 시각(늦게 여는 날 meta.lateMin)부터 판 끝 칸(times 마지막) 앞까지 · 1분봉이 있으면 1분봉 · 없으면 5분봉 — dt30.bars_get 그대로(판 줄 bars 와 같은 봉).
+    판 줄 bars 는 산 분부터 자르지만 여기는 여는 시각부터 — 화면이 저장 전 미리 보기 룰로 다른 분에 살 수 있어서(화면 sellBars 가 산 분 앞 봉은 건너뜀).
+    판을 다시 셈하지 않고 DB 를 읽기만 — 판 JSON 에서 lateMin · times 두 칸만 꺼낸다. 못 찾은 종목 · 판 없는 날은 missing(0 · 빈 줄로 안 냄)."""
+    out, missing = {}, {}
+    with db_conn() as conn:
+        got = {d: (lm, tm) for d, lm, tm in conn.execute(
+            "SELECT day, json_extract(board, '$.meta.lateMin'), json_extract(board, '$.times') FROM dt30 WHERE day IN (%s)" % ",".join("?" * len(days)), days)}
+    for d in days:
+        if d not in got:
+            missing[d] = list(codes)
+            continue
+        lm, tm = got[d]
+        try:
+            tm = json.loads(tm) if tm else []
+        except ValueError:
+            tm = []
+        lo = dt30._hhmm(dt30._open_min(sys.modules[__name__], d, {"meta": {"lateMin": lm}} if isinstance(lm, int) else None)).replace(":", "")
+        bs = dt30.bars_get(sys.modules[__name__], d, codes, lo, str((tm or ["1400"])[-1]).replace(":", ""))
+        out[d] = {c: {"src": per, "b1": b} for c, (per, b) in bs.items() if b}
+        miss = [c for c in codes if c not in out[d]]
+        if miss:
+            missing[d] = miss
+    return out, missing
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=SITE_ROOT, **kwargs)
@@ -10672,6 +10708,7 @@ class Handler(SimpleHTTPRequestHandler):
                 # 관심 아래 칩 룰 값 — 한 곳(server/chip_rules.py · 2026-11-20 재권님 「응」) · 값은 룰 문서 rules.chips 가 있으면 그것 · 화면 룰 표 · 다른 서버가 받는다
                 self._send_json({"ok": True, "data": chip_rules.table(),
                                  "meta": {"doc": "strategy-rules", "readTtl": chip_rules.READ_TTL,
+                                          "docRead": chip_rules.doc_state(),   # 룰 문서를 못 읽어 기본값 · 지난 값으로 셈했나(read false) — 「기본값」 과 「못 읽음」 을 가름(단타 리뷰 ④ 11-30)
                                           "note": "칩마다 칸 — value 지금 값 · default 기본값 · source doc(룰 문서 값) | default · bad 범위 밖이라 안 쓴 문서 값 · docPath 문서 자리",
                                           # 단타 매도 셈 칸이 비었을 때 기본값 — 한 곳 dt30_win.SET_DEF(승률 표가 쓰는 값) · 화면 단타 판은 이 값을 받기만(11-20 재권님 「가」 16:05 · 두 벌 합치기)
                                           "sellDef": dt30_win.SET_DEF,
@@ -10754,6 +10791,22 @@ class Handler(SimpleHTTPRequestHandler):
                 b = dt30.board_view(sys.modules[__name__], day or None, cfg)   # 끝난 판은 들고 있던 셈 결과(재권님 「응 만들어」 11-30)
                 self._send_json({"ok": b is not None, "data": b,
                                  "meta": dict(dt30.status(), days=dt30.days(sys.modules[__name__]))})
+                return
+
+            if route == "dt30-bars":
+                # 산 종목 분봉만(dt30_bars · 12-01) — ?day=YYYYMMDD | days=YYYYMMDD,… &codes=6자리,… → data.days{날:{종목:{src, b1}}} · data.missing{날:[종목]}
+                ds = [x for x in ",".join((qs.get("days") or []) + (qs.get("day") or [])).split(",") if x.strip()]
+                cs = [x.strip() for x in ",".join(qs.get("codes") or []).split(",") if x.strip()]
+                if not ds or not cs or any(not (x.isdigit() and len(x) == 8) for x in ds) or any(not (x.isalnum() and len(x) == 6) for x in cs):
+                    self._send_json({"ok": False, "error": "day(또는 days)는 YYYYMMDD · codes 는 6자리 종목 코드를 쉼표로 · 둘 다 있어야 합니다."}, 400)
+                    return
+                ds, cs = list(dict.fromkeys(ds)), list(dict.fromkeys(cs))
+                if len(ds) > DT30_BARS_MAX_DAYS or len(cs) > DT30_BARS_MAX_CODES:
+                    self._send_json({"ok": False, "error": "한 번에 날 %d · 종목 %d 까지입니다." % (DT30_BARS_MAX_DAYS, DT30_BARS_MAX_CODES)}, 400)
+                    return
+                d, miss = dt30_bars(ds, cs)
+                self._send_json({"ok": True, "data": {"days": d, "missing": miss},
+                                 "meta": {"note": "봉 [「HH:MM」 봉 시작, 시가, 고가, 저가, 종가] · src 1m|5m · 판 여는 시각부터 판 끝 칸 앞까지 · missing 은 판 없는 날이거나 그 종목 봉 없음"}})
                 return
 
             if route == "dt30-snap":

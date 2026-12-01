@@ -180,7 +180,7 @@ def _set(live=False):
 #   /api/kis/chip-rules meta.sellDef 로 내주고 화면 단타 판은 받기만(11-20 재권님 「가」 · 두 벌 합치기 — 화면 DEF_SET 의 같은 칸은 시황분석이 지움)
 SET_DEF = {"stop": -1, "turn": True, "turnBy": "both", "turnPct": 0, "trail": None,
            "cut": False, "cutMin": 90, "cutPct": 2, "flat": False, "flatMin": None, "flatPct": None,
-           "inUntil": "0905", "comboUp": 70, "comboN": 2, "comboTop": 90, "comboLow": 65, "comboYellow": 70,
+           "inUntil": "0905", "comboUp": 70, "comboN": 2, "comboTop": 90, "comboLow": 65, "comboYellow": 70, "ordBy": "srv",
            "comboAt": "seen", "preChk": True, "comboKeep": True, "chipSeen": "first", "chipSeenAt": "first", "sendMin": 1, "buySession": "reg", "blueSell": False}
 # blueSell — 「종목 색 변환」: 켜면 조합으로 산 종목이 산 뒤 이름이 파랑이 된 첫 때(판에서 빠짐 · 산 조합 칩 빠짐 중 이른 것 · dt30.blue_sell) 그 시각 값에 파는 타이밍을 셈해 내줌(저장 안 함) — 재권님 「9시 1분~6분사이 매수 신호로 잡혀서 매수가 된후에 해당 종목의 색이 파랑으로 바뀌었을때 매도 … 종목색변환 버튼 하나 만들고 그거 누르면 해당룰에 맞는 종목 매도 되는셈 하나 만들어줘」(11-30 16:56) · 「서버가 매도결과를 주는게 아니고 해당 정보를 바탕으로 매도해야 하는타이밍을 잡는거」(17:00)
 # buySession — 조합 매수 때: 「reg」 정규장(여는 시각 + sendMin 끝 값에 삼 · 지금 셈) · 「pre」 프리장(프리장에 조합이 찬 그 순간 넥스트레이드 체결가에 삼) — 재권님 「매수를 프리장 정규장 버튼이 필요해. 프리장 - 프리장에 칩조합이 차면 매수한다 … 그때를 기준으로 매수가격이 보이도록 / 정규장 - 지금처럼 매수한다」(11-30 17:47)
@@ -194,6 +194,7 @@ SET_DEF = {"stop": -1, "turn": True, "turnBy": "both", "turnPct": 0, "trail": No
 # preChk — 켜면 프리장(08:00)부터 칩 붙은 시각을 셈 · 끄면 정규장 여는 시각부터(장 전에 붙어 그때까지 붙어 있던 칩은 여는 시각에 든 것) · 재권님 「프리장 체크를 켜면 프리장부터 … 셈이 다시 되도록」
 # comboKeep — 켜면 조합이 된 종목은 칩이 빠져 판에서 빠져도 조합 줄(매수 차례)에 남김 · 끄면 판에 남은 종목만(재권님 「판에 남아있는 종목만」 11-27 08:4x)
 #   기본 켬 — 재권님 「응」(11-30 13:4x · 조합 된 종목은 판에서 빠져도 차례에 남기고 빠진 때 · 까닭 표시)
+# ordBy — 조합 매수 차례: 「srv」 지금 차례(조합 된 분 → 승률 평균 → 묶음 수 → 상승률 → 시총) · 「riseCap」 사는 분 전 조합 된 종목 안에서 초반상승(9시~사는 분 상승률) 높은 순위 + 시가총액 가벼운 순위의 합 작은 순 · 같으면 지금 차례(재권님 「버튼으로 만들면 활성화 되게? 만해줘」 11-30 19:2x)
 # comboYellow — 산 종목 노랑 경계(%) · 사는 문턱 comboUp 과 따로 · 산 조합 승률이 이 값 미만이면 사되 칠만 노랑(재권님 「승률 70% 미만은 노랑색으로」 → (가) 11-30 18:4x)
 # comboTop · comboLow — 조합 승률 칸 나눔(%) · comboTop 이상은 「보라」 · comboUp~comboTop 은 「보통」 · comboLow~comboUp 은 「노랑」(사지 않고 따로 보이기만)
 #   재권님 「100인건 보라」 → 「90~100 은 보라색」 → 「응」(11-27 18:2x · 65~70 노랑) · 비워 저장하면 그 칸 없음
@@ -208,6 +209,10 @@ def no_buy_locks():
     참인 차례에 굳은 줄은 승률 · 손익 셈에서 안 산 것으로 뺀다 · 판(rows)에는 그대로 남는다. 못 읽으면 빈 집합(전처럼 다 산 것)."""
     v = _set().get("lockNoBuy")
     return {i for i, x in enumerate(v, 1) if x is True} if isinstance(v, list) else set()
+
+
+SELL_KEYS = ("stop", "turn", "turnBy", "turnPct", "trail", "cut", "cutMin", "cutPct", "flat", "flatMin", "flatPct", "endAt")
+# 승률 셈(sell_of · _sell_bars)이 읽는 매도 칸 — 들고 있기 열쇠는 이것만(sellBar 는 sell_bar() 로 따로) · 셈이 새 칸을 읽게 되면 여기 더한다
 
 
 def sell_rule():
@@ -387,24 +392,26 @@ def summary(proxy, days=DAYS_DEFAULT):
     import dart
     caps = {r["stock_code"]: r["market_cap"] for r in dart.universe_rows(None)}
     today = _now().strftime("%Y%m%d")
-    key = (tuple((d, zlib.crc32(raw.encode("utf-8"))) for d, raw in got), fee, json.dumps(rule, sort_keys=True, default=str), end,
+    key = (tuple((d, zlib.crc32(raw.encode("utf-8"))) for d, raw in got), fee,
+           json.dumps({k: rule.get(k) for k in SELL_KEYS}, sort_keys=True, default=str), sell_bar(), end,
            dt30.buy_need(), dt30.buy_until(), dt30.buy_mode(), dt30.cap_min_eok(), tuple(dt30.ov_chips()),
            zlib.crc32(json.dumps(sorted(caps.items()), default=str).encode()), _status["error"])
+    # 셈 칸은 이 셈이 읽는 매도 칸(SELL_KEYS · sellBar)만 — 굳히는 시각 · 조합 문턱 같은 다른 칸을 저장해도 다시 셈 안 함(개발2 찾음 11-30 19:3x · 재권님 「너~~~~~무 느려」)
     # 쌓기 고리가 1분마다 찍는 시각(_status at)은 열쇠에 안 넣음 — 쌓인 줄이 바뀌면 위 crc 가 바뀐다 · 넣으면 1분마다 다시 셈(재권님 「응」 11-30 18:1x)
     live = any(d >= today for d, _ in got) and _now().strftime("%H%M") < end   # 오늘 줄이어도 매도 시각이 지나면 봉이 안 바뀜 — 지난 날처럼 들고 있음
     with _memo_lock:
         if _sum_memo["key"] == key and (not live or time.time() - _sum_memo["at"] < SUM_LIVE_SEC):
-            return _with_filled(_sum_memo["val"])
+            return _with_filled(_sum_memo["val"], rule)
     val = _summary(proxy, got, fee, rule, end, caps, today)
     with _memo_lock:
         _sum_memo.update(key=key, val=val, at=time.time())
-    return _with_filled(val)
+    return _with_filled(val, rule)
 
 
-def _with_filled(val):
-    """들고 있던 셈에 지금 쌓기 시각만 얹어 냄 — 들고 있는 값은 안 고침(여럿이 함께 씀)."""
+def _with_filled(val, rule):
+    """들고 있던 셈에 지금 쌓기 시각 · 지금 셈 칸(sellRule)만 얹어 냄 — 들고 있는 값은 안 고침(여럿이 함께 씀)."""
     out, meta = val
-    return out, dict(meta, filledAt=_status["at"], error=_status["error"])
+    return out, dict(meta, filledAt=_status["at"], error=_status["error"], sellRule=rule)
 
 
 def warm(proxy):
