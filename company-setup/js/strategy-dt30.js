@@ -1842,7 +1842,7 @@ const TPL = `
                 <span class="rl-sug">기준마다 판 안 1등 = 점수 그대로 · 꼴찌 = 0 · 다 빈칸 = 지금 차례(칩 수 → 초반상승 → 시가총액)</span>
               </div>
               <div class="dt-set-buy" style="flex:1 1 360px;min-width:0;word-break:keep-all;display:flex;flex-direction:column;gap:4px;padding:8px 12px;border-radius:var(--kh-radius-sm);background:var(--kh-bg-card)"><b style="font-size:12px">매수</b>
-                <label class="dt-fee is-off" data-tip="쓰지 않는 칸 — 칩조합으로 삼(11-30 재권님 「칩 ()개 이상 빈칸 =전체 - 이거는 비활성화」)">칩 <input data-set="minChip" class="rl-in rl-num" inputmode="numeric" aria-label="칩 몇 개 이상만" disabled>개 이상 <span class="rl-sug">빈칸 = 전체 · 안 씀</span></label>
+                <label class="dt-fee" data-tip="칩조합으로 사기를 끈 때 — 켜진 칩이 이 수만큼 찬 종목을 찬 순으로 삼(서버 셈 칸 minChip) · 빈칸 = 전체(12-01 재권님 「이거 활성화 해줘」 — 11-30 「비활성화」 를 되돌림)">칩 <input data-set="minChip" class="rl-in rl-num" inputmode="numeric" aria-label="칩 몇 개 이상만">개 이상 <span class="rl-sug">빈칸 = 전체 · 안 씀</span></label>
                 <!-- 칩 조합(11-26 재권님 「칩선택에서 지금은 개수만 있어서 조합을 만들수가 없어서 …」 → 「응 해」) — 펴면 지난 판 전부로 조합마다 셈 · 고른 조합이 된 종목은 이름 빨강 · 「조합으로 사기」 를 켜면 칩 개수 대신 조합으로 삼 -->
                 <details class="dt-win dt-cbf" id="dt-cbf"><summary>칩 조합 — 고른 조합 <span class="dt-cb-n">0</span>개<span class="dt-cb-on"></span> <small>(판을 열면 지난 판으로 셈 · 펴면 목록)</small></summary><div class="dw-body" id="dt-cb">—</div></details>
                 <label class="dt-fee" data-tip="지난 판에서 그 조합이 된 종목이 오른 비율이 이 % 이상인 조합을 고릅니다 · 바꾸면 화면이 다시 셈 · 저장 단추로 남김(11-30 재권님 「칩조합비율은 밖으로 빼서 조절하도록」)">칩 조합 오른 비율 <input data-cbup class="rl-in rl-num" inputmode="decimal" aria-label="칩 조합 오른 비율 몇 % 이상">% 이상</label>
