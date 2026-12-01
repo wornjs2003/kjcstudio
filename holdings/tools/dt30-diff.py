@@ -185,7 +185,7 @@ def _reach(calls, roots):
 def paths(ea, eb):
     """바뀐 dt30.py 함수를 읽는 길 · 판 짓는 길로 가른다 — 이름을 박지 않고 셈한다:
     읽는 길 = 주소가 부르는 board 가 닿는 함수 · 짓는 길 = 판을 저장하는 _store 를 부르는 함수가 닿는 함수.
-    → (짓는 길에만 있는 바뀐 함수, 두 길 다, 읽는 길에만, 맨 위 상수 바뀜, dt30.py 밖 서버 파일 바뀜)."""
+    → (짓는 길에만 있는 바뀐 함수, 두 길 다, 읽는 길에만, 어느 길에도 안 닿음, 맨 위 상수 바뀜, dt30.py 밖 서버 파일 바뀜)."""
     pa = os.path.join(ea, "holdings", "server", "dt30.py")
     pb = os.path.join(eb, "holdings", "server", "dt30.py")
     ba, ca, ta = _fns(pa)
@@ -196,7 +196,8 @@ def paths(ea, eb):
     build = _reach(calls, [k for k, v in calls.items() if "_store" in v])
     only_b = sorted(k for k in changed if k in build and k not in read)
     both = sorted(k for k in changed if k in build and k in read)
-    only_r = sorted(k for k in changed if k not in build)
+    only_r = sorted(k for k in changed if k in read and k not in build)
+    none = sorted(k for k in changed if k not in read and k not in build)
     other = []
     sa, sb = os.path.join(ea, "holdings", "server"), os.path.join(eb, "holdings", "server")
     for f in sorted(set(os.listdir(sa)) | set(os.listdir(sb))):
@@ -204,7 +205,7 @@ def paths(ea, eb):
             x, y = os.path.join(sa, f), os.path.join(sb, f)
             if not (os.path.exists(x) and os.path.exists(y) and open(x, "rb").read() == open(y, "rb").read()):
                 other.append(f)
-    return only_b, both, only_r, ta != tb, other
+    return only_b, both, only_r, none, ta != tb, other
 
 
 def show(v):
@@ -261,11 +262,12 @@ def main():
             print("DB 사본 뜨는 중(개발 DB 읽기 전용 · 몇 분) …", flush=True)
             make_db(db)
         print("전  %s\n후  %s\n문서 %d개 복사 · DB %s(%.1fGB) · 준비 %.0f초" % (na, nb, nd[0], db, os.path.getsize(db) / 1e9, time.time() - t0), flush=True)
-        only_b, both, only_r, top, other = paths(ea, eb)
+        only_b, both, only_r, none, top, other = paths(ea, eb)
         print("\n견주는 것 — 저장된 판을 읽을 때의 셈(사는 차례 · 산 값 · 칩 시각)뿐 · 판 짓는 셈(저장하기 전 셈 · 다시 짓기 · 장중 고리)은 못 봄"
               "(견줌 서버는 사본을 읽기만 · 개념정의 덧 12-01)")
-        print("dt30.py 바뀐 함수 — 짓는 길만 %s · 두 길 다 %s · 읽는 길만 %s%s%s" % (
-            show(only_b) if only_b else "없음", show(both) if both else "없음", show(only_r) if only_r else "없음",
+        print("바뀐 줄 = 칸 하나 — 사는 차례 한 줄 · 조합 종목 한 줄 · 종목마다 산 값 · 산 시각 · 산 차례 · 칩 시각 칸 하나씩(종목 수가 아님 · qa 덧 12-01)")
+        print("dt30.py 바뀐 함수 — 짓는 길만 %s · 두 길 다 %s · 읽는 길만 %s · 어느 길에도 안 닿음 %s%s%s" % (
+            ", ".join(only_b) or "없음", ", ".join(both) or "없음", ", ".join(only_r) or "없음", ", ".join(none) or "없음",
             " · 맨 위 상수 바뀜" if top else "", " · dt30.py 밖 서버 파일 바뀜 " + ", ".join(other) if other else ""), flush=True)
         if only_b:
             print("⚠ 판 짓는 길에만 쓰는 함수가 바뀜 — 이 견줌의 0 은 「안 바뀜」 이 아니라 「못 잼」(그 셈은 저장된 판을 다시 지어야 보임)")
@@ -306,9 +308,9 @@ def main():
                     print(ln)
         print("\n합 — 바뀐 줄 %d · 대 본 판 %s%s" % (total, ",".join(d for d in days if not any(x.startswith(d) for x in bad)),
                                                  " · 못 잼 " + ", ".join(bad) if bad else ""))
-        rc = 1 if total else (2 if bad or only_b else 0)
-        if rc == 2 and only_b and not bad:
-            print("종료 2(못 잼) — 바뀐 줄은 0 이지만 판 짓는 길만 바뀐 함수가 있음")
+        rc = 1 if total else (2 if bad or only_b or both else 0)
+        if rc == 2 and (only_b or both) and not bad:
+            print("종료 2(못 잼) — 바뀐 줄은 0 이지만 판 짓는 길에 쓰는 함수가 바뀜(저장된 판은 옛 셈 그대로 · 창구 덧 12-01)")
         return rc
     finally:
         for pr in procs:
@@ -327,10 +329,12 @@ def main():
         if rc != 2 and a.keep_db and not a.db:
             keep = os.path.join(tempfile.gettempdir(), "dt30-diff-%s.db" % time.strftime("%m%d-%H%M"))
             shutil.move(os.path.join(tmp, "market.db"), keep)
-            print("DB 사본 남김 — %s(다음엔 --db 로)" % keep)
+            print("DB 사본 남김 — %s(%.1fGB · 다음엔 --db 로 · 다 쓰면 지우십시오)" % (keep, os.path.getsize(keep) / 1e9))
             shutil.rmtree(tmp, ignore_errors=True)
         elif rc != 2:
             shutil.rmtree(tmp, ignore_errors=True)
+        if a.db:
+            print("준 사본 %s 은 그대로 둠(%.1fGB) — 다 쓰면 지우십시오(qa 덧 12-01 · 디스크)" % (a.db, os.path.getsize(a.db) / 1e9 if os.path.exists(a.db) else 0))
 
 
 if __name__ == "__main__":
