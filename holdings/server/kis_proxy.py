@@ -11877,7 +11877,7 @@ def main():
     # 단타 판 미리 셈 — 판을 내는 서버면 다(쓰는 서버 · 메인 같은 읽기 전용 · 세션) · 첫 화면이 기다리지 않게(11-30 · 다시 뜬 뒤 첫 읽기 86초 · 개발3)
     dt30.warm_start(sys.modules[__name__])
     if not SLOW and is_sender(args.port) and chip_live.start(sys.modules[__name__]):
-        print("  칩 1분봉   : 평일 정규장 %d초마다 단타 칩 걸린 종목 1분봉 받음 · %02d:%02d 뒤 감시 목록 전 종목 그날 1 · 5분봉 쌓음" % ((chip_live.CHIP_M1_INTERVAL,) + chip_liveASK_UNTIL[1]))
+        print("  칩 1분봉   : 평일 정규장 %d초마다 단타 칩 걸린 종목 1분봉 받음 · %02d:%02d 뒤 감시 목록 전 종목 그날 1 · 5분봉 쌓음" % ((chip_live.CHIP_M1_INTERVAL,) + chip_live.DAY_FILL_AT))
     if not SLOW and is_sender(args.port) and turnover.start(sys.modules[__name__]):
         print("  거래 비율  : 평일 정규장 %d초마다 감시 목록 전부 거래대금 쌓음 · 단타 판 floatCap · turn" % turnover.TURN_INTERVAL)
     if not SLOW and is_sender(args.port) and vi_days.start(sys.modules[__name__]):
