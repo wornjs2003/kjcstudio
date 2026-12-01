@@ -756,7 +756,7 @@ const live = d.flat930 || comboMode() ? live0.map((r, i) => [r, cbOrdAt(r), i, c
   // 뺌이면 빠진 줄을 맨 아래로(줄은 남김 · 이름 파랑 그대로)
   const liveK = keepOut ? liveP : [...liveP.filter((r) => !r.out || srvRk.has(r.code)), ...liveP.filter((r) => r.out && !srvRk.has(r.code))];   // 서버 차례에 든 줄은 빠져도 그 자리
   const rows1 = st.only ? liveK.filter((r) => liveChip(r, st.only)) : liveK;   // 거르고 나서 순번 · 상위 N · 평균을 다시 셈
-  const rows0 = comboMode() ? rows1.filter((r) => comboHit(r)) : S.minChip > 0 ? rows1.filter((r) => nEver(r) >= S.minChip) : rows1;   // 조합으로 사기면 고른 조합이 된 종목만(11-26)   // 칩 N개 이상만(11-18) — 켜진 칩으로 센 수 · 한 번 붙었다 빠진 칩도 셈(nEver · 11-24)
+  const rows0 = comboMode() ? rows1.filter((r) => comboHit(r)) : S.minChip > 0 ? rows1.filter((r) => srvO.has(r.code) || nEver(r) >= S.minChip) : rows1;   // 서버 차례에 든 줄은 화면 칩 수로 다시 거르지 않음 — 시각 기록이 없는 칩(매수 · 초반상승)을 서버는 장 전부터로 세고 화면 구간 셈은 안 세어 서버가 산 종목이 화면에서 빠졌음(qa 12-01 · 11-30 KODEX 반도체레버리지)   // 조합으로 사기면 고른 조합이 된 종목만(11-26)   // 칩 N개 이상만(11-18) — 켜진 칩으로 센 수 · 한 번 붙었다 빠진 칩도 셈(nEver · 11-24)
   // 유통 시총 거르기(11-23 재권님 「종목 옆에 유통주식 필터 넣어줘 ()억 이라고 해서 해당금액 하위로 필터링되게」) — 풀린 시총(서버 rows[].floatCap · 억원)이 넣은 값 이하인 종목만 · 못 잰 종목(우선주 등 null)은 가를 수 없어 남김 · 빈칸 = 전체
   const atLeast = (x, m) => x == null || !Number.isFinite(Number(x)) || Number(x) >= m;   // 못 잰 종목은 남김(유통 거르기와 같음)
   const has = (x) => x != null && Number.isFinite(Number(x));
