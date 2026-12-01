@@ -137,7 +137,7 @@ def day_times(proxy, now=None):
     import dt30
     now = now or _now()
     o, sf, m = dt30.send_window(proxy, now.strftime("%Y%m%d"))   # 매수 알림 창 한 곳(dt30.send_window) — 처음 = 여는 시각 + sendMin · 끝 = 기준 시각(조합 날 9시 30분) + 늦음(개념정의 전수검사 ③ 11-30)
-    ra = o + dt30.rule_min()                           # 매수 룰 기준 시각(여는 시각 + ruleMin · 11-24) — 그 전엔 칩 찬 때마다 · 그때 모자라면 채움
+    ra = sf                                            # 매수 룰 기준 시각 = 종목 굳히는 시간(여는 시각 + sendMin) — 기준 시각(ruleMin)은 없앰(재권님 「1 기준시각 - 이건 없어져야하는」 12-01 16:5x)
     clean = dt30._close_min(proxy, now) - AUCTION_MIN
     close = dt30._close_min(proxy, now)
     return {"sendFrom": "%02d:%02d" % divmod(sf, 60), "ruleAt": "%02d:%02d" % divmod(ra, 60), "firstLock": "%02d:%02d" % divmod(m, 60), "cleanAt": "%02d:%02d" % divmod(clean, 60), "reopenAt": "%02d:%02d" % dt30.OPEN_AT,

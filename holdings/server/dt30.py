@@ -4968,7 +4968,7 @@ def _pxmin_live(proxy, cfg, b, n):
 #    meta.turnMinAt · volDayAt — 그 시각(늦게 연 날은 그만큼 뒤). 그날 판은 그 분이 끝난 뒤에만 적는다(덜 찬 봉으로 안 셈) ·
 #    풀린 주식수 · 1분봉 · 전날 일봉이 없으면 null(못 잼 · 0 아님). 지난 판은 1분봉이 남은 날만(11-11 부터) 읽을 때 채운다(저장 안 함).
 VOL_DAY_MIN = 25             # 전일대비 거래량을 재는 때 — 여는 시각 + 이 분(보통 09:25 · 재권님 「9시 25분에 보이는걸로」 11-24)
-TURN_MIN_UPTO = 30           # 유통 대비 거래를 분마다 적는 끝 — 여는 시각 + 이 분(매수 룰 기준 시각 끝 RULE_MIN_HI 와 같게 · 칩 찬 분 값으로 거르려고 · 11-24)
+TURN_MIN_UPTO = 30           # 유통 대비 거래를 분마다 적는 끝 — 여는 시각 + 이 분(칩 찬 분 값으로 거르려고 · 11-24 · 옛 기준 시각 끝 30분)
 VOL_SLOT_LOOK = 5            # 그 시각 칸이 없으면 이 분 안 앞 칸까지(거래 값 받기가 1분마다라 칸이 1~2분 띄엄)
 
 
@@ -5092,7 +5092,6 @@ def send_top(proxy, b, head=""):
 #    (재권님 「위에서 순서대로 지정된 숫자만 인데? 총금액과 종목을 정하는 칸이 있는데」 11-24 18:2x — 처음 판은 상한 없음으로 짰음)
 #  화면에서 끈 칩 · 칩 칸은 셈 칸 chipOff · subOff · chipCols 로 받아 화면과 같게 셈(chip_filter · 11-24 · 칸이 없으면 다 켠 것). 그 분 거래 값이 아직 안 적혔으면 BUY_WAIT_MIN 분까지 기다렸다 셈.
 #  텔레그램(TG_SEND) · 슬랙 매수 목록(trade_signal) · 「팔 때」 대상(meta.tgTop)이 이 한 목록(buy_order)을 쓴다 — 전 「9시 3분부터 · 5종목」(sendFrom · sendN)은 걷음(재권님 「가」 18:0x)
-RULE_MIN_DEF, RULE_MIN_LO, RULE_MIN_HI = 5, 5, 30   # 화면 strategy-dt30.js RULE_MIN_* 와 같은 값(두 벌 — 판 meta.buyRule.def 로 내 화면이 받게 할 자리)
 TOP_DEF = 30                 # 「상위 ( )종목」 칸이 비었을 때 — 화면 DEF_SET top(PNL_TOP)과 같은 값 · 〃
 TURN_ON_DEF, TURN_MIN_DEF = True, 1.0   # 저장값에 칸이 없을 때 — 화면 DEF_SET turnOn · turnMin(시황분석1 0d0e60f · 재권님 「유통거래대비 1%가 기본」)과 같은 값 · 〃
 BUY_WAIT_MIN = 3             # 그 분 유통 대비 거래 값이 아직 없으면 이 분까지 기다렸다 셈(1분봉 받기가 1분마다) · 그 뒤에도 없으면 못 잼 → 안 삼
@@ -5100,7 +5099,7 @@ BUY_PX_FILL_MIN = 60         # 보내기 창 뒤 「매수값 미확인」 값�
 BUY_SEND_LATE = 5            # R + 이 분이 지나면 더 안 보냄(서버가 늦게 뜬 날 묵은 종목을 보내지 않게)
 
 
-SEND_MIN_LO, SEND_MIN_HI = 1, 10  # 종목 굳히는 시간(여는 시각 + 분 · 그 분이 끝날 때 차례가 굳고 매수 메시지) 범위 — 재권님 「1~5분사이에서 내가 조절하게」(11-30 14:1x) → 「종목 굳히는 시간 이라고 만들고 6분까지 추가」(14:3x) → 「7 8 9 10 분까지 만들어줄래?」(12-01 14:2x) · 화면 단추 수는 meta.buyRule.sendMinHi 를 받음
+SEND_MIN_LO, SEND_MIN_HI = 3, 10  # 하한 3 — 초반상승 2 · 3분 조건을 1분 굳힘이 가림(재권님 「2 가」 12-01 16:5x · 토론 표 7) · 종목 굳히는 시간(여는 시각 + 분 · 그 분이 끝날 때 차례가 굳고 매수 메시지) 범위 — 재권님 「1~5분사이에서 내가 조절하게」(11-30 14:1x) → 「종목 굳히는 시간 이라고 만들고 6분까지 추가」(14:3x) → 「7 8 9 10 분까지 만들어줄래?」(12-01 14:2x) · 화면 단추 수는 meta.buyRule.sendMinHi 를 받음
 
 
 def send_min():
@@ -5157,11 +5156,6 @@ def _set_val(key):
         return dt30_win._set().get(key)
     except Exception:
         return None
-
-
-def rule_min():
-    """기준 시각 — 여는 시각 + 이 분(셈 칸 ruleMin · 5~30) · 없으면 RULE_MIN_DEF."""
-    return _set_int("ruleMin", RULE_MIN_DEF, RULE_MIN_LO, RULE_MIN_HI)
 
 
 def buy_top():
@@ -5238,7 +5232,8 @@ def _buy_order(proxy, b, hm=None, inplace=False):
         _trade_min_fill(proxy, bb)
     day = bb["day"]
     o = _open_min(proxy, day, bb)
-    R = o + rule_min()
+    R = o + send_min()                                 # 시각은 「종목 굳히는 시간」(여는 시각 + sendMin) 하나 — 기준 시각(셈 칸 ruleMin)은 없앰 · 룰 문서 칸은 안 읽음(값은 안 지움)
+                                                       # (재권님 「1 기준시각 - 이건 없어져야하는」 12-01 16:5x · 칩 개수 날 넣는 범위도 이 시각까지 — 「9시 1분까지 찬종목으로 하면 …」 15:2x)
     now_m = hm if hm is not None else 24 * 60
     need = buy_need()
     on, tmin = turn_rule()
@@ -5251,8 +5246,6 @@ def _buy_order(proxy, b, hm=None, inplace=False):
         out = _buy_combo(proxy, bb, o, R, now_m, on, tmin)
         bb.setdefault("meta", {})["_comboFull"] = [dict({"code": r["code"], "name": r.get("name"), "order": i}, **info) for i, (r, info) in enumerate(out, 1)]   # 종목 수로 자르기 전 차례(화면에서 종목 수만 바꿔도 같은 차례 · 재권님 「상위 10이랑 5랑 … 바뀌는데」 → 「응 고쳐」 11-30 15:2x)
         return _buy_cap(out), R
-    R = o + send_min()                                 # 칩 개수로 사는 날 넣는 범위 = 「종목 굳히는 시간」(여는 시각 + sendMin)까지 찬 종목 — 기준 시각(ruleMin · 기본 09:05) 아님
-                                                       # (재권님 「9시 1분까지 찬종목으로 하면 칩이 9시 1분에 들어온 종목중에 상위로 정열이 되야 하는데」 12-01 15:2x)
 
     def nth(r, lim):
         ct = ct_of(r)
@@ -5580,8 +5573,8 @@ def _buy_rule_meta(proxy, b):
     rows, R = _buy_order(proxy, b, hm, inplace=True)   # 읽기는 굳힌 칸(buySet)을 안 거침 — 사는 분을 바꾸면 매수가도 따라감(qa 걸림 11-30 · buy_order 가 다시 감쌌음)
     on, tmin = turn_rule()
     cf = chip_filter()
-    b["meta"]["buyRule"] = {"ruleAt": _hhmm(R), "ruleMin": rule_min(), "need": buy_need(), "top": buy_top(), "fill": _set_val("fill") is True,
-                            "turnOn": on, "turnMin": tmin, "chipOff": sorted(cf[0]), "subOff": sorted(cf[1]), "chipCols": sorted(cf[2]) if cf[2] is not None else None, "def": {"ruleMin": RULE_MIN_DEF, "turnOn": TURN_ON_DEF, "turnMin": TURN_MIN_DEF, "top": TOP_DEF},
+    b["meta"]["buyRule"] = {"ruleAt": _hhmm(R), "need": buy_need(), "top": buy_top(), "fill": _set_val("fill") is True,
+                            "turnOn": on, "turnMin": tmin, "chipOff": sorted(cf[0]), "subOff": sorted(cf[1]), "chipCols": sorted(cf[2]) if cf[2] is not None else None, "def": {"turnOn": TURN_ON_DEF, "turnMin": TURN_MIN_DEF, "top": TOP_DEF},
                             "order": [{"code": r["code"], "name": r.get("name"), **r["buyRule"]} for r in rows],
                             "rest": b["meta"].pop("_comboRest", None) or [],
                             "full": b["meta"].pop("_comboFull", None) or [],   # 조합으로 사는 날 — 종목 수(top)로 자르기 전 산 종목 전체 차례 · order 는 그 앞 top
@@ -5619,9 +5612,9 @@ def buy_text(r):
 
 def send_window(proxy, day, b=None):
     """매수 알림 창 한 곳 → (여는 시각 분, 처음 보내는 분, 받는 끝 분) — buy_send · trade_signal.day_times 가 함께 씀(개념정의 전수검사 ③ · 11-30 · 전에는 슬랙 쪽이 여는 시각 + 1 · 기준 시각 + 늦음으로 따로 셈).
-    처음 = 여는 시각 + 셈 칸 sendMin · 끝 = 여는 시각 + 기준 시각(ruleMin · 조합 날은 9시 30분까지) + BUY_SEND_LATE."""
+    처음 = 여는 시각 + 셈 칸 sendMin · 끝 = 여는 시각 + sendMin(조합 날은 9시 30분까지) + BUY_SEND_LATE — 기준 시각(ruleMin)은 없앰(12-01 16:5x)."""
     o = _open_min(proxy, day, b)
-    late = (max(rule_min(), COMBO_UNTIL_MIN) if _set_val("comboOn") is True else rule_min()) + BUY_SEND_LATE   # 조합으로 사는 날은 9시 30분까지 채움
+    late = (max(send_min(), COMBO_UNTIL_MIN) if _set_val("comboOn") is True else send_min()) + BUY_SEND_LATE   # 조합으로 사는 날은 9시 30분까지 채움
     return o, o + send_min(), o + late
 
 
