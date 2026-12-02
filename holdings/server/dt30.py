@@ -5457,8 +5457,13 @@ def _buy_order(proxy, b, hm=None, inplace=False):
             except Exception as e:
                 print("  [단타 30] 매수 룰 채움 — 기준 시각 1분 값 못 읽음 · %s" % proxy.safe_message(e, 120), flush=True)   # 상승률이 다 빔 → 칩 수 · 판 차례로만(개념정의 덧 11-24)
                 pr, op, pb = {}, {}, {}
+                pb_bad = True
+            else:
+                pb_bad = False
             pick = []
             for r, tv, nc, last in cand:
+                if reg and not pb_bad and pb.get(r["code"]) is None:
+                    continue                           # 체크한 다음 분 1분봉 시가가 없음 — 안 삼(찬 줄과 같음 · 개념정의 봐야 할 자리 12-02)
                 p, o0 = pr.get(r["code"]), (r.get("open") if isinstance(r.get("open"), (int, float)) and r.get("open") > 0 else op.get(r["code"]))
                 rise = round((p / o0 - 1) * 100, 2) if p and o0 else None
                 pick.append((-(rise if rise is not None else -1e9), -nc, (-(r.get("cap") or 0), r["code"]), r,   # 셋째 열쇠 — 시가총액 → 코드(장중 판 순위 rank 뺌 · 12-02 1단계 ⑤)
