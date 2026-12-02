@@ -15,7 +15,8 @@
   ③ 두 서버를 빈 포트에 띄운다 — KJC_DB_READONLY=1(사본을 읽기만) · KIS 는 8765 로 넘김(직접 안 부름) · 포트가 8765 가 아니라 알림 안 나감 ·
      KJC_BOARD_UPSTREAM 안 줌(룰 문서는 그 폴더 파일) · KJC_DOCS_GIT=0
   ④ 날마다 /api/kis/dt30?day= 를 두 서버에서 같은 때 받아 견준다 — 차례(buyRule.order · full 종목 순서) · 줄마다 산 값(buy930 px · at · rank) · 칩 시각(chipAt)
-     그 폴더에 단타 셈 한 벌(holdings/js/dt30-calc.js)이 있으면 판 값 대신 그 파일을 node 로 돌린 결과로 견준다(아래)
+     두 셈을 따로 잰다 — 「판 값」(서버 파이썬이 낸 판) 과, 어느 폴더에 단타 셈 한 벌(holdings/js/dt30-calc.js)이 있으면 「셈 파일」(node 로 돌린 결과)
+     결과도 둘로 따로 낸다 · 한 셈만 바뀌고 다른 셈은 0 인 날은 「두 셈이 갈림」 으로 알린다 — 서버 파이썬만 고친 커밋이 셈 파일 0 으로 숨던 구멍(개발1 12-02 · 재권님 「응」 12-03)
 
 단타 셈 한 벌 — 재권님 「다」(12-01 15:0x 토론 창 · 셈 코드는 자바스크립트 한 벌을 화면과 서버가 함께) · 자리 홀딩스 폴더(15:4x 「응 맞아」) ·
 견줌 도구도 그 셈을 재게 「맞아」(12-01 개발3 창). 셈 파일은 개발2 · 입력 · 결과 꼴은 개발2 가 정함(12-02 칸 이름 알림 → 재권님 「응」).
@@ -23,7 +24,7 @@
   → 결과 { order, full, rest, rows:{종목:{buyPx, buyAt, buyRank, chipAt, comboAt, comboKey, upAvg, comboN}}, unsupported } — unsupported 면 그날 못 잼
   파이썬 쪽은 조합으로 사는 날 meta.buyRule.full[] · rest[] 의 px · at · combo 가 산 값(buy930 은 칩 개수 셈) · 파는 값 · 손익은 셈 파일에 아직 없음
   전 폴더에 셈 파일이 없으면(셈을 처음 옮기는 고침) 전은 파이썬 판 값 · 후는 JS 셈 → 「옮겨도 판이 같은가」 가 줄마다 나온다
-  파는 값 · 판 시각 · 손익은 두 쪽 다 JS 셈일 때만 견준다(파이썬 판에는 그 칸이 없다) · node 가 없거나 셈이 죽으면 그날은 「못 잼」
+  파는 값 · 판 시각 · 손익은 두 쪽 다 JS 셈일 때만 견준다(파이썬 판에는 그 칸이 없다) · node 가 없거나 셈이 죽으면 그날 그 셈은 「못 잼」(판 값 셈은 그대로 잼)
   ⑤ 서버를 끄고 임시 폴더를 지운다(--db 로 준 사본은 안 지움 · --keep-db 면 새로 뜬 사본도 남김)
 
 개발 DB · 개발 서버 문서는 읽기만 한다(스킬 main-guard). 「같다」 = 차례는 종목 코드 순서 그대로 · 값은 글자 그대로.
@@ -340,11 +341,13 @@ def main():
         print("전  %s\n후  %s\n문서 %d개 복사 · DB %s(%.1fGB) · 준비 %.0f초" % (na, nb, nd[0], db, os.path.getsize(db) / 1e9, time.time() - t0), flush=True)
         only_b, both, only_r, none, top, other = paths(ea, eb)
         js = [os.path.exists(os.path.join(d, CALC)) for d in (ea, eb)]
-        print("셈 — 전 %s · 후 %s%s" % tuple(["JS 셈(%s · node)" % CALC if x else "파이썬 판 값" for x in js] +
-                                         [" · 셈 파일 바뀜" if all(js) and open(os.path.join(ea, CALC), "rb").read() != open(os.path.join(eb, CALC), "rb").read() else ""]))
+        if any(js):
+            print("셈 파일 셈 — 전 %s · 후 %s%s · 판 값 셈은 늘 함께" % tuple(["JS 셈(%s · node)" % CALC if x else "파이썬 판 값" for x in js] +
+                                                 [" · 셈 파일 바뀜" if all(js) and open(os.path.join(ea, CALC), "rb").read() != open(os.path.join(eb, CALC), "rb").read() else ""]))
+        else:
+            print("셈 파일 셈 — 두 폴더에 %s 없음 · 판 값 셈만 잼" % CALC)
         if any(js) and not os.path.exists(NODE):
-            print("못 잼 — node 가 없음(%s)" % NODE)
-            return 2
+            print("셈 파일 셈 못 잼 — node 가 없음(%s) · 판 값 셈만 잼" % NODE)
         print("\n견주는 것 — 저장된 판을 읽을 때의 셈(사는 차례 · 산 값 · 칩 시각)뿐 · 판 짓는 셈(저장하기 전 셈 · 다시 짓기 · 장중 고리)은 못 봄"
               "(견줌 서버는 사본을 읽기만 · 개념정의 덧 12-01)")
         print("바뀐 줄 = 칸 하나 — 사는 차례 한 줄 · 조합 종목 한 줄 · 아래 칸 한 줄 · 종목마다 산 값 · 산 시각 · 산 차례 · 칩 시각 · 조합 · 조합 된 때 · 승률 평균 · 묶음 수 칸 하나씩(종목 수가 아님 · qa 덧 12-01)")
@@ -370,34 +373,54 @@ def main():
         if not days:
             print("못 잼 — 판 날짜 목록이 비었음")
             return 2
-        total, bad = 0, []
+        tracks = [("판 값", False)] + ([("셈 파일", True)] if any(js) else [])   # 두 셈을 따로 잼 — 서버 파이썬만 고친 커밋이 JS 셈에서 0 으로 숨지 않게(개발1 12-02)
+        tot = {n: 0 for n, _ in tracks}
+        bad = {n: [] for n, _ in tracks}
+        split = []                                                     # 한 셈은 바뀜 · 다른 셈은 0 인 날
         with cf.ThreadPoolExecutor(2) as ex:
             for d in days:
                 t = time.time()
                 fa, fb = ex.submit(board, pa, d), ex.submit(board, pb, d)   # 오늘 판은 같은 때 받아야 분이 안 갈림
                 try:
                     A, B = fa.result(), fb.result()
+                    if A is None or B is None:
+                        raise RuntimeError("판 없음 %s" % ("전" if A is None else "후"))
                 except Exception as e:
-                    bad.append("%s(%s)" % (d, type(e).__name__))
+                    for n in bad:
+                        bad[n].append("%s(%s)" % (d, str(e)[:120] or type(e).__name__))
                     continue
-                if A is None or B is None:
-                    bad.append("%s(판 없음 %s)" % (d, "전" if A is None else "후"))
-                    continue
-                try:
-                    J = [run_calc(tmp, dd, calc_input(p, d)) if x else None
-                         for x, dd, p, X in zip(js, (ea, eb), (pa, pb), (A, B))]
-                    lines = compare(d, A, B, J[0], J[1])      # 셈 파일이 안 옮긴 날(unsupported)도 여기서 못 잼으로
-                except Exception as e:
-                    bad.append("%s(%s)" % (d, str(e)[:120]))
-                    continue
-                total += len(lines)
-                print("\n%s — 바뀐 줄 %d · %.1f초" % (d, len(lines), time.time() - t))
-                for ln in lines:
-                    print(ln)
-        print("\n합 — 바뀐 줄 %d · 대 본 판 %s%s" % (total, ",".join(d for d in days if not any(x.startswith(d) for x in bad)),
-                                                 " · 못 잼 " + ", ".join(bad) if bad else ""))
-        rc = 1 if total else (2 if bad or only_b or both else 0)
-        if rc == 2 and (only_b or both) and not bad:
+                got = {}
+                for n, usejs in tracks:
+                    try:
+                        if usejs:
+                            J = [run_calc(tmp, dd, calc_input(p, d)) if x else None for x, dd, p in zip(js, (ea, eb), (pa, pb))]
+                            lines = compare(d, A, B, J[0], J[1])      # 셈 파일이 안 옮긴 날(unsupported)도 여기서 못 잼으로
+                        else:
+                            lines = compare(d, A, B)
+                    except Exception as e:
+                        bad[n].append("%s(%s)" % (d, str(e)[:120]))
+                        print("\n%s · %s — 못 잼 — %s" % (d, n, str(e)[:120]))
+                        continue
+                    got[n] = len(lines)
+                    tot[n] += len(lines)
+                    print("\n%s · %s — 바뀐 줄 %d · %.1f초" % (d, n, len(lines), time.time() - t))
+                    for ln in lines:
+                        print(ln)
+                if len(got) == 2 and (got["판 값"] == 0) != (got["셈 파일"] == 0):
+                    split.append(d)
+                    print("⚠ %s — 두 셈이 갈림(판 값 %d · 셈 파일 %d) — 한쪽 셈만 바뀐 고침 · 0 인 쪽을 「안 바뀜」 으로 읽지 않음" % (d, got["판 값"], got["셈 파일"]))
+        print()
+        for n, _ in tracks:
+            ok = [d for d in days if not any(x.startswith(d) for x in bad[n])]
+            print("합 · %s — 바뀐 줄 %d · 대 본 판 %s%s" % (n, tot[n], ",".join(ok) or "없음", " · 못 잼 " + ", ".join(bad[n]) if bad[n] else ""))
+        if not any(js):
+            print("합 · 셈 파일 — 못 잼(두 폴더에 %s 없음)" % CALC)
+        if split:
+            print("두 셈이 갈린 날 %s" % ",".join(split))
+        total = sum(tot.values())
+        anybad = any(bad.values())
+        rc = 1 if total else (2 if anybad or only_b or both else 0)
+        if rc == 2 and (only_b or both) and not anybad:
             print("종료 2(못 잼) — 바뀐 줄은 0 이지만 판 짓는 길에 쓰는 함수가 바뀜(저장된 판은 옛 셈 그대로 · 창구 덧 12-01)")
         return rc
     finally:
