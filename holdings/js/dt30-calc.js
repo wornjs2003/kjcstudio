@@ -306,6 +306,7 @@ function comboOrder(inp, S, b, o, nowM, fill) {
     if (op && cl) er[c] = (cl / op - 1) * 100;
   }
   const buyPx = m1Px(inp, cand, se - 1, "close"), openPx = m1Px(inp, cand, o, "open");
+  const buyOpen = m1Px(inp, cand, se, "open");        // 확정 — 산 값은 체크한 다음 분 1분봉 시가(파이썬 ed11dc1 · 재권님 「1분봉 시가」 12-02 11:45)
   const arrPx = {};
   const cap = inp.cap || {};
   const cut = buyCut(inp, S, b, o);                   // 그 뒤 판에 든 종목(rows[].buyAt)은 사지 않음
@@ -332,7 +333,8 @@ function comboOrder(inp, S, b, o, nowM, fill) {
       else { px = bb.px; if (!px) { if (!(bm in arrPx)) arrPx[bm] = m1Px(inp, cand, bm - 1, "close"); px = arrPx[bm][r.code]; } }
     } else px = buy ? buyPx[r.code] : bb.px;
     px = px || null;
-    const rise = op && px ? (px / op - 1) * 100 : null;
+    const rise = op && px ? (px / op - 1) * 100 : null;   // 상승률(순위)은 체크한 분 끝 종가로
+    if (buy && !arr) px = buyOpen[r.code] || null;
     const nch = bb.nCombo || 1, ua = bb.upAvg ?? null, eR = er[r.code] ?? null, cp = cap[r.code] ?? null;
     const info = { at: hhmm(buy ? bm : at), chipAt: String(bb.at || "").slice(0, 5) || hhmm(tm), px, combo: bb.key, comboN: nch, upAvg: ua,
                    rise: rise !== null ? round2(rise) : null, earlyRise: eR !== null ? round2(eR) : null, cap: cp, turn: turnAt(inp, r, Math.max(1, at - o)),
