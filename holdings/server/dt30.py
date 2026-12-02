@@ -5610,7 +5610,8 @@ def _buy_combo(proxy, bb, o, R, now_m, on, tmin):
                 "combo": B.get("key"), "comboN": nch, "upAvg": ua, "earlyRise": round(e_r, 2) if e_r is not None else None, "cap": cap,
                 "pxWhy": None if px else ("1분봉 못 읽음" if m1_err else "사는 시각 1분봉 없음"),
                 "out": bool(r.get("out")), "outAt": r.get("outAt"), "outWhy": r.get("outWhy")}   # 판에서 빠진 줄 — 자리 그대로 · 화면은 이름 파랑
-        # 차례 — ① 조합 된 분 빠른 순 ② 같은 분이면 맞은 조합들 승률 평균 높은 것 → 묶음 많은 것 → 산 값 있는 것 → 산 값(사는 분 1분봉 종가)의 시가 대비 상승률 높은 순 ③ 9시~사는 분 상승률 → 시가총액(전일 종가 기준 기록)
+        # 차례 — 확정: 맞은 조합들 승률 평균 높은 것 → 산 값(사는 분 1분봉 종가)의 시가 대비 상승률 → 시가총액 → 코드(조합 된 분은 안 봄 · 12-02)
+        #   들어온 때: ① 사는 분 빠른 순 ② 승률 평균 → 묶음 많은 것 → 산 값 있는 것 → 상승률 ③ 9시~사는 분 상승률 → 시가총액
         #   셈 재료는 받은 정보(칩 기록 · 1분봉 · 그날 시총 기록)뿐 — 판을 다시 짓거나 서버가 다시 떠도 같은 답 · 룰 탭 값을 바꿀 때만 바뀜
         if arr:
             key = (bm, -(ua if ua is not None else -1e9), -nch, 0 if px else 1, -(rise if rise is not None else -1e9), -(e_r if e_r is not None else -1e9), -(cap or 0))
@@ -5753,8 +5754,8 @@ def _buy_rule_meta(proxy, b):
                             "sent": (b["meta"].get("tgBuy") or {}), "combo": _set_val("comboOn") is True, "ordBy": "riseCap" if _set_val("ordBy") == "riseCap" else "srv", "sendMin": send_min(), "buySession": "pre" if _set_val("buySession") == "pre" else "reg", "sendMinLo": SEND_MIN_LO, "sendMinHi": SEND_MIN_HI,
                             "buyWhen": buy_when(), "arriveMin": arrive_min(), "arriveMinLo": ARRIVE_MIN_LO, "arriveMinHi": ARRIVE_MIN_HI,
                             "buyWhenNote": "사는 방식(셈 칸 buyWhen) — 「fix」 확정 N분(sendMin · 여는 시각 + N분에 그때까지 찬 종목을 정렬해 위 top) · 「arrive」 들어온 때 + N분(arriveMin · 종목마다 찬 때 + N분에 삼 · 그 N분 동안 조건이 깨지면 다시 찬 때부터 · 9시 30분 앞 찬 종목까지 · 차례는 사는 분 빠른 순 · 같은 분이면 정렬)", "sendAt": _hhmm(_open_min(proxy, b["day"], b) + send_min()),
-                            "comboNote": "조합으로 사기(combo true) 날 — 들어옴: 고른 조합의 칩이 한 순간에 다 붙어 있을 때(칩이 더 있어도 됨 · 사는 분 전에 찼으면 사는 순간까지 안 빠져야 · 빠졌다 다시 차면 다시 찬 때) · 매수 「정규장」(buySession reg · 기본) 이면 프리장(여는 시각 앞)에 조합 된 종목은 rest(안 삼) · 순위(확정): 맞은 고른 조합들 승률 평균(upAvg) → 산 값(사는 시각에 끝난 1분봉 종가)의 시가 대비 상승률(rise) → 시가총액(전일 종가 기록) → 코드 — 조합 된 분은 안 봄(12-02) · 들어온 때는 사는 분 → 승률 평균 → … · 뒤에 칩이 더 붙어도 그대로 · 삼: 사는 분(sendAt = 여는 시각 + sendMin)까지 조합 된 종목 중 위에서 top 종목을 그 분이 끝난 뒤 한 번(그 분 값이 없으면 안 삼) · 그 뒤 된 종목은 rest(아래 칸 · 보기만) · 보낸 종목은 order[].sent 표시만(차례는 룰 차례) · 고른 조합은 meta.comboPick(표가 없으면 안 보냄)",
-                            "note": "서버가 보내는 차례(order) — 굳히는 시간(sendAt) 전에 칩 N개 찬 종목(그 분 유통 대비 거래 조건 · 매수 「정규장」 이면 여는 시각 뒤에 찬 것만)을 상승확률(upAvg — 찬 순간 붙은 칩 묶음의 오른 비율 · 전날까지 조합 표 · upKey 그 묶음) → 굳히는 시간까지 상승률(rise) → 시가총액(cap) → 코드 · 모자라면 칩 N−1 종목 상승률 → 칩 수 → 시가총액 순 · 위에서 상위 top 종목까지만 · 끈 칩은 셈 칸 chipOff · subOff · chipCols 대로 · sent 는 실제로 보낸 것"}
+                            "comboNote": "조합으로 사기(combo true) 날 — 들어옴: 고른 조합의 칩이 한 순간에 다 붙어 있을 때(칩이 더 있어도 됨 · 사는 분 전에 찼으면 사는 순간까지 안 빠져야 · 빠졌다 다시 차면 다시 찬 때) · 매수 「정규장」(buySession reg · 기본)이어도 프리장(여는 시각 앞)에 된 조합은 사는 순간까지 안 깨지면 삼(프리장 칩도 셈 · 12-02 재권님 「나」) · 순위(확정): 맞은 고른 조합들 승률 평균(upAvg) → 산 값(사는 시각에 끝난 1분봉 종가)의 시가 대비 상승률(rise) → 시가총액(전일 종가 기록) → 코드 — 조합 된 분은 안 봄(12-02) · 들어온 때는 사는 분 → 승률 평균 → … · 뒤에 칩이 더 붙어도 그대로 · 삼: 사는 분(sendAt = 여는 시각 + sendMin)까지 조합 된 종목 중 위에서 top 종목을 그 분이 끝난 뒤 한 번(그 분 값이 없으면 안 삼) · 그 뒤 된 종목은 rest(아래 칸 · 보기만) · 보낸 종목은 order[].sent 표시만(차례는 룰 차례) · 고른 조합은 meta.comboPick(표가 없으면 안 보냄)",
+                            "note": "서버가 보내는 차례(order) — 굳히는 시간(sendAt) 전에 칩 N개 찬 종목(그 분 유통 대비 거래 조건 · 매수 「정규장」 이면 프리장에 다 찬 종목은 여는 시각 뒤 칩 N개가 붙어 있는 첫 분을 찬 때로 · 프리장 칩도 셈 · 12-02 재권님 「나」)을 상승확률(upAvg — 찬 순간 붙은 칩 묶음의 오른 비율 · 전날까지 조합 표 · upKey 그 묶음) → 굳히는 시간까지 상승률(rise) → 시가총액(cap) → 코드 · 모자라면 칩 N−1 종목 상승률 → 칩 수 → 시가총액 순 · 위에서 상위 top 종목까지만 · 끈 칩은 셈 칸 chipOff · subOff · chipCols 대로 · sent 는 실제로 보낸 것"}
 
 
 def _buy_px_fill(proxy, b):
