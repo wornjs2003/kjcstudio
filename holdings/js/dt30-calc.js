@@ -337,7 +337,8 @@ function comboOrder(inp, S, b, o, nowM, fill) {
     const info = { at: hhmm(buy ? bm : at), chipAt: String(bb.at || "").slice(0, 5) || hhmm(tm), px, combo: bb.key, comboN: nch, upAvg: ua,
                    rise: rise !== null ? round2(rise) : null, earlyRise: eR !== null ? round2(eR) : null, cap: cp, turn: turnAt(inp, r, Math.max(1, at - o)) };
     const key = [arr ? bm : at, -(ua ?? -1e9), -nch, px ? 0 : 1, -(rise ?? -1e9), -(eR ?? -1e9), -(cp || 0)];
-    const lateIn = Boolean(cut && String(r.buyAt || "") > cut.slice(0, 5));
+    const ba = String(r.buyAt || ""), bt = String(r.buyTs || "");
+    const lateIn = Boolean(cut && (ba > cut.slice(0, 5) || (ba === cut.slice(0, 5) && bt.length === 8 && bt > cut)));   // 같은 분이면 든 바퀴의 초(buyTs)로
     if (!buy || lateIn || !px) rest.push({ key, r, info }); else got.push({ key, r, info });
   }
   let g = stableSort(got, (x) => x.key);
