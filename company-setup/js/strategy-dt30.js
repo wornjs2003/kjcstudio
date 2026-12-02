@@ -428,7 +428,21 @@ const comboRise = (r) => { const B = buyOf(r), o = Number(r.open); return B && N
 let SVNO = new WeakSet();   // 서버 산 값이 없는 줄(저장된 셈 칸으로 서버가 안 삼) · 매수가 칸 「서버 산 값 없음 · 안 삼」 · calcDay 마다 새로
 let NOPX = new WeakMap();   // 칩 찬 분의 1분봉 값이 서버에 없는 줄 → 그 시각(HH:MM) · 매수가 칸 「매수값 미확인」 · calcDay 마다 새로
 let HYPO = new WeakMap();   // calcDay 를 돌 때마다 새로 — 판 줄 객체가 다시 그릴 때 그대로 쓰여, 셈 칸을 바꿔 본 표로 든 줄에 가정 값이 남지 않게(개념정의 검수 11-24)
+// 칩 개수로 사는 날 저장 전 미리 보기 — 고친 「종목 굳히는 시간」 앞에 사게 된 줄은 그 시각에 끝난 1분봉 종가(서버 _buy930_send 와 같은 셈 · 12-01 재권님 「종목 굳히는 시간을 바꾸면 사는값도 바뀌어야」 → 「응」)
+//   저장하면 서버 값(rows[].buy930)을 그대로 씀 · 그 봉을 판이 안 실었으면(산 분 앞 봉) 아래 셈 값에 「어림」 을 붙임
 function buyOf(r) {   // → { px, at(HHMM), src } | null
+  const B = buyOf0(r), sm = Number(st.set && st.set.sendMin);
+  if (!B || HYPO.has(r) || comboMode() || !(sm > 0) || sm === Number((st.setSaved || {}).sendMin) || !curD() || !curD().flat930) return B;   // 굳히는 시간을 고쳤을 때만(paint 가 setDirty 를 켜기 전에 돎)
+  const sa = addHM(openHM(), sm), T = nthChipAt(r), p1 = minHM(1);
+  if (T == null) return B;
+  if ((T > p1 ? T : p1) < sa) {   // 고친 굳히는 시각 앞에 사게 됨 — 그 시각 끝난 1분봉 종가
+    const bk = addHM(sa, -1), bc = (Array.isArray(r.bars) ? r.bars : []).find((x) => Array.isArray(x) && hm4(x[0]) === bk), bv = bc && Number(bc[4]);
+    return bv > 0 ? { px: bv, at: sa, src: `${hmS(sa)} 굳히는 시각 끝난 1분봉 종가 · 저장 전 미리 보기(화면 셈)` } : { ...B, src: `${B.src || ''} · 굳히는 시각 봉 없음 · 어림` };
+  }
+  const C = r.buy930 || {};   // 고친 굳히는 시각 뒤에 찬 줄 — 칩 찬 순간 값(서버가 굳히는 시각 값으로 옮겼으면 chipPx 에 남긴 값)
+  return Number(C.chipPx) > 0 ? { px: Number(C.chipPx), at: hm4(C.chipPxAt), src: `${C.chipPxAt || ''} 칩 찬 순간 값 · 저장 전 미리 보기` } : B;
+}
+function buyOf0(r) {   // → { px, at(HHMM), src } | null
   if (HYPO.has(r)) return HYPO.get(r);
   if (curD() && (curD().fb905 || fbDays.has(curD().day))) return fb905Of(r);
   // 서버가 산 줄을 정해 주는 판(meta.buy930 이 있는 판)에서 rows[].buy930 이 없는 줄은 안 삼 — 서버 셈으로 칩 N개가 안 찬 종목(개발2 11-24 · 화면이 30분 칸으로 파는 셈을 따로 하지 않게)

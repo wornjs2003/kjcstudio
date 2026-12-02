@@ -23,6 +23,10 @@ import os
 import re
 import sys
 import time
+try:
+    import hook_retry as _retry          # 막는 글 끝 한 줄(12-01 · 「재권님께 여쭙는 글은 읽기 쉽게」 6번)
+except Exception:
+    _retry = None
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -148,7 +152,7 @@ def main():
     reason = ("재권님께 드리는 글이 읽기 어려운 꼴입니다 — " + " / ".join(hits[:4]) + ". 첫 줄에 무엇이 됐나 · 무엇을 정하시나를 한 문장으로, "
               "셋 넘게 늘어놓을 것은 줄로 나누고, 파일 · 코드 이름 · 영어 대신 우리말로(CLAUDE.md 「재권님께 여쭙는 글은 읽기 쉽게」).")
     if MODE == "block":
-        print(json.dumps({"decision": "block", "reason": reason}, ensure_ascii=False))
+        print(json.dumps({"decision": "block", "reason": _retry.add(reason) if _retry else reason}, ensure_ascii=False))
     else:
         print(json.dumps({"systemMessage": reason}, ensure_ascii=False))
     return 0

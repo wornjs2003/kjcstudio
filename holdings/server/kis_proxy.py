@@ -105,7 +105,7 @@ import vi_days          # 지난 날 VI 기록 — KIS VI 현황을 날짜로 �
 import vi_stats         # VI · 급등 뒤 얼마나 오르나 — 그날 VI · 급등을 쌓고 30분 · 60분 · 14:00 · 그날 최고 · /api/kis/vi-stats(2026-11-18 · server/vi_stats.py)
 import dt30             # 단타 30 판 — 평일 09:06 단타 상위 30 굳힘 · 30분마다 값 · 30거래일 · /api/kis/dt30(2026-11-11 · server/dt30.py)
 import turnover         # 풀린 시총 · 거래 비율 — 장중 1분마다 감시 목록 전부 거래대금 쌓기 · 단타 판 칸 둘(2026-11-23 · server/turnover.py)
-import m1_backfill      # 빠진 1분봉 되받기 — 감시 목록 지난 날 비어 있는 1분봉을 장 밖에 받아 더하기만(2026-11-30 · server/m1_backfill.py)
+# 빠진 1분봉 되받기(server/m1_backfill.py)는 안 부름 — 재권님 「아니 지난거 안받아도 된다고」(12-01 20:0x) · 파일은 남김 · 그날 하루치 쌓기(chip_live.day_fill)는 그대로
 import chip_live        # 단타 칩 종목 1분봉 실시간 — 장중 1분마다 칩 걸린 종목 1분봉 받기(2026-11-23 · server/chip_live.py)
 import watch_log        # 종목 기록 — 관심 · 자동 · VI · 급등 · 매수 종목을 날마다 쌓음 · /api/watch-log(2026-11-06 · server/watch_log.py)
 import session_volume   # 시간대별 거래량 · 전일비 — 프리장 · 정규장 · 애프터 끝에 순위 종목 누적 거래량 저장 · /api/kis/vol-ratio(2026-11-05 · server/session_volume.py)
@@ -10809,6 +10809,16 @@ class Handler(SimpleHTTPRequestHandler):
                                  "meta": {"note": "봉 [「HH:MM」 봉 시작, 시가, 고가, 저가, 종가] · src 1m|5m · 판 여는 시각부터 판 끝 칸 앞까지 · missing 은 판 없는 날이거나 그 종목 봉 없음"}})
                 return
 
+            if route == "dt30-calc-input":
+                # 단타 셈 한 벌(holdings/js/dt30-calc.js) 재료(dt30.calc_input · 12-02) — ?day=YYYYMMDD(없으면 최근 판) · 셈 결과는 안 냄
+                day = (qs.get("day") or [""])[0].strip()
+                if day and not (day.isdigit() and len(day) == 8):
+                    self._send_json({"ok": False, "error": "day 는 YYYYMMDD 입니다."}, 400)
+                    return
+                d = dt30.calc_input(sys.modules[__name__], day or None, cfg)
+                self._send_json({"ok": d is not None, "data": d})
+                return
+
             if route == "dt30-snap":
                 # 그날 판 5분 모습(dt30.snap_get · 2026-11-30) — ?day=YYYYMMDD(없으면 오늘) · &at=HH:MM 없으면 시각 목록 · 있으면 그때 판(봉 줄 뺌)
                 day = (qs.get("day") or [datetime.now(KST).strftime("%Y%m%d")])[0]
@@ -10954,7 +10964,7 @@ class Handler(SimpleHTTPRequestHandler):
                              "day": d["day"], "phase": d["phase"], "candidates": d["candidates"], "pending": d["pending"],
                              "noBar": d["noBar"], "capMissing": d["capMissing"], "etfOut": d["etfOut"],
                              "risePct": None, "riseBands": d.get("riseBands") or open_rise.rise_bands(), "minCapEok": dart.rank_min_cap_eok(),
-                             "winMin": d.get("winMin"), "lastMin": open_rise.LAST_MIN, "lastTo": d.get("lastTo"), "pendingLater": d.get("pendingLater"),
+                             "winMin": d.get("winMin"), "lastMin": open_rise.last_min(), "lastTo": d.get("lastTo"), "pendingLater": d.get("pendingLater"),
                              "snapUsed": d.get("snapUsed"), "snapAt": d.get("snapAt"),
                              "barFrom": d["barFrom"], "barTo": d["barTo"], "barMin": open_rise.BAR_MIN,
                              "note": "DB 에 쌓인 1분봉 — 첫 1분봉 시가 → 굳히는 시간(winMin · 단타 판 셈 칸 sendMin · 여는 시각 + 1~6분) 끝 1분봉 종가 상승률 ≥ risePct · 그 분이 끝나야 셈(barTo) · 1분봉을 끝난 뒤 아직 못 받은 종목은 그 순간 묶음 시세(줄 src 「봉 끝 시세」 · snapUsed) · 문턱은 시가총액 구간별 riseBands [{fromEok · toEok(null = 끝 없음) · pct}](아래 끝 넣음 · risePct 는 null · 11-30) · pending 은 아직 · 옛 칸(preRisePct · rise2Pct · rise3Pct · m2Pct · m3Pct)은 걷음(11-30) · 시가총액 단위 억원",
@@ -11909,8 +11919,6 @@ def main():
     dt30.warm_start(sys.modules[__name__])
     if not SLOW and is_sender(args.port) and chip_live.start(sys.modules[__name__]):
         print("  칩 1분봉   : 평일 정규장 %d초마다 단타 칩 걸린 종목 1분봉 받음 · %02d:%02d 뒤 감시 목록 전 종목 그날 1 · 5분봉 쌓음" % ((chip_live.CHIP_M1_INTERVAL,) + chip_live.DAY_FILL_AT))
-    if not SLOW and is_sender(args.port) and m1_backfill.start(sys.modules[__name__]):
-        print("  1분봉 되받기: 감시 목록 지난 %d거래일 중 비어 있는 1분봉을 장 밖에 받아 더하기만(있는 봉은 안 고침) · 평일 그날 쌓기 뒤 ~ %02d:%02d · 주말 내내" % (market_hours.KEEP_TRADE_DAYS, m1_backfill.ASK_UNTIL[0], m1_backfill.ASK_UNTIL[1]))
     if not SLOW and is_sender(args.port) and turnover.start(sys.modules[__name__]):
         print("  거래 비율  : 평일 정규장 %d초마다 감시 목록 전부 거래대금 쌓음 · 단타 판 floatCap · turn" % turnover.TURN_INTERVAL)
     if not SLOW and is_sender(args.port) and vi_days.start(sys.modules[__name__]):
