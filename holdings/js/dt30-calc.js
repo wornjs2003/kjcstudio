@@ -131,6 +131,25 @@ function turnCross(r, tmin) {
 }
 const turnAt = (inp, r, n) => { const v = (r.turnMin || {})[String(Math.max(1, Math.min(n, inp.consts.turnMinUpto)))]; return v && typeof v === "object" ? (v.turn ?? null) : null; };
 
+// 차례가 굳는 순간 「HH:MM:SS」 | null — 파이썬 buy_cut 과 같은 셈(재권님 「응」 12-02 11:3x · 확정 · 정규장만)
+function buyCut(inp, S, b, o) {
+  if (!S.comboOn || S.buySession === "pre" || S.buyWhen === "arrive") return null;
+  const C = inp.consts, m = b.meta || {};
+  const ps = (o + S.sendMin + 1) * 60;
+  const bd = m.buyDoneAt;
+  let t;
+  if (bd) {
+    let old = (m.buySet || {}).sendMin;
+    old = old === null || old === undefined || old === "" || typeof old === "boolean" ? null : Number(old);
+    if (!(Number.isInteger(old) && C.sendMinLo <= old && old <= C.sendMinHi)) old = C.setDef.sendMin;
+    t = ps + Math.max(0, sec(bd) - (o + old + 1) * 60);
+  } else {
+    if (b.day === inp.now.day) return null;
+    t = ps;
+  }
+  return [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60].map((x) => String(x).padStart(2, "0")).join(":");
+}
+
 // 조합 매수 — 파이썬 combo_buy_fill(조합 된 때 seen)
 function comboFill(inp, S, b, rows, o, why) {
   const tab = (inp.comboDay || {}).tab;
@@ -165,6 +184,8 @@ function comboFill(inp, S, b, rows, o, why) {
   if (firstLog && firstLog > hhmm(o) + ":59") { why.push("그날 칩 기록이 장 시작을 덮지 않음 — 「칩이 정한 시각」 셈은 아직 안 옮김"); return { pk, fill }; }
   const pre = S.preChk, smode = S.seenMode;
   const D = inp.decided || {}, rc = D.chip, oDec = D.at || {};
+  const cut = buyCut(inp, S, b, o);                   // 차례가 굳는 순간 — 그 뒤 붙은 칩은 봉 끝으로 앞당기지 않음
+  pk.cutAt = cut;
   const arrM = S.buyWhen === "arrive" ? S.arriveMin : null;
   const psend = hhmm(o + S.sendMin + 1) + ":00";
 
@@ -200,7 +221,7 @@ function comboFill(inp, S, b, rows, o, why) {
     const seen = chipSeen(ev, openS, pre, smode);
     const raw = { ...seen };
     const dt = oDec[r.code];
-    if (dt && seen[rc] && dt <= seen[rc] && seen[rc] <= hhmm(o + inp.consts.openRiseUntil) + ":59") seen[rc] = dt;
+    if (dt && seen[rc] && dt <= seen[rc] && seen[rc] <= hhmm(o + inp.consts.openRiseUntil) + ":59" && (cut === null || seen[rc] <= cut)) seen[rc] = dt;
     const rawOn = seen[rc] !== raw[rc] ? { [rc]: { [raw[rc]]: dt } } : {};
     let preBest = null;
     for (const [k, ch] of cand) {
@@ -287,6 +308,7 @@ function comboOrder(inp, S, b, o, nowM, fill) {
   const buyPx = m1Px(inp, cand, se - 1, "close"), openPx = m1Px(inp, cand, o, "open");
   const arrPx = {};
   const cap = inp.cap || {};
+  const cut = buyCut(inp, S, b, o);                   // 그 뒤 판에 든 종목(rows[].buyAt)은 사지 않음
   const got = [], rest = [], seen = new Set();
   for (const r of rows) {
     if (seen.has(r.code)) continue;
@@ -315,7 +337,8 @@ function comboOrder(inp, S, b, o, nowM, fill) {
     const info = { at: hhmm(buy ? bm : at), chipAt: String(bb.at || "").slice(0, 5) || hhmm(tm), px, combo: bb.key, comboN: nch, upAvg: ua,
                    rise: rise !== null ? round2(rise) : null, earlyRise: eR !== null ? round2(eR) : null, cap: cp, turn: turnAt(inp, r, Math.max(1, at - o)) };
     const key = [arr ? bm : at, -(ua ?? -1e9), -nch, px ? 0 : 1, -(rise ?? -1e9), -(eR ?? -1e9), -(cp || 0)];
-    if (!buy || !px) rest.push({ key, r, info }); else got.push({ key, r, info });
+    const lateIn = Boolean(cut && String(r.buyAt || "") > cut.slice(0, 5));
+    if (!buy || lateIn || !px) rest.push({ key, r, info }); else got.push({ key, r, info });
   }
   let g = stableSort(got, (x) => x.key);
   if (S.ordBy === "riseCap" && !arr) {
