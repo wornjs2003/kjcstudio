@@ -5917,6 +5917,52 @@ TURN_NOTE = ("floatCap 풀린 시총(억원) = 발행주식수 × 유동비율(�
 QUOTES_UP_TIMEOUT = 8          # 상류 시세 묻기 끝 초(묶음 전체) — 넘으면 이 서버 길(fetch_quotes_multi)로
 
 
+QUOTES_STALE_X = 6             # 들고 있는 판 시세가 시세 캐시 나이(PRICE_CACHE_TTL)의 몇 배를 넘으면 뒤에서 받지 않고 기다려 받나(뒤 받기가 거듭 실패해 값이 너무 묵는 것을 막음)
+_qc = {"data": {}, "at": 0.0, "asked": set(), "busy": False}   # 판 읽기 시세 — 마지막으로 받은 값 · 받은 시각(time.time) · 물어본 종목 · 뒤 받기 중
+_qc_lock = threading.Lock()
+
+
+def _quotes_now(proxy, cfg, codes):
+    """판 읽기 시세 ({code: 줄}, 받은 시각 time.time) — 새 시세를 기다리지 않고 들고 있는 마지막 값을 바로 준다.
+    값이 시세 캐시 나이(PRICE_CACHE_TTL)보다 묵었으면 뒤에서 새로 받아 다음 읽기에 붙인다 — 단타 판 읽기가 시세 받기(상류 0.01~4.2초 · 8초 넘으면 이 서버 길로 13~20초)를
+    기다리느라 4~33초 걸리던 것(개발2 12-01 09:00~09:56 8772 장중 잼 · 재권님 「응」 12-02). 처음 묻는 종목이 있거나 값이 너무 묵었으면(QUOTES_STALE_X) 그때만 기다려 받는다."""
+    ttl = proxy.PRICE_CACHE_TTL
+    with _qc_lock:
+        miss = [c for c in codes if c not in _qc["asked"]]
+        age = time.time() - _qc["at"]
+        if not miss and age < ttl * QUOTES_STALE_X:
+            if age >= ttl and not _qc["busy"]:
+                _qc["busy"] = True
+                ask = sorted(_qc["asked"] | set(codes))
+                threading.Thread(target=_quotes_refill, args=(proxy, cfg, ask), daemon=True, name="dt30-quotes").start()
+            d = _qc["data"]
+            return {c: d[c] for c in codes if c in d}, _qc["at"]
+    q = _quotes_up(proxy, cfg, codes)              # 처음 묻는 종목 · 너무 묵음 — 기다려 받음(전과 같은 길)
+    at = time.time()
+    with _qc_lock:
+        _qc["data"].update(q or {})
+        _qc["asked"].update(codes)
+        if not miss or _qc["at"] == 0.0:
+            _qc["at"] = at                         # 처음 묻는 종목이 섞여 받았으면 이 물음 밖 종목은 옛 값이라 들고 있는 시각을 앞당기지 않음
+        d = _qc["data"]
+        return {c: d[c] for c in codes if c in d}, at   # 이 물음의 종목은 방금 받은 값
+
+
+def _quotes_refill(proxy, cfg, codes):
+    """뒤 받기 — 받은 값을 들고 있는 값에 더한다(못 받으면 옛 값 그대로 · 다음 읽기가 다시 시도)."""
+    try:
+        q = _quotes_up(proxy, cfg, codes)
+        if q:
+            with _qc_lock:
+                _qc["data"].update(q)
+                _qc["at"] = time.time()
+    except Exception as e:
+        print("  [단타 30] 뒤 시세 받기 못 함 — %s" % proxy.safe_message(e, 120), flush=True)
+    finally:
+        with _qc_lock:
+            _qc["busy"] = False
+
+
 def _quotes_up(proxy, cfg, codes):
     """판 읽기 시세 {code: 줄} — KIS 를 상류(개발 서버 8765)에 맡기는 서버면 상류의 시세 주소(/api/kis/quotes · 상류가 장중 내내 데워 둔 캐시)에서 받는다.
     전에는 메인 8764 가 시세 캐시(25초)가 식으면 판 종목 200개 남짓을 KIS 로 다시 물었고, 그 물음이 상류 KIS 줄(한도 96% · 11-27 10:12)에 서서 쉬었다 연 첫 읽기가 1.5~11.5초였다
@@ -6032,11 +6078,11 @@ def board(proxy, day=None, cfg=None):
         # 그날 판은 14:00 마지막 칸 전까지 지금 값을 붙인다 — 재권님 「그날은 변동에 맞춰서 실시간으로 적용되야 하고 그날 2시가 지나면 값이 저장되도록」(19:3x)
         # 다시 받을 주기는 서버 값(refreshMs · 시세 캐시와 같은 PRICE_CACHE_TTL) — 화면은 그 값으로 돈다 · 시세는 그 나이 안이면 캐시
         allc = [r["code"] for r in b["rows"]] + [r["code"] for r in (b.get("meta") or {}).get("outRows") or [] if r["code"] not in {x["code"] for x in b["rows"]}]
-        q = _quotes_up(proxy, cfg, allc)              # 판 줄 · 빠진 줄 한 번에 — 시가 대비 등락률(open_rise_now)이 따로 다시 받던 것을 이 값으로(11-27 판 첫 읽기 느림 · 재권님 「응」)
-        b["_q"] = q
+        q, q_at = _quotes_now(proxy, cfg, allc)       # 들고 있는 마지막 시세를 바로(묵었으면 뒤에서 새로 받음 · 12-02) — 판 줄 · 빠진 줄 한 번에 — 시가 대비 등락률(open_rise_now)이 따로 다시 받던 것을 이 값으로(11-27 판 첫 읽기 느림 · 재권님 「응」)
+        b["_q"], b["_qAt"] = q, q_at
         for r in b["rows"]:
             r["now"] = (q.get(r["code"]) or {}).get("price")
-        b["nowAt"] = _now().strftime("%H:%M:%S")
+        b["nowAt"] = datetime.fromtimestamp(q_at, KST).strftime("%H:%M:%S")   # 시세를 받은 시각(읽은 시각이 아님 — 뒤 받기라 한 주기 늦을 수 있음)
     if b["day"] == _now().strftime("%Y%m%d") and cfg is not None:
         try:
             open_rise_now(proxy, cfg, b)
@@ -6342,10 +6388,10 @@ def open_rise_now(proxy, cfg, b):
         at = max((v[1] for v in list(last.values())), default=None)
         b["meta"]["openRiseAt"] = at
         return 0
-    q = b.pop("_q", None)                             # 판 읽기가 방금 받은 시세(판 줄 · 빠진 줄) — 없으면 여기서
+    q, q_at = b.pop("_q", None), b.pop("_qAt", None)   # 판 읽기가 받은 시세(판 줄 · 빠진 줄)와 그 받은 시각 — 없으면 여기서
     if q is None:
-        q = _quotes_up(proxy, cfg, [r["code"] for r in rows])   # 판 읽기가 넘긴 것이 없을 때만(못 받은 종목은 상승률 null — 다시 묻지 않음)
-    n, now_s = 0, _now().strftime("%H:%M:%S")
+        q, q_at = _quotes_now(proxy, cfg, [r["code"] for r in rows])   # 판 읽기가 넘긴 것이 없을 때만(못 받은 종목은 상승률 null — 다시 묻지 않음)
+    n, now_s = 0, datetime.fromtimestamp(q_at, KST).strftime("%H:%M:%S")   # 상승률 시각 = 시세를 받은 시각
     for r in rows:
         v = q.get(r["code"]) or {}
         o, p = v.get("open"), v.get("price")             # 시가는 시세의 오늘 정규장(KRX · quote_market_div J) 시가만 — 줄 open 칸은 08:00 프리장 첫 값인 줄이 있어 대신 쓰지 않음(qa 덧 · 33줄)
