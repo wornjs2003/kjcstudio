@@ -5391,6 +5391,10 @@ def _buy_order(proxy, b, hm=None, inplace=False):
             if not T:
                 continue                               # 여는 시각 뒤 굳히는 시간까지 칩이 N개 아래로 빠짐 — 안 삼
             tm_ = int(T[:2]) * 60 + int(T[2:])
+        if reg:                                        # 매수 「정규장」 — 체크하는 순간(확정 분 끝)에도 칩 N개가 붙어 있어야 삼 · 찼다가 체크 전에 빠지면 안 삼(재권님 「체크를 할때 칩조건과 칩합이 맞으면 산다」 12-02 11:1x~11:3x · holdings 룰 「단타 판 매수 차례」 2번)
+            l4c = "%02d%02d" % divmod(R - 1, 60)
+            if len(_live_names(r, ct_of(r), [c for c in chips930(r, ct_of(r), divmod(R - 1, 60)) if _chip_on(r, c, cf, split)], l4c)) < need:
+                continue
         n = tm_ - o                                    # 찬 순간 직전에 끝난 1분 — 여는 시각 + n분 값
         dec = o + max(1, n) + 1                        # 그 값이 적히는 때(그날 판은 1분 늦게 · _trade_min_fill)
         if now_m < dec:
@@ -5716,12 +5720,7 @@ def _buy_combo(proxy, bb, o, R, now_m, on, tmin):
     tb = (bb.get("meta") or {}).get("tgBuy") or {}
     got = [(x[0], x[1], dict(x[2], sent=x[1]["code"] in tb)) for x in got]   # 보낸 종목은 표시만 — 차례는 고르신 사는 분에 굳은 룰 차례 하나(보낸 순이 아님 · 재권님 「정열을 메세지 나간것 이 아니고 내가 지정한 ()분 이여야해」 11-30 14:2x)
     got.sort(key=lambda x: x[0])
-    if _set_val("ordBy") == "riseCap" and not arr:     # 「초반상승 + 가벼운 시총」 단추(확정 때만 — 들어온 때는 사는 분 순) — 사는 분 전에 조합 된 종목 안에서 초반상승(9시~사는 분 상승률) 높은 순위 + 시가총액 가벼운 순위의 합이 작은 순 · 같으면 지금 차례
-        #                                              (재권님 「버튼으로 만들면 활성화 되게? 만해줘」 11-30 19:2x · 시황분석1 창) · 값 없는 종목은 그 순위 맨 뒤
-        r_rise = {id(x): i for i, x in enumerate(sorted(got, key=lambda x: -(x[2].get("earlyRise") if x[2].get("earlyRise") is not None else -1e9)), 1)}
-        r_cap = {id(x): i for i, x in enumerate(sorted(got, key=lambda x: x[2].get("cap") if x[2].get("cap") else 1e18), 1)}
-        got = [(x[0], x[1], dict(x[2], riseRank=r_rise[id(x)], capRank=r_cap[id(x)], rankSum=r_rise[id(x)] + r_cap[id(x)])) for x in got]
-        got = [x for _, x in sorted(enumerate(got), key=lambda t: (t[1][2]["rankSum"], t[0]))]
+    # 「사는 차례」 단추(ordBy · 초반상승 + 가벼운 시총)는 확정 차례를 다시 세우지 않음 — 단추 값과 상관없이 1단계 열쇠(승률 평균 → 상승률 → 시총 · 재권님 「1단계 열쇠로 해」 12-02 12:23 · 11-30 19:2x 단추 차례 거둠 · 단추 걷기는 아직)
     return [(x[1], x[2]) for x in got]
 
 
