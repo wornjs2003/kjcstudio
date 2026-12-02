@@ -10809,6 +10809,16 @@ class Handler(SimpleHTTPRequestHandler):
                                  "meta": {"note": "봉 [「HH:MM」 봉 시작, 시가, 고가, 저가, 종가] · src 1m|5m · 판 여는 시각부터 판 끝 칸 앞까지 · missing 은 판 없는 날이거나 그 종목 봉 없음"}})
                 return
 
+            if route == "dt30-calc-input":
+                # 단타 셈 한 벌(holdings/js/dt30-calc.js) 재료(dt30.calc_input · 12-02) — ?day=YYYYMMDD(없으면 최근 판) · 셈 결과는 안 냄
+                day = (qs.get("day") or [""])[0].strip()
+                if day and not (day.isdigit() and len(day) == 8):
+                    self._send_json({"ok": False, "error": "day 는 YYYYMMDD 입니다."}, 400)
+                    return
+                d = dt30.calc_input(sys.modules[__name__], day or None, cfg)
+                self._send_json({"ok": d is not None, "data": d})
+                return
+
             if route == "dt30-snap":
                 # 그날 판 5분 모습(dt30.snap_get · 2026-11-30) — ?day=YYYYMMDD(없으면 오늘) · &at=HH:MM 없으면 시각 목록 · 있으면 그때 판(봉 줄 뺌)
                 day = (qs.get("day") or [datetime.now(KST).strftime("%Y%m%d")])[0]
