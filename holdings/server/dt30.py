@@ -5964,7 +5964,7 @@ QUOTES_UP_TIMEOUT = 8          # 상류 시세 묻기 끝 초(묶음 전체) —
 
 
 QUOTES_STALE_X = 6             # 들고 있는 판 시세가 시세 캐시 나이(PRICE_CACHE_TTL)의 몇 배를 넘으면 뒤에서 받지 않고 기다려 받나(뒤 받기가 거듭 실패해 값이 너무 묵는 것을 막음)
-_qc = {"data": {}, "at": 0.0, "asked": set(), "busy": False}   # 판 읽기 시세 — 마지막으로 받은 값 · 받은 시각(time.time) · 물어본 종목 · 뒤 받기 중
+_qc = {"data": {}, "at": 0.0, "asked": set(), "busy": False, "day": None}   # 판 읽기 시세 — 마지막으로 받은 값 · 받은 시각(time.time) · 물어본 종목 · 뒤 받기 중 · 들고 있는 날(날이 바뀌면 비움 — qa 덧 12-02)
 _qc_lock = threading.Lock()
 
 
@@ -5974,12 +5974,15 @@ def _quotes_now(proxy, cfg, codes):
     기다리느라 4~33초 걸리던 것(개발2 12-01 09:00~09:56 8772 장중 잼 · 재권님 「응」 12-02). 처음 묻는 종목이 있거나 값이 너무 묵었으면(QUOTES_STALE_X) 그때만 기다려 받는다."""
     ttl = proxy.PRICE_CACHE_TTL
     with _qc_lock:
+        today = _now().strftime("%Y%m%d")
+        if _qc["day"] != today:                    # 날이 바뀜 — 지난 날 종목 · 값을 비움(물어본 종목이 날마다 쌓여 뒤 받기 목록이 커지지 않게 · qa 덧 12-02)
+            _qc.update(data={}, at=0.0, asked=set(), day=today)
         miss = [c for c in codes if c not in _qc["asked"]]
         age = time.time() - _qc["at"]
         if not miss and age < ttl * QUOTES_STALE_X:
             if age >= ttl and not _qc["busy"]:
                 _qc["busy"] = True
-                ask = sorted(_qc["asked"] | set(codes))
+                ask = sorted(set(codes))             # 이번 읽기 종목만 — 물어본 종목 전체를 다시 묻지 않음(qa 덧 12-02)
                 threading.Thread(target=_quotes_refill, args=(proxy, cfg, ask), daemon=True, name="dt30-quotes").start()
             d = _qc["data"]
             return {c: d[c] for c in codes if c in d}, _qc["at"]
