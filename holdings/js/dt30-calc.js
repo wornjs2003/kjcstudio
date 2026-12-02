@@ -323,7 +323,7 @@ function comboOrder(inp, S, b, o, nowM, fill) {
       if (c && Number(c.slice(0, 2)) * 60 + Number(c.slice(2)) > at) at = Number(c.slice(0, 2)) * 60 + Number(c.slice(2));
     }
     const bm = arr ? at + am : se;
-    const buy = at <= (arr ? o + inp.consts.comboUntilMin : se);
+    const buy = arr ? bm <= inp.consts.arriveLast : at <= se;   // 들어온 때 — 사는 분이 마감 동시호가 앞이면 9시 30분 뒤 조합도(파이썬 _arrive_last · 12-02 개발1)
     if (nowM < (buy ? bm : at) + 1) continue;
     const op = openPx[r.code];
     let px;
@@ -335,8 +335,10 @@ function comboOrder(inp, S, b, o, nowM, fill) {
     const rise = op && px ? (px / op - 1) * 100 : null;
     const nch = bb.nCombo || 1, ua = bb.upAvg ?? null, eR = er[r.code] ?? null, cp = cap[r.code] ?? null;
     const info = { at: hhmm(buy ? bm : at), chipAt: String(bb.at || "").slice(0, 5) || hhmm(tm), px, combo: bb.key, comboN: nch, upAvg: ua,
-                   rise: rise !== null ? round2(rise) : null, earlyRise: eR !== null ? round2(eR) : null, cap: cp, turn: turnAt(inp, r, Math.max(1, at - o)) };
-    const key = [arr ? bm : at, -(ua ?? -1e9), -nch, px ? 0 : 1, -(rise ?? -1e9), -(eR ?? -1e9), -(cp || 0)];
+                   rise: rise !== null ? round2(rise) : null, earlyRise: eR !== null ? round2(eR) : null, cap: cp, turn: turnAt(inp, r, Math.max(1, at - o)),
+                   late930: Boolean(arr && at >= o + inp.consts.comboUntilMin) };   // 들어온 때 날 9시 30분 뒤 조합 — 종목 수와 상관없이 삼
+    const key = arr ? [bm, -(ua ?? -1e9), -nch, px ? 0 : 1, -(rise ?? -1e9), -(eR ?? -1e9), -(cp || 0)]
+                    : [-(ua ?? -1e9), -(rise ?? -1e9), -(cp || 0), r.code];   // 확정 — 승률 평균 → 상승률 → 시가총액 → 코드(조합 된 분은 안 봄 · 12-02 1단계)
     const ba = String(r.buyAt || ""), bt = String(r.buyTs || "");
     const lateIn = Boolean(cut && (ba > cut.slice(0, 5) || (ba === cut.slice(0, 5) && bt.length === 8 && bt > cut)));   // 같은 분이면 든 바퀴의 초(buyTs)로
     if (!buy || lateIn || !px) rest.push({ key, r, info }); else got.push({ key, r, info });
@@ -367,7 +369,8 @@ export function calc(inp) {
   if (why.length) { out.unsupported = why.join(" · "); return out; }
   const { got, rest } = comboOrder(inp, S, b, o, nowM, fill);
   out.full = got.map((x) => x.r.code);
-  out.order = out.full.slice(0, S.top);
+  let nTop = 0;                                       // 파이썬 _buy_cap — 9시 30분 뒤 들어온 종목(late930)은 종목 수와 상관없이 삼
+  out.order = got.filter((x) => { if (x.info.late930) return true; if (nTop >= S.top) return false; nTop++; return true; }).map((x) => x.r.code);
   out.rest = rest.map((x) => x.r.code);
   got.forEach((x, i) => {
     const bb = fill.get(x.r) || {};

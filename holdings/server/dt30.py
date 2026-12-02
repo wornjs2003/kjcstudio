@@ -6502,7 +6502,8 @@ def calc_input(proxy, day=None, cfg=None):
     except Exception as e:
         dec_err = type(e).__name__
     m1, m1_err = {}, None
-    hi = o + COMBO_UNTIL_MIN + ARRIVE_MIN_HI + CALC_M1_TAIL
+    a_last = _arrive_last(proxy, day)                 # 「들어온 때 + N분」 날 마지막 사는 분 — 1분봉은 거기까지(9시 30분 뒤 들어온 종목도 삼 · 12-02 개발1)
+    hi = max(o + COMBO_UNTIL_MIN + ARRIVE_MIN_HI, a_last) + CALC_M1_TAIL
     try:
         with proxy._db_lock, proxy.db_conn() as conn:
             for i in range(0, len(codes), 400):
@@ -6528,7 +6529,7 @@ def calc_input(proxy, day=None, cfg=None):
             "dayChips": list(day_chips()), "ovChips": list(ov_chips()),
             "consts": {"setDef": dt30_win.SET_DEF, "topDef": TOP_DEF, "turnOnDef": TURN_ON_DEF, "turnMinDef": TURN_MIN_DEF,
                        "sendMinLo": SEND_MIN_LO, "sendMinHi": SEND_MIN_HI, "arriveMinLo": ARRIVE_MIN_LO, "arriveMinHi": ARRIVE_MIN_HI,
-                       "comboUntilMin": COMBO_UNTIL_MIN, "fakeLookMin": FAKE_LOOK_MIN, "turnMinUpto": TURN_MIN_UPTO,
+                       "comboUntilMin": COMBO_UNTIL_MIN, "fakeLookMin": FAKE_LOOK_MIN, "turnMinUpto": TURN_MIN_UPTO, "arriveLast": a_last,
                        "openRiseUntil": open_rise_until()},
             "note": "셈 한 벌 재료 — board 는 기록 칸만 셈에 씀(comboBuy · buyRule · buy930 같은 셈 칸은 안 읽음) · m1 {종목: [「HHMM」, 시가, 종가, 거래량]} 여는 시각부터 · "
                     "chipLog {종목: [{at, chip, sub, kind, n, px}]} · decided.at {종목: 초반상승 정한 봉 끝} · cap 그날 전일 종가 시총 · set 룰 탭 셈 칸 지금 저장값"}
