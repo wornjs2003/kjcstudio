@@ -5633,7 +5633,7 @@ def _buy_combo(proxy, bb, o, R, now_m, on, tmin):
                 at = int(c[:2]) * 60 + int(c[2:])
         bm = at + am if arr else se                     # 사는 분 — 들어온 때 + N분 · 확정은 여는 시각 + sendMin
         buy = (bm <= a_last) if arr else (at <= se)    # 사는 분까지 조합 됨 — 사는 분 1분봉 종가에 삼(들어온 때는 사는 분이 마감 동시호가 앞이면 · 9시 30분 뒤 조합도 · 재권님 「뒤에 들어온 종목도 산다」 12-02)
-        late_in = bool(cut and str(r.get("buyAt") or "") > cut[:5])   # 굳는 순간 뒤에 판에 든 종목
+        late_in = bool(cut and (str(r.get("buyAt") or "") > cut[:5] or (str(r.get("buyAt") or "") == cut[:5] and len(str(r.get("buyTs") or "")) == 8 and str(r["buyTs"]) > cut)))   # 굳는 순간 뒤에 판에 든 종목 — 같은 분이면 든 바퀴의 초(buyTs · 그 바퀴에 값을 받은 때)로(개념정의 덧 12-02)
         if now_m < (bm if buy else at) + 1:
             continue                                   # 아직 그 분이 안 끝남(사는 분 1분봉이 굳은 뒤에 정함)
         op = open_px.get(r["code"])
