@@ -5342,6 +5342,10 @@ def _buy_order(proxy, b, hm=None, inplace=False):
             if not T:
                 continue                               # 여는 시각 뒤 굳히는 시간까지 칩이 N개 아래로 빠짐 — 안 삼
             tm_ = int(T[:2]) * 60 + int(T[2:])
+        if reg:                                        # 매수 「정규장」 — 체크하는 순간(확정 분 끝)에도 칩 N개가 붙어 있어야 삼 · 찼다가 체크 전에 빠지면 안 삼(재권님 「체크를 할때 칩조건과 칩합이 맞으면 산다」 12-02 11:1x~11:3x · holdings 룰 「단타 판 매수 차례」 2번)
+            l4c = "%02d%02d" % divmod(R - 1, 60)
+            if len(_live_names(r, ct_of(r), [c for c in chips930(r, ct_of(r), divmod(R - 1, 60)) if _chip_on(r, c, cf, split)], l4c)) < need:
+                continue
         n = tm_ - o                                    # 찬 순간 직전에 끝난 1분 — 여는 시각 + n분 값
         dec = o + max(1, n) + 1                        # 그 값이 적히는 때(그날 판은 1분 늦게 · _trade_min_fill)
         if now_m < dec:
