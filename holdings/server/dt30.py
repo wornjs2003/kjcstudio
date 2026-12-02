@@ -5986,11 +5986,13 @@ def _quotes_now(proxy, cfg, codes):
     q = _quotes_up(proxy, cfg, codes)              # 처음 묻는 종목 · 너무 묵음 — 기다려 받음(전과 같은 길)
     at = time.time()
     with _qc_lock:
-        _qc["data"].update(q or {})
+        d = _qc["data"]
+        if not q:                                  # 못 받음 — 받은 시각을 지금으로 적지 않고(새 값처럼 보임 · 개념정의 12-02) 물어본 종목에도 안 넣어 다음 읽기가 다시 기다려 받음
+            return {c: d[c] for c in codes if c in d}, (_qc["at"] or None)
+        d.update(q)
         _qc["asked"].update(codes)
         if not miss or _qc["at"] == 0.0:
             _qc["at"] = at                         # 처음 묻는 종목이 섞여 받았으면 이 물음 밖 종목은 옛 값이라 들고 있는 시각을 앞당기지 않음
-        d = _qc["data"]
         return {c: d[c] for c in codes if c in d}, at   # 이 물음의 종목은 방금 받은 값
 
 
@@ -6128,7 +6130,7 @@ def board(proxy, day=None, cfg=None):
         b["_q"], b["_qAt"] = q, q_at
         for r in b["rows"]:
             r["now"] = (q.get(r["code"]) or {}).get("price")
-        b["nowAt"] = datetime.fromtimestamp(q_at, KST).strftime("%H:%M:%S")   # 시세를 받은 시각(읽은 시각이 아님 — 뒤 받기라 한 주기 늦을 수 있음)
+        b["nowAt"] = datetime.fromtimestamp(q_at, KST).strftime("%H:%M:%S") if q_at else None   # 시세를 받은 시각(읽은 시각이 아님 — 뒤 받기라 한 주기 늦을 수 있음)
     if b["day"] == _now().strftime("%Y%m%d") and cfg is not None:
         try:
             open_rise_now(proxy, cfg, b)
@@ -6437,7 +6439,7 @@ def open_rise_now(proxy, cfg, b):
     q, q_at = b.pop("_q", None), b.pop("_qAt", None)   # 판 읽기가 받은 시세(판 줄 · 빠진 줄)와 그 받은 시각 — 없으면 여기서
     if q is None:
         q, q_at = _quotes_now(proxy, cfg, [r["code"] for r in rows])   # 판 읽기가 넘긴 것이 없을 때만(못 받은 종목은 상승률 null — 다시 묻지 않음)
-    n, now_s = 0, datetime.fromtimestamp(q_at, KST).strftime("%H:%M:%S")   # 상승률 시각 = 시세를 받은 시각
+    n, now_s = 0, (datetime.fromtimestamp(q_at, KST).strftime("%H:%M:%S") if q_at else None)   # 상승률 시각 = 시세를 받은 시각
     for r in rows:
         v = q.get(r["code"]) or {}
         o, p = v.get("open"), v.get("price")             # 시가는 시세의 오늘 정규장(KRX · quote_market_div J) 시가만 — 줄 open 칸은 08:00 프리장 첫 값인 줄이 있어 대신 쓰지 않음(qa 덧 · 33줄)
