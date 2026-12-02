@@ -181,10 +181,11 @@ def _set(live=False):
 SET_DEF = {"stop": -1, "turn": True, "turnBy": "both", "turnPct": 0, "trail": None,
            "cut": False, "cutMin": 90, "cutPct": 2, "flat": False, "flatMin": None, "flatPct": None,
            "inUntil": "0905", "comboUp": 70, "comboN": 2, "comboTop": 90, "comboLow": 65, "comboYellow": 70, "ordBy": "srv",
-           "comboAt": "seen", "preChk": True, "comboKeep": True, "chipSeen": "first", "chipSeenAt": "first", "sendMin": 1, "buySession": "reg", "blueSell": False}
+           "comboAt": "seen", "preChk": True, "comboKeep": True, "chipSeen": "first", "chipSeenAt": "first", "sendMin": 3, "buyWhen": "fix", "arriveMin": 0, "buySession": "reg", "blueSell": False}
 # blueSell — 「종목 색 변환」: 켜면 조합으로 산 종목이 산 뒤 이름이 파랑이 된 첫 때(판에서 빠짐 · 산 조합 칩 빠짐 중 이른 것 · dt30.blue_sell) 그 시각 값에 파는 타이밍을 셈해 내줌(저장 안 함) — 재권님 「9시 1분~6분사이 매수 신호로 잡혀서 매수가 된후에 해당 종목의 색이 파랑으로 바뀌었을때 매도 … 종목색변환 버튼 하나 만들고 그거 누르면 해당룰에 맞는 종목 매도 되는셈 하나 만들어줘」(11-30 16:56) · 「서버가 매도결과를 주는게 아니고 해당 정보를 바탕으로 매도해야 하는타이밍을 잡는거」(17:00)
+# buyWhen · arriveMin — 사는 방식: 「fix」 확정 N분(sendMin) · 「arrive」 들어온 때 + N분(arriveMin 0~10 · 종목마다) — 재권님 「응 좋아 들어온때 로 해줘」 → 「확정 으로 해서 하면되」(12-01 20:5x~21:0x) · 셈은 dt30.buy_when · arrive_min
 # buySession — 조합 매수 때: 「reg」 정규장(여는 시각 + sendMin 끝 값에 삼 · 지금 셈) · 「pre」 프리장(프리장에 조합이 찬 그 순간 넥스트레이드 체결가에 삼) — 재권님 「매수를 프리장 정규장 버튼이 필요해. 프리장 - 프리장에 칩조합이 차면 매수한다 … 그때를 기준으로 매수가격이 보이도록 / 정규장 - 지금처럼 매수한다」(11-30 17:47)
-# sendMin — 종목 굳히는 시간: 여는 시각 + 몇 분이 끝날 때 차례가 굳고 매수 메시지를 보내나(범위는 dt30.SEND_MIN_LO · HI 한 곳 · 기본 1 = 9시 1분 · 재권님 「종목 굳히는 시간 이라고 만들고 6분까지 추가」 11-30 14:3x) · 그 순간 차례가 굳고 그 뒤 찬 종목은 그 아래로(보낸 것은 맨 위 그대로)
+# sendMin — 종목 굳히는 시간: 여는 시각 + 몇 분이 끝날 때 차례가 굳고 매수 메시지를 보내나(범위는 dt30.SEND_MIN_LO · HI 한 곳 · 기본 3 = 9시 3분(재권님 「2 가」 12-01 16:5x · 하한은 20:3x 에 다시 1) · 재권님 「종목 굳히는 시간 이라고 만들고 6분까지 추가」 11-30 14:3x) · 그 순간 차례가 굳고 그 뒤 찬 종목은 그 아래로(보낸 것은 맨 위 그대로)
 #   재권님 「9시 1분부터 5분사이에 이동이 심한데. 메세지 보내기를 1~5분사이에서 내가 조절하게 변수로 … 메세지가 나간 그 순간에 순위가 굳혀지고 그 이후에 찬 종목은 해당하위로 정열」(11-30 14:1x)
 # chipSeen — 칩 든 시각(칩이 붙었다 빠지기를 되풀이할 때): 「first」 처음 붙은 시각 · 「last」 마지막에 다시 붙은 시각 ·
 #   「avg」 처음 붙은 때부터 붙음 수가 빠짐 수보다 많을 때(지금 붙어 있을 때)만 든 것 · 그 시각은 chipSeenAt 「first」 처음 · 「mean」 붙은 시각들의 평균

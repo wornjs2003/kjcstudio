@@ -20,6 +20,10 @@ import sys
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+try:
+    import hook_retry as _retry          # 막는 글 끝 한 줄(12-01 · 「재권님께 여쭙는 글은 읽기 쉽게」 6번)
+except Exception:
+    _retry = None
 
 MODE = os.environ.get("KJC_HASH_HOOK", "look")
 FENCE = re.compile(r"```.*?(?:```|\Z)", re.S)
@@ -93,7 +97,7 @@ def main():
               "(「글자 크기 단계」 · 「관심종목 목록 고침」 처럼 · 어디까지 갔는지는 가지 · 자리로). 번호는 카드 · 세션 간 메시지 · "
               "커밋 메시지에만 둡니다(CLAUDE.md 「재권님께 드리는 글에는 커밋 번호를 쓰지 않는다」).")
     if MODE == "block":
-        print(json.dumps({"decision": "block", "reason": reason}, ensure_ascii=False))
+        print(json.dumps({"decision": "block", "reason": _retry.add(reason) if _retry else reason}, ensure_ascii=False))
     else:
         print(json.dumps({"systemMessage": reason}, ensure_ascii=False))
     return 0
