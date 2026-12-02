@@ -6333,6 +6333,66 @@ def snap_tick(proxy, day, hm):
     return True
 
 
+CALC_M1_TAIL = 10              # 셈 재료 1분봉을 여는 시각 + COMBO_UNTIL_MIN + ARRIVE_MIN_HI 에서 이 분(FAKE_LOOK_MIN 몫)만큼 더 냄
+
+
+def calc_input(proxy, day=None, cfg=None):
+    """/api/kis/dt30-calc-input — 단타 셈 한 벌(holdings/js/dt30-calc.js)의 calc(input) 에 넣을 재료 한 벌(받은 정보 · 룰 탭 값 · 서버 상수) | None(판 없음).
+    셈 결과는 안 씀 — 판(board)은 읽는 판 그대로 싣되 셈 파일은 기록 칸만 읽는다(재권님 「다」 12-01 15:0x · 구조 2 「응」 12-02 11:3x).
+    파이썬 셈과 같은 재료 — 칩 기록(dt30_chip_log) · 전날까지 조합 표(dt30_combo_day) · 초반상승을 정한 봉 끝(open_rise.decided_at) · 여는 시각 둘레 1분봉 · 그날 시총 기록."""
+    import copy
+    import dt30_win
+    import open_rise
+    b = board_view(proxy, day, cfg)
+    if not b:
+        return None
+    b = copy.deepcopy(b)
+    day = b["day"]
+    rows = (b.get("rows") or []) + ((b.get("meta") or {}).get("outRows") or [])
+    codes = list(dict.fromkeys(r["code"] for r in rows if r.get("code")))
+    o = _open_min(proxy, day, b)
+    now = _now()
+    log, why = chip_log_get(proxy, day, codes)
+    tab, fday, sig = combo_day_get(proxy, day)
+    dec, dec_err = {}, None
+    rc = "초반상승"                                    # 봉 끝으로 당기는 칩 — 파이썬 combo_buy_fill 과 같은 이름 한 곳(open_rise 가 그 칩의 셈)
+    try:
+        dec = open_rise.decided_at(proxy, day, [r["code"] for r in rows if rc in (r.get("chips") or []) or rc in str(log.get(r["code"]) or "")], o)
+    except Exception as e:
+        dec_err = type(e).__name__
+    m1, m1_err = {}, None
+    hi = o + COMBO_UNTIL_MIN + ARRIVE_MIN_HI + CALC_M1_TAIL
+    try:
+        with proxy._db_lock, proxy.db_conn() as conn:
+            for i in range(0, len(codes), 400):
+                part = codes[i:i + 400]
+                q = ("SELECT code, ts, open, close, volume FROM candles WHERE period = '1m' AND ts BETWEEN ? AND ? AND code IN (%s) ORDER BY ts"
+                     % ",".join("?" * len(part)))
+                for c, ts, op_, cl, v in conn.execute(q, [day + _hhmm(o).replace(":", ""), day + _hhmm(hi).replace(":", "")] + part):
+                    m1.setdefault(c, []).append([ts[8:12], op_, cl, v])
+    except Exception as e:
+        m1_err = type(e).__name__
+    cap = {u["stock_code"]: u["market_cap"] for u in dart.universe_rows_on(day)}
+    try:
+        st = dt30_win._set(live=True) or {}
+    except Exception:
+        st = {}
+    return {"day": day, "board": b, "set": st,
+            "now": {"day": now.strftime("%Y%m%d"), "min": now.hour * 60 + now.minute},
+            "openMin": o, "openBase": OPEN_AT[0] * 60 + OPEN_AT[1],
+            "chipLog": log if not why else {}, "chipLogErr": why,
+            "comboDay": {"tab": tab, "from": fday, "sig": sig},
+            "decided": {"chip": rc, "at": dec, "err": dec_err},
+            "m1": m1, "m1Err": m1_err, "cap": cap,
+            "dayChips": list(day_chips()), "ovChips": list(ov_chips()),
+            "consts": {"setDef": dt30_win.SET_DEF, "topDef": TOP_DEF, "turnOnDef": TURN_ON_DEF, "turnMinDef": TURN_MIN_DEF,
+                       "sendMinLo": SEND_MIN_LO, "sendMinHi": SEND_MIN_HI, "arriveMinLo": ARRIVE_MIN_LO, "arriveMinHi": ARRIVE_MIN_HI,
+                       "comboUntilMin": COMBO_UNTIL_MIN, "fakeLookMin": FAKE_LOOK_MIN, "turnMinUpto": TURN_MIN_UPTO,
+                       "openRiseUntil": open_rise_until()},
+            "note": "셈 한 벌 재료 — board 는 기록 칸만 셈에 씀(comboBuy · buyRule · buy930 같은 셈 칸은 안 읽음) · m1 {종목: [「HHMM」, 시가, 종가, 거래량]} 여는 시각부터 · "
+                    "chipLog {종목: [{at, chip, sub, kind, n, px}]} · decided.at {종목: 초반상승 정한 봉 끝} · cap 그날 전일 종가 시총 · set 룰 탭 셈 칸 지금 저장값"}
+
+
 def snap_get(proxy, day, at=None):
     """주소 /api/kis/dt30-snap — at 없으면 그날 남길 시각 목록(남김 · 못 남김) · at 이면 그때 판.
     셈 칸 · 칩 룰이 그때와 다르면 남긴 값 위에서 고르기만 다시(사는 셈 · 매수 룰 · 고른 조합 · meta.snap.reselect) — 가격 · 칩 시각은 그때 값 그대로."""
