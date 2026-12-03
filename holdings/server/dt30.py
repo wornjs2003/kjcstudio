@@ -6389,12 +6389,17 @@ def _board_view(proxy, day, cfg, st):
             key += "|" + _today_sig(proxy, day)
         hit = _view["d"].get(day)
         light = _view_light()
+        if key is not None and today and hit and hit[0] != key:
+            _view_bg(proxy, day, cfg, key)             # 오늘 판 — 들고 있던 판을 바로 주고 다시 셈은 뒤에서 하나만 · VIEW_BG_SEC 에 한 번(재권님 「응」 12-03 14:0x — 메인 판 읽기가 요청마다 60~110초 줄 섬)
+            hit = (key,) + tuple(hit[1:])
         if key is not None and hit and hit[0] == key:
             if len(hit) > 2 and hit[2] != light:       # 사는 차례에만 닿는 칸(굳히는 시각 · 종목 수 · 차례 단추 …)만 바뀜 — 판을 처음부터 다시 셈하지 않고 사는 차례 셈만(재권님 「저장을 해도 느린것도 고쳐야지」 11-30 20:3x)
                 st["hit"] = "light"
                 nb = _view_relight(proxy, hit[1])
                 with _view["lock"]:
-                    _view["d"][day] = (key, nb, light)
+                    cur = _view["d"].get(day)
+                    if cur is None or cur[1] is hit[1]:    # 그 사이 뒤 다시 셈이 새 판을 넣었으면 덮지 않음
+                        _view["d"][day] = (key, nb, light)
                 return nb
             st["hit"] = True
             return hit[1]
@@ -6408,6 +6413,41 @@ def _board_view(proxy, day, cfg, st):
                 for old in sorted(_view["d"])[:-VIEW_KEEP]:
                     _view["d"].pop(old, None)
         return b
+
+
+VIEW_BG_SEC = 60        # 오늘 판 뒤 다시 셈 간격(초) — 장중 칩 기록이 몇 초마다 늘어 열쇠가 늘 바뀜 · 다시 셈 한 번이 메인에서 60초 넘게 걸려 요청마다 줄 섰음(12-03 13:5x 8764 기록)
+
+
+def _view_bg(proxy, day, cfg, key):
+    """오늘 판을 뒤에서 다시 셈 — 돌고 있으면 · 지난 시작이 VIEW_BG_SEC 안이면 안 함. 끝나면 들고 있던 판을 바꿈."""
+    now_t = time.time()
+    with _view["lock"]:
+        bg = _view.setdefault("bg", {})
+        g = bg.get(day) or {}
+        if g.get("busy") or now_t - g.get("at", 0) < VIEW_BG_SEC:
+            return
+        bg[day] = {"busy": True, "at": now_t}
+
+    def run():
+        t0 = time.time()
+        try:
+            nb = board(proxy, day, cfg)
+            bad = any((nb or {}).get("meta", {}).get(k) for k in VIEW_NO_KEEP)
+            if nb is not None and not bad:
+                nb["meta"]["computedAt"] = _now().strftime("%Y-%m-%d %H:%M:%S")
+                k2 = _view_key(proxy, day)
+                if k2 is not None:
+                    k2 += "|" + _today_sig(proxy, day)
+                with _view["lock"]:
+                    _view["d"][day] = (k2 or key, nb, _view_light())
+            print("  [단타 30] 판 읽기 %s %.2f초 뒤에서 다시 셈%s" % (day, time.time() - t0, "" if nb is not None and not bad else " · 못 읽은 것 있어 안 바꿈"), flush=True)
+        except Exception as e:
+            print("  [단타 30] 판 읽기 %s 뒤에서 다시 셈 실패 %s" % (day, type(e).__name__), flush=True)
+        finally:
+            with _view["lock"]:
+                _view["bg"][day]["busy"] = False
+
+    threading.Thread(target=run, daemon=True, name="dt30-view-bg").start()
 
 
 VIEW_LIGHT = ("sendMin", "top", "ordBy", "buySession", "blueSell", "comboYellow", "comboTop", "sellBar", "feePct")   # 판 셈에서 사는 차례 · 고른 조합 칸(buy_rule_meta · combo_buy_fill)에만 닿는 셈 칸 + 판 셈에 안 닿는 매도 칸(dt30_win.SELL_KEYS) — 판 들고 있기 열쇠 밖
@@ -6520,6 +6560,9 @@ def snap_tick(proxy, day, hm):
 CALC_M1_TAIL = 10              # 셈 재료 1분봉을 여는 시각 + COMBO_UNTIL_MIN + ARRIVE_MIN_HI 에서 이 분(FAKE_LOOK_MIN 몫)만큼 더 냄
 
 
+_calc_in = {}   # 재료 주소 들고 있기 {날: ((날, 판 id, 룰 탭 값), 재료, 판)} — 판 읽기(_view)가 판을 바꾸면 id 가 달라져 저절로 새로 셈
+
+
 def calc_input(proxy, day=None, cfg=None):
     """/api/kis/dt30-calc-input — 단타 셈 한 벌(holdings/js/dt30-calc.js)의 calc(input) 에 넣을 재료 한 벌(받은 정보 · 룰 탭 값 · 서버 상수) | None(판 없음).
     셈 결과는 안 씀 — 판(board)은 읽는 판 그대로 싣되 셈 파일은 기록 칸만 읽는다(재권님 「다」 12-01 15:0x · 구조 2 「응」 12-02 11:3x).
@@ -6530,6 +6573,17 @@ def calc_input(proxy, day=None, cfg=None):
     b = board_view(proxy, day, cfg)
     if not b:
         return None
+    try:
+        st_k = json.dumps(dt30_win._set(live=True) or {}, sort_keys=True, ensure_ascii=False)
+    except Exception:
+        st_k = None
+    ck = (b.get("day"), id(b), st_k)                    # 같은 판(들고 있는 판 그대로) · 같은 룰 탭 값이면 재료도 그대로 — 칩 기록 · 1분봉을 다시 읽지 않음(재권님 「응」 12-03 14:0x · 들고 있는 판도 한 번 1.4초)
+    with _view["lock"]:
+        got = _calc_in.get(ck[0])
+    if st_k is not None and got and got[0] == ck:
+        n_ = _now()
+        return dict(got[1], now={"day": n_.strftime("%Y%m%d"), "min": n_.hour * 60 + n_.minute})
+    b0 = b
     b = copy.deepcopy(b)
     day = b["day"]
     rows = (b.get("rows") or []) + ((b.get("meta") or {}).get("outRows") or [])
@@ -6563,7 +6617,7 @@ def calc_input(proxy, day=None, cfg=None):
         st = dt30_win._set(live=True) or {}
     except Exception:
         st = {}
-    return {"day": day, "board": b, "set": st,
+    out = {"day": day, "board": b, "set": st,
             "now": {"day": now.strftime("%Y%m%d"), "min": now.hour * 60 + now.minute},
             "openMin": o, "openBase": OPEN_AT[0] * 60 + OPEN_AT[1],
             "chipLog": log if not why else {}, "chipLogErr": why,
@@ -6578,6 +6632,11 @@ def calc_input(proxy, day=None, cfg=None):
                        "openRiseUntil": open_rise_until()},
             "note": "셈 한 벌 재료 — board 는 기록 칸만 셈에 씀(comboBuy · buyRule · buy930 같은 셈 칸은 안 읽음) · m1 {종목: [「HHMM」, 시가, 종가, 거래량]} 여는 시각부터 · "
                     "chipLog {종목: [{at, chip, sub, kind, n, px}]} · boardLog {종목: [[「HH:MM:SS」, in|out]]} 판 들고 빠짐(12-03 부터) · decided.at {종목: 초반상승 정한 봉 끝} · cap 그날 전일 종가 시총 · set 룰 탭 셈 칸 지금 저장값"}
+    if st_k is not None and not why and not m1_err and not blog_err and not dec_err:   # 못 읽은 것이 있으면 안 들고 있음 — 다음 부름에 다시 읽음
+        with _view["lock"]:
+            _calc_in.clear() if len(_calc_in) >= VIEW_KEEP else None
+            _calc_in[day] = (ck, out, b0)               # b0 — id 가 다른 판에 다시 쓰이지 않게 들고 있음
+    return out
 
 
 def snap_get(proxy, day, at=None):
