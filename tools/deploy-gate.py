@@ -253,7 +253,8 @@ def main(argv):
         who = owner(c) or (owner(o) if o else None)
         want = [QA] if who == "개념정의" else [QA, DEF]
         want += [k for k in (QA, DEF) if (c in failed[k] or (o and o in failed[k])) and k not in want]   # 걸었던 검수자는 통과 줄이 다시 와야 한다
-        miss = [k for k in want if c not in passed[k] and not (o and o in passed[k] and o not in failed[k])]
+        # 짝 c 에 걸림이 있으면 원래 해시 통과로 덮지 않는다(qa 12-03 시뮬 — 원래 통과 뒤 짝에 걸림을 적어도 지나갔다)
+        miss = [k for k in want if c not in passed[k] and not (o and o in passed[k] and o not in failed[k] and c not in failed[k])]
         if miss:
             bad.append((c, hit, who, miss))
 
