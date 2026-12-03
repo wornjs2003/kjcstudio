@@ -525,10 +525,3 @@
 .dt .dt-pick .dt-pick-n { color: var(--kh-text-secondary); font-size: 12px; padding: 0 6px; }
 /* 단타 판 카드와 섹터수급 카드 사이 틈 — 붙어 겹쳐 보였음(12-03 재권님 「섹터수급과 겹쳐있는부분도 개선해줘」) · 다른 카드 사이와 같은 12px */
 .st-card.jb-attached + .st-card.sf { margin-top: 12px; }
-/* 목록 가르기(12-03) — 고른 쪽 줄만 · 묶음 머리는 그 쪽 줄이 있는 묶음만 */
-#dt-box[data-ss="pre"] tr[data-ss]:not([data-ss="pre"]), #dt-box[data-ss="pre"] tr[data-ssg]:not([data-ssg~="pre"]),
-#dt-box[data-ss="reg"] tr[data-ss]:not([data-ss="reg"]), #dt-box[data-ss="reg"] tr[data-ssg]:not([data-ssg~="reg"]),
-#dt-box[data-ss="now"] tr[data-ss]:not([data-ss="now"]), #dt-box[data-ss="now"] tr[data-ssg]:not([data-ssg~="now"]) { display: none; }
-/* 목록 가르기 단추 줄 — 단타 판 칸 맨 위(표 바로 위 · 12-03 재권님 「어디에 버튼이 있는건지 잘 안보이는데」) */
-.dt .dt-ssrow { display: flex; align-items: center; gap: 8px; padding: 8px 14px 6px; }
-.dt .dt-ssrow .dt-lb { font-size: 13px; font-weight: 600; color: var(--kh-text-primary); }
