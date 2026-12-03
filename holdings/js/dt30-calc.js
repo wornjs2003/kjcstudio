@@ -9,7 +9,7 @@
 //   빈 차례(0)로 내지 않는다(「못 쟀으면 0 이 아니라 「못 쟀다」」).
 //
 // 결과 { order:[종목] 상위 top · full:[종목] 자르기 전 산 차례 · rest:[종목] 아래 칸 ·
-//        rows:{종목:{buyPx, buyAt, buyRank, chipAt, comboAt, comboKey, nChipAt}} · pick:{고른 조합} · unsupported:「까닭」|null }
+//        rows:{종목:{buyPx, buyAt, buyRank, chipAt, comboAt(프리장이면 프리장 찬 때), comboKey, nChipAt, out·outAt(판에서 빠진 줄)}} · pick:{고른 조합} · unsupported:「까닭」|null }
 
 const hhmm = (m) => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
 const sec = (t) => { const [h, m, s] = String(t).split(":").map(Number); return h * 3600 + m * 60 + (s || 0); };
@@ -182,11 +182,27 @@ function comboFill(inp, S, b, rows, o, why) {
   for (const v of Object.values(log)) for (const e of v) if (firstLog === null || e.at < firstLog) firstLog = e.at;
   if (firstLog && firstLog > hhmm(o) + ":59") { why.push("그날 칩 기록이 장 시작을 덮지 않음 — 「칩이 정한 시각」 셈은 아직 안 옮김"); return { pk, fill }; }
   const pre = S.preChk, smode = S.seenMode;
+  const blog = inp.boardLog || {}, hasBl = Object.keys(blog).length > 0;   // 프리장 매수 — 조합 찬 그 순간 판에 들어 있던 종목만(재권님 「응」 12-03 12:2x · 파이썬 board_on)
+  if (!hasBl) pk.boardLogNote = inp.boardLogErr ? `판 들고 빠짐 기록 못 읽음(${inp.boardLogErr}) — 프리장 매수의 판 확인 못 함` : "그날 판 들고 빠짐 기록 없음 — 프리장 매수의 판 확인 못 함";
+  const codesIn = new Set((b.rows || []).map((r) => r.code));
+  const blStart = hasBl ? Object.values(blog).filter((v) => v.length).map((v) => v[0][0]).sort()[0] : null;
+  const boardOn = (code, T) => {
+    if (!hasBl) return null;
+    if (blStart && T < blStart) return null;          // 그날 판 기록이 시작되기 전 순간 — 못 가름(파이썬 board_on 과 같게)
+    const ev = blog[code] || [];
+    const prior = ev.filter(([a]) => a <= T);
+    if (prior.length) return prior[prior.length - 1][1] === "in";
+    if (ev.length) return ev[0][1] === "out";
+    return codesIn.has(code);
+  };
   const D = inp.decided || {}, rc = D.chip, oDec = D.at || {};
   const cut = buyCut(inp, S, b, o);                   // 차례가 굳는 순간 — 그 뒤 붙은 칩은 봉 끝으로 앞당기지 않음
   pk.cutAt = cut;
   const arrM = S.buyWhen === "arrive" ? S.arriveMin : null;
   const psend = hhmm(o + S.sendMin + 1) + ":00";
+  const pom = /^\d{4}$/.test(String(inp.consts.preOpen || "")) ? Number(inp.consts.preOpen.slice(0, 2)) * 60 + Number(inp.consts.preOpen.slice(2)) : null;
+  const preCk = pom === null ? null : hhmm(pom + S.sendMin) + ":59";   // 프리장 사는 순간 — 프리장 여는 시각 + 확정 N분에 시작하는 1분봉이 끝날 때(룰 탭 「체크하는 분」 글)(재권님 「나」 12-03 · 늦게 여는 날 프리장은 안 옮김 — 아직 안 정함)
+  if (S.buySession === "pre" && pom === null) pk.preWhy = "프리장 여는 시각을 못 읽어 프리장 매수 못 셈";
 
   const evAt = (e, rawOn) => {
     let at = pre || e.at >= openS ? e.at : openS;
@@ -223,20 +239,22 @@ function comboFill(inp, S, b, rows, o, why) {
     if (dt && seen[rc] && dt <= seen[rc] && seen[rc] <= hhmm(o + inp.consts.openRiseUntil) + ":59" && (cut === null || seen[rc] <= cut)) seen[rc] = dt;
     const rawOn = seen[rc] !== raw[rc] ? { [rc]: { [raw[rc]]: dt } } : {};
     let preBest = null;
-    for (const [k, ch] of cand) {
+    const tp = preCk;                                 // 프리장 매수는 한 순간 — 프리장 여는 시각 + 확정 N분(재권님 「나」 12-03) · 그때 조합이 붙어 있고 판에 든 종목만
+    if (tp && tp < openS && boardOn(r.code, tp) !== false) for (const [k, ch] of cand) {
       const ts = ch.map((c) => seen[c]);
       if (!ts.length || ts.some((x) => x === undefined || x === null)) continue;
-      const tp = held(ev, ch, ts.reduce((a, b2) => (b2 > a ? b2 : a)), rawOn, false);
-      const kk = [tp, -ch.length, -(ups[k] || 0)];
-      if (tp && tp < openS && (preBest === null || cmpKey(kk, preBest[0]) < 0)) preBest = [kk, k, tp];
+      const t0 = ts.reduce((a, b2) => (b2 > a ? b2 : a));
+      if (t0 > tp || !onAt(ev, ch, tp, rawOn)) continue;
+      const kk = [t0, -ch.length, -(ups[k] || 0)];
+      if (preBest === null || cmpKey(kk, preBest[0]) < 0) preBest = [kk, k, t0];
     }
     let preD = {};
     if (preBest) {
-      const [, pk_, tp] = preBest;
+      const [, pk_, tf] = preBest;
       const hk = cand.filter(([, c2]) => c2.every((c) => seen[c]) && onAt(ev, c2, tp, rawOn)).map((x) => x[0]);
       const ua = hk.filter((k) => ups[k] !== null && ups[k] !== undefined).map((k) => ups[k]);
-      const pe = (ev || []).find((e) => !e.sub && e.at === tp && e.kind === "on" && e.px);
-      preD = { preAt: tp, preKey: pk_, preN: Math.max(1, hk.length), preUpAvg: ua.length ? round2(ua.reduce((s, x) => s + x, 0) / ua.length) : null, prePx: pe ? pe.px : null };
+      const lp = [...(ev || [])].reverse().find((e) => !e.sub && e.at <= tp && e.px);   // 사는 순간 값 — 그 앞 마지막 칩 기록 값(서버가 본 프리장 체결가)
+      preD = { preAt: tp, preFill: tf, preKey: pk_, preN: Math.max(1, hk.length), preUpAvg: ua.length ? round2(ua.reduce((s, x) => s + x, 0) / ua.length) : null, prePx: lp ? lp.px : null };
     }
     let best = null;
     for (const [k, ch] of cand) {
@@ -291,7 +309,7 @@ function comboOrder(inp, S, b, o, nowM, fill) {
       if (nowM < Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) + 1) continue;
       const [ua, nch] = bb.preAt ? [bb.preUpAvg, bb.preN || 1] : [bb.upAvg, bb.nCombo || 1];
       const px = t < openS ? bb.prePx : null;
-      const info = { at: t.slice(0, 5), chipAt: t.slice(0, 5), px: t >= openS ? null : px, combo: bb.preKey || bb.key, comboN: nch, upAvg: ua, cap: r.cap };
+      const info = { at: t.slice(0, 5), chipAt: String(bb.preFill || t).slice(0, 5), px: t >= openS ? null : px, combo: bb.preKey || bb.key, comboN: nch, upAvg: ua, cap: r.cap };
       const key = [t, -(ua ?? -1e9), -nch, -(r.cap || 0)];
       if (t >= openS || !px) rest.push({ key, r, info }); else got.push({ key, r, info });
     }
@@ -368,13 +386,17 @@ export function calc(inp) {
   let nTop = 0;                                       // 파이썬 _buy_cap — 9시 30분 뒤 들어온 종목(late930)은 종목 수와 상관없이 삼
   out.order = got.filter((x) => { if (x.info.late930) return true; if (nTop >= S.top) return false; nTop++; return true; }).map((x) => x.r.code);
   out.rest = rest.map((x) => x.r.code);
+  const outSet = new Set(((b.meta || {}).outRows || []).map((r) => r.code));
+  const preM = S.buySession === "pre";                // 프리장 — 조합 된 때는 프리장에 찬 때(기록) · 산 때는 프리장 여는 시각 + 확정 N분(12-03 재권님 「나」)
+  const cAt = (bb) => (preM ? bb.preFill || bb.preAt || bb.at : bb.at) || null;
+  const outF = (r) => (outSet.has(r.code) ? { out: true, outAt: r.outAt || null } : {});   // 판에서 빠진 줄 — 화면이 그 줄을 그리게(12-03 위메이드맥스)
   got.forEach((x, i) => {
     const bb = fill.get(x.r) || {};
-    out.rows[x.r.code] = { buyPx: x.info.px, buyAt: x.info.at, buyRank: i + 1, chipAt: bb.chipAt || {}, comboAt: bb.at || null, comboKey: x.info.combo, upAvg: x.info.upAvg, comboN: x.info.comboN };
+    out.rows[x.r.code] = { buyPx: x.info.px, buyAt: x.info.at, buyRank: i + 1, chipAt: bb.chipAt || {}, comboAt: cAt(bb), comboKey: x.info.combo, upAvg: x.info.upAvg, comboN: x.info.comboN, ...outF(x.r) };
   });
   for (const x of rest) {
     const bb = fill.get(x.r) || {};
-    out.rows[x.r.code] = { buyPx: null, buyAt: null, buyRank: null, chipAt: bb.chipAt || {}, comboAt: bb.at || null, comboKey: x.info.combo, below: true };
+    out.rows[x.r.code] = { buyPx: null, buyAt: null, buyRank: null, chipAt: bb.chipAt || {}, comboAt: cAt(bb), comboKey: x.info.combo, below: true, ...outF(x.r) };
   }
   return out;
 }
