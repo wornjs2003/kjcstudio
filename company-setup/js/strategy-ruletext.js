@@ -31,7 +31,7 @@ const fill = (line) => esc(line).replace(/\(?\{set\.([A-Za-z0-9_]+)\}\)?/g, (_, 
 const srcTxt = (s) => (s === 'doc' ? '저장본' : s === 'default' ? '기본 글' : '글 없음');
 
 // 한눈에 보이게(재권님 「좀더 정리해서 한눈에 보이게」 12-03) — 줄 머리 「무엇:」 은 굵게 · 말씀 출처 · 「지금 코드는 아직 …」 같은 덧말 괄호는 작고 흐리게(글은 그대로 · 모양만)
-const NOTE = /재권님|^지금 (코드|표)|qa |고침 카드|못 찾음/;
+const NOTE = /재권님|^지금 (코드|표|화면)|qa |카드|못 찾음/;   // 덧말 — 말씀 출처 · 「지금 코드 · 표 · 화면은 아직 …」 · 어느 카드 몫 · 못 찾음(qa 12-03 「지금 화면」 덧)
 function fmt(line) {
   const t = String(line ?? ''); let out = '', buf = '', depth = 0, grp = '';
   const flush = () => { if (buf) { out += fill(buf); buf = ''; } };
