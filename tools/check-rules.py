@@ -356,6 +356,26 @@ def c_rule_sync():
         hits.append("tools/hook-rule-sync.py 가 없다")
     return "룰 최신 읽기 훅이 빠짐", n, hits, BAD, (지시, "「룰을 공통으로 다 세션별로 잘 읽을 수 있도록」 (2026-11-09)")
 
+def c_rule_text():
+    """단타 코드를 짜는 세션에 투자전략 「룰」 탭 정의 글을 넣는 훅 (2026-12-03 재권님 「만들어」) — 훅이 조용히 꺼지는 것을 잡는다.
+
+    tools/hook-rule-text.py 가 두 자리(SessionStart · PreToolUse 모든 도구)에 등록돼 있어야 하고, 읽는 셈 tools/rule-text.py 가 있어야 한다.
+    """
+    hits, n = [], 3
+    try:
+        st = json.loads(rd(os.path.join(ROOT, ".claude/settings.json")) or "{}")
+    except Exception:
+        st = {}
+    for ev in ("SessionStart", "PreToolUse"):
+        gs = st.get("hooks", {}).get(ev, [])
+        if not any("hook-rule-text" in h.get("command", "") for g in gs for h in g.get("hooks", [])
+                   if ev != "PreToolUse" or g.get("matcher") in ("*", "", None)):
+            hits.append(".claude/settings.json %s 에 hook-rule-text 훅 등록이 없다%s" % (ev, " (모든 도구 matcher 로)" if ev == "PreToolUse" else ""))
+    for f in ("tools/hook-rule-text.py", "tools/rule-text.py"):
+        if not os.path.exists(os.path.join(ROOT, f)):
+            hits.append(f + " 가 없다")
+    return "룰 탭 정의 글 훅이 빠짐", n, hits, BAD, (지시, "「거기를 바탕으로 코딩하게끔」 · 「만들어」 (2026-12-03)")
+
 def c_main_ok_log():
     """KJC_MAIN_OK=1 을 쓴 기록 — 허락은 기계가 못 보니 **몇 번 썼는지**를 「봐야 할 자리」 로 낸다 (작업우선순위 · 홈페이지_정리 검토)."""
     p = os.path.join(ROOT, "logs", "main-ok.log")
@@ -887,7 +907,7 @@ def c_secret_in_repo():
 
 
 CHECKS = [c_bat_nonascii, c_py_encoding, c_send_error_korean,
-          c_scrollbar, c_common_css_link, c_bat_timeout, c_modal_links, c_hook_exec, c_nav_gutter, c_shared_css, c_main_guard, c_rule_sync, c_main_ok_log, c_screen_timers,
+          c_scrollbar, c_common_css_link, c_bat_timeout, c_modal_links, c_hook_exec, c_nav_gutter, c_shared_css, c_main_guard, c_rule_sync, c_rule_text, c_main_ok_log, c_screen_timers,
           c_glossary, c_glossary_copy, c_same_source, c_alert_links, c_old_place_names, c_secret_in_repo, c_late_open_hours]
 
 
