@@ -2123,6 +2123,10 @@ def combo_buy_fill(proxy, b):
             pk["atNote"] = "그날 칩 기록 없음 — 칩이 정한 시각으로 셈" if not why else "칩 기록 못 읽음(%s) — 칩이 정한 시각으로 셈" % why
     smode = chip_seen_mode()
     pk["at"], pk["preChk"], pk["chipSeen"], pk["chipSeenAt"] = mode, pre, smode[0], smode[1]
+    blog, blog_err = board_log_get(proxy, b["day"]) if mode == "seen" else ({}, None)   # 프리장 매수 — 조합 찬 그 순간 판에 들어 있던 종목만(재권님 「응」 12-03 12:2x 개발2 창)
+    codes_in = {r["code"] for r in b.get("rows") or []}
+    if mode == "seen" and not blog:
+        pk["boardLogNote"] = "그날 판 들고 빠짐 기록 없음 — 프리장 매수의 판 확인 못 함" if not blog_err else "판 들고 빠짐 기록 못 읽음(%s) — 프리장 매수의 판 확인 못 함" % blog_err
     open_s = _hhmm(o) + ":00"
     p1s = _hhmm(o + 1) + ":00"
     o_dec = {}
@@ -2138,6 +2142,7 @@ def combo_buy_fill(proxy, b):
     pk["cutAt"] = cut
     arr_m = arrive_min() if buy_when() == "arrive" else None   # 「들어온 때 + N분」 — 조합 된 때 + N분까지 살아 있어야(재권님 「응 좋아 들어온때 로 해줘」 → 「확정 으로 해서 하면되」(12-01 20:5x~21:0x))
     psend = _hhmm(o + send_min() + 1) + ":00"          # 매수 메시지를 보내는 순간 — 셈 칸 sendMin 분(여는 시각 + 분)이 끝나는 때 · 그 전에 찬 조합은 이때까지 살아 있어야(개념정의 덧 11-30)
+    pre_ck = _hhmm(int(market_hours.PRE_OPEN[:2]) * 60 + int(market_hours.PRE_OPEN[2:]) + send_min()) + ":59"   # 프리장 사는 순간 — 프리장 여는 시각 + 확정 N분에 시작하는 1분봉이 끝날 때(룰 탭 「체크하는 분」 글)(재권님 「나」 12-03 · 늦게 여는 날 프리장은 안 옮김 — 아직 안 정함)
 
     def held(ev, ch, t0, raw_on, keep=True):
         """조합 칩 ch 가 모두 함께 붙어 있는 첫 순간 ≥ t0 「HH:MM:SS」 | None — 메시지 처음 보내는 순간(psend · 여는 시각 + sendMin) 앞에 찼으면 그때까지 하나도 안 빠져야(사는 순간까지 조합이 살아 있어야).
@@ -2184,21 +2189,26 @@ def combo_buy_fill(proxy, b):
         if dt and seen.get("초반상승") and dt <= seen["초반상승"] <= _hhmm(o + open_rise_until()) + ":59" and (cut is None or seen["초반상승"] <= cut):
             seen["초반상승"] = dt
         raw_on = {"초반상승": {raw["초반상승"]: dt}} if seen.get("초반상승") != raw.get("초반상승") else {}   # 정한 봉 끝 ≤ 붙인 시각 · 받기 창(첫 봉 먼저 받기) 안에 붙은 것만 — 그 뒤 붙은 것은 붙인 시각 그대로   # 판에 든 때는 안 섞음 — 조합 된 때는 그 조합의 마지막 칩이 찬 때 하나(재권님 「판에 처음든때를 칩 조합으로 하면 칩조합의 마지막 칩이 찬때여야」 11-30 10:0x)
-        pre_best = None                                # 매수 「프리장」 — 프리장(여는 시각 전)에 다 찬 첫 순간 · 그 뒤 빠져도 그 순간에 삼(사는 순간까지 살아 있을 것을 안 봄)
-        for k, ch in cand:
-            ts = [seen.get(c) for c in ch]
-            if not ts or None in ts:
-                continue
-            tp = held(log.get(r["code"]), ch, max(ts), raw_on, keep=False)
-            if tp and tp < open_s and (pre_best is None or (tp, -len(ch), -(ups.get(k) or 0)) < pre_best[0]):
-                pre_best = ((tp, -len(ch), -(ups.get(k) or 0)), k, tp)
+        pre_best = None                                # 매수 「프리장」 — 한 순간(프리장 여는 시각 + 확정 N분 · 재권님 「나」 12-03)에 조합이 붙어 있고 판에 든 종목만 · 조합 찬 때(preFill)는 기록
+        ev_ = log.get(r["code"])
+        tp = pre_ck
+        if tp and tp < open_s and board_on(blog, codes_in, r["code"], tp) is not False:
+            for k, ch in cand:
+                ts = [seen.get(c) for c in ch]
+                if not ts or None in ts:
+                    continue
+                t0 = max(ts)
+                if t0 > tp or not on_at(ev_, ch, tp, raw_on):
+                    continue
+                if pre_best is None or (t0, -len(ch), -(ups.get(k) or 0)) < pre_best[0]:
+                    pre_best = ((t0, -len(ch), -(ups.get(k) or 0)), k, t0)
         pre_d = {}
         if pre_best:
-            _, pk_, tp = pre_best
-            hk_ = [_k for _k, c2 in cand if all(seen.get(c) for c in c2) and on_at(log.get(r["code"]), c2, tp, raw_on)]
+            _, pk_, tf = pre_best
+            hk_ = [_k for _k, c2 in cand if all(seen.get(c) for c in c2) and on_at(ev_, c2, tp, raw_on)]
             ua_ = [ups[_k] for _k in hk_ if ups.get(_k) is not None]
-            pre_d = {"preAt": tp, "preKey": pk_, "preN": max(1, len(hk_)), "preUpAvg": round(sum(ua_) / len(ua_), 2) if ua_ else None,
-                   "prePx": next((e.get("px") for e in log.get(r["code"]) or [] if not e.get("sub") and e["at"] == tp and e.get("kind") == "on" and e.get("px")), None)}
+            px_ = next((e.get("px") for e in reversed(ev_ or []) if not e.get("sub") and e["at"] <= tp and e.get("px")), None)   # 사는 순간 값 — 그 앞 마지막 칩 기록 값(서버가 본 프리장 체결가)
+            pre_d = {"preAt": tp, "preFill": tf, "preKey": pk_, "preN": max(1, len(hk_)), "preUpAvg": round(sum(ua_) / len(ua_), 2) if ua_ else None, "prePx": px_}
         best = None
         for k, ch in cand:
             ts = [seen.get(c) for c in ch]
@@ -3447,6 +3457,36 @@ def board_log_put(proxy, day, at, ins, outs):
     except Exception as e:
         print("  [단타 30] 판 들고 빠짐 못 적음 — %s" % proxy.safe_message(e, 120), flush=True)
         return 0
+
+
+def board_log_get(proxy, day):
+    """그날 판 들고 빠짐 — ({종목: [(「HH:MM:SS」, in|out)] 시각 순}, 못 읽은 까닭 | None). 기록이 없는 날은 빈 표(12-03 전 · 쓰는 서버가 기록을 시작하기 전)."""
+    try:
+        with proxy._db_lock, proxy.db_conn() as conn:
+            if proxy.marketdb.writable():
+                conn.execute(_BL_SCHEMA)
+            got = conn.execute("SELECT code, at, kind FROM dt30_board_log WHERE day = ? ORDER BY at, kind", (day,)).fetchall()
+    except Exception as e:
+        return {}, type(e).__name__
+    out = {}
+    for c, at, k in got:
+        out.setdefault(c, []).append((at, k))
+    return out, None
+
+
+def board_on(blog, codes_in, code, T):
+    """T 순간 그 종목이 판에 들어 있었나 — True · False · None(그날 판 기록 없음 · 못 가름). 기록 전(첫 기록이 빠짐이면 들어 있던 것) · 기록이 없는 종목은 지금 판 줄이면 들어 있던 것."""
+    if not blog:
+        return None
+    if T < min(v[0][0] for v in blog.values() if v):   # 그날 판 기록이 시작되기 전 순간 — 못 가름(12-03 은 08:03:04 부터 · 그 앞 첫 「in」 을 「판에 없었음」 으로 읽지 않게)
+        return None
+    ev = blog.get(code) or []
+    prior = [k for a, k in ev if a <= T]
+    if prior:
+        return prior[-1] == "in"
+    if ev:
+        return ev[0][1] == "out"
+    return code in codes_in
 
 
 def refresh(proxy, cfg, b):
@@ -5797,8 +5837,8 @@ def _buy_combo_pre(bb, rows, o, now_m):
         if now_m < int(t[:2]) * 60 + int(t[3:5]) + 1:
             continue                                   # 아직 그 분이 안 끝남
         ua, nch = (B.get("preUpAvg"), B.get("preN") or 1) if B.get("preAt") else (B.get("upAvg"), B.get("nCombo") or 1)
-        info = {"kind": "조합", "session": "pre", "at": t[:5], "atSec": t, "chipAt": t[:5], "px": B.get("prePx") if t < open_s else None,
-                "pxSrc": "프리장 조합 찬 순간 넥스트레이드 체결가(칩 기록)", "combo": B.get("preKey") or B.get("key"), "comboN": nch, "upAvg": ua,
+        info = {"kind": "조합", "session": "pre", "at": t[:5], "atSec": t, "chipAt": str(B.get("preFill") or t)[:5], "px": B.get("prePx") if t < open_s else None,
+                "pxSrc": "프리장 여는 시각 + 확정 N분 그 순간 넥스트레이드 체결가(칩 기록)", "combo": B.get("preKey") or B.get("key"), "comboN": nch, "upAvg": ua,
                 "rise": None, "earlyRise": None, "cap": r.get("cap"), "pxWhy": None,
                 "out": bool(r.get("out")), "outAt": r.get("outAt"), "outWhy": r.get("outWhy")}
         key = (t, -(ua if ua is not None else -1e9), -nch, -(r.get("cap") or 0))
@@ -6515,6 +6555,7 @@ def calc_input(proxy, day=None, cfg=None):
     except Exception as e:
         m1_err = type(e).__name__
     cap = {u["stock_code"]: u["market_cap"] for u in dart.universe_rows_on(day)}
+    blog, blog_err = board_log_get(proxy, day)
     try:
         st = dt30_win._set(live=True) or {}
     except Exception:
@@ -6523,16 +6564,17 @@ def calc_input(proxy, day=None, cfg=None):
             "now": {"day": now.strftime("%Y%m%d"), "min": now.hour * 60 + now.minute},
             "openMin": o, "openBase": OPEN_AT[0] * 60 + OPEN_AT[1],
             "chipLog": log if not why else {}, "chipLogErr": why,
+            "boardLog": {c: [list(x) for x in v] for c, v in blog.items()}, "boardLogErr": blog_err,
             "comboDay": {"tab": tab, "from": fday, "sig": sig},
             "decided": {"chip": rc, "at": dec, "err": dec_err},
             "m1": m1, "m1Err": m1_err, "cap": cap,
             "dayChips": list(day_chips()), "ovChips": list(ov_chips()),
             "consts": {"setDef": dt30_win.SET_DEF, "topDef": TOP_DEF, "turnOnDef": TURN_ON_DEF, "turnMinDef": TURN_MIN_DEF,
                        "sendMinLo": SEND_MIN_LO, "sendMinHi": SEND_MIN_HI, "arriveMinLo": ARRIVE_MIN_LO, "arriveMinHi": ARRIVE_MIN_HI,
-                       "comboUntilMin": COMBO_UNTIL_MIN, "fakeLookMin": FAKE_LOOK_MIN, "turnMinUpto": TURN_MIN_UPTO, "arriveLast": a_last,
+                       "comboUntilMin": COMBO_UNTIL_MIN, "fakeLookMin": FAKE_LOOK_MIN, "turnMinUpto": TURN_MIN_UPTO, "arriveLast": a_last, "preOpen": market_hours.PRE_OPEN,
                        "openRiseUntil": open_rise_until()},
             "note": "셈 한 벌 재료 — board 는 기록 칸만 셈에 씀(comboBuy · buyRule · buy930 같은 셈 칸은 안 읽음) · m1 {종목: [「HHMM」, 시가, 종가, 거래량]} 여는 시각부터 · "
-                    "chipLog {종목: [{at, chip, sub, kind, n, px}]} · decided.at {종목: 초반상승 정한 봉 끝} · cap 그날 전일 종가 시총 · set 룰 탭 셈 칸 지금 저장값"}
+                    "chipLog {종목: [{at, chip, sub, kind, n, px}]} · boardLog {종목: [[「HH:MM:SS」, in|out]]} 판 들고 빠짐(12-03 부터) · decided.at {종목: 초반상승 정한 봉 끝} · cap 그날 전일 종가 시총 · set 룰 탭 셈 칸 지금 저장값"}
 
 
 def snap_get(proxy, day, at=None):
