@@ -401,7 +401,7 @@
 /* 옆으로 밀 때 붙는 칸 — 순번 ~ 들어온 가격 · 결과 ~ 손익(「든시각 옆에서 2시까지가 가로로 스크롤」) · 자리는 fit2row 가 잼 */
 .dt .dt-2row .dt-sl, .dt .dt-2row .dt-sr { --dt-cb: var(--kh-bg-card); position: sticky; z-index: 1; background: var(--dt-cb); }
 .dt .dt-2row th.dt-sl, .dt .dt-2row th.dt-sr { z-index: 4; }
-.dt .dt-2row tr.dt-z > td:not(.dt-sold):not(.dt-after) { --dt-cb: var(--kh-bg); background: var(--dt-cb); }
+.dt .dt-2row tr.dt-z > td:not(.dt-sold):not(.dt-after) { --dt-cb: var(--kh-bg-card); background: var(--dt-cb); }   /* 줄무늬 회색 걷음 — 짝수 줄도 흰 바탕(12-03 재권님 「중간중간 목록사이에 회색이 있을 필요는 없어」) */
 .dt .dt-2row tr.dt-avg > td { --dt-cb: var(--kh-bg); background: var(--dt-cb); }
 /* 붙은 칸 사이 틈 메우기(11-20 15:59 재권님 「해상도를 낮춰서 스크롤이 생겼을때 … 왼쪽이랑 2시이후칸에 아래로 숫자가 스크롤되서 보이는 현상」) —
    붙는 자리를 잰 값이 소수점이라(작은 창은 통째로 줄임) 칸 사이에 1px 안팎 틈이 나 밀린 시각 칸 숫자가 비쳤다 · 제 바탕색 그림자로 바깥쪽 2px 을 덮음 */
@@ -532,3 +532,5 @@
 /* 목록 가르기 단추 줄 — 단타 판 칸 맨 위(표 바로 위 · 12-03 재권님 「어디에 버튼이 있는건지 잘 안보이는데」) */
 .dt .dt-ssrow { display: flex; align-items: center; gap: 8px; padding: 8px 14px 6px; }
 .dt .dt-ssrow .dt-lb { font-size: 13px; font-weight: 600; color: var(--kh-text-primary); }
+/* 판 표 바탕 흰색 — 판 접기 칸을 회색 칸(dt-pnl) 안으로 옮긴 뒤 투명 표 칸에 회색이 비쳐 흰 고정 칸과 엇갈려 보였음(12-03 18:10 재권님 「ui 왜 이렇게 개판임?」) · 옮기기 전처럼 흰 카드 위 */
+.dt #dt-board > .dt-box, .dt #dt-board > .dt-ssrow, .dt #dt-board > .dt-foot { background: var(--kh-bg-card); }
