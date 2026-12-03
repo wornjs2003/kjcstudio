@@ -55,7 +55,7 @@ const evChips = (c, r, miss = []) => { const a = [...(Array.isArray(c) ? c : [])
 
 const DOC = '/api/board/doc/strategy-rules';   // 수수료 % 를 두는 곳 — 투자 전략 룰 값과 같은 문서(rules.dt30.feePct)
 const WIDE = matchMedia('(min-width: 701px)');   // 701 — strategy.css 가 쓰는 넓힘 폭(홀딩스 · Insight 700 경계) · 그보다 좁으면 좁은 폭 차례
-const st = { lockSel: 0, set: null, cols: null, mon: '', off: new Set(), subOff: new Set(), order: '', fee: null, day: null, days: [], seq: 0, last: {}, only: '', data: null, score: {}, pre: null, grp: null };   // grp — 섹터 · 테마 칸에서 누른 묶음 {k: 'sec' | 'th', v} · 본 표를 그 종목만(11-24)   // only — 이벤트 거르기(재권님 11-11 「vi없는건 제외하고 다시 셈해봐」) · 빈칸이면 전체
+const st = { pickAt: '', lockSel: 0, set: null, cols: null, mon: '', off: new Set(), subOff: new Set(), order: '', fee: null, day: null, days: [], seq: 0, last: {}, only: '', data: null, score: {}, pre: null, grp: null };   // grp — 섹터 · 테마 칸에서 누른 묶음 {k: 'sec' | 'th', v} · 본 표를 그 종목만(11-24)   // only — 이벤트 거르기(재권님 11-11 「vi없는건 제외하고 다시 셈해봐」) · 빈칸이면 전체
 const ONLY = [['', '전체'], ['VI·급등', 'VI·급등 든 것만']];
 // 줄 세우기 (재권님 11-11 「상위 16종목을 vi급등이 있고 초반매수 가 있고 시가총액이 높은순으로 다시 정렬해서 계산해봐」 — 「초반매수」 는 초반상승 칩으로 읽음)
 //   기본 = 서버 차례(단타 순) · vi = VI·급등 든 것 먼저 → 그 안에서 초반상승 든 것 먼저 → 시가총액 큰 순 — 상위 PNL_TOP · 손익을 이 차례로 다시 셈
@@ -361,7 +361,7 @@ const ordByV = () => String(st.set.ordBy ?? SELL_DEF.ordBy ?? 'srv');   // 사�
 const pickDirty = () => { const A = st.set || {}, B = st.setSaved || {}; return PICK_KEYS.some((k) => JSON.stringify(A[k] ?? null) !== JSON.stringify(B[k] ?? null)); };
 // 서버가 고른 판(meta.comboPick)이 있으면 늘 그것 — 순위 · 산 값 · 조합 된 때는 서버가 센 것만(11-30 재권님 「단타 판 순위와 산 값을 화면이 따로 세지 않고 서버가 센 것만」 → 「응 고쳐」 · 룰 「서버는 받은 정보를 더하기만 한다 … 셈 결과는 저장하지 않는다」 4번) · 저장 전 고침은 판 머리에 「저장 전」 만 · 서버 고르기가 없는 판(옛 날)만 화면 셈(보기만)
 // 저장 안 한 고침(고르기 칸 · 칩 켜고 끔)이 있으면 서버 판을 안 쓰고 그 값으로 화면이 셈해 이 화면에만 그림 — 저장하면 다시 서버 차례(11-30 재권님 「저장안하면 내화면에서만 바뀌게 하고싶어서」 · 「서버로 보내지말고 화면에서만 그리라고」 → 안에 「응」 19:2x) · 알림은 저장된 값으로 서버가 셈
-const pvDirty = () => pickDirty() || !chipsSaved();
+const pvDirty = () => pickDirty() || !chipsSaved() || !!st.pickAt;   // 고른 분(분 고르기)도 저장 전 미리 보기 — 저장 안 함(12-03 재권님 「고른분이 기준이되게 해줘」)
 const svPick = () => { const D = curD(), t = tick(); if (svPM.t === t && svPM.d === D) return svPM.v;
   const P = ((D || {}).meta || {}).comboPick, X = pvDirty() ? pvUse(D) : null, v = X ? (X.pick && Array.isArray(X.pick.keys) && X.pick.keys.length ? X.pick : null) : !pvDirty() && P && Array.isArray(P.keys) && P.keys.length ? P : null;   // 저장 전 미리 보기는 셈 한 벌이 고친 값으로 고른 조합(12-02)
   svPM = { t, d: D, v }; return v; };
@@ -379,7 +379,7 @@ const pvBeforeFix = (d) => { const n = hhmm(d.nowAt) || new Date().toTimeString(
     const m = Number(o.slice(0, 2)) * 60 + Number(o.slice(2)) + sm + 1; return n < `${String(Math.floor(m / 60)).padStart(2, '0')}${String(m % 60).padStart(2, '0')}`; };
 const pvEarly = (d) => !!(d && st.set.comboOn && d.closed !== true && pvBeforeFix(d) && (d.rows || []).some((r) => r.now != null) && !((pvRawBR(d).full || []).length || (pvRawBR(d).order || []).length) && buySess() !== 'pre' && String(st.set.buyWhen ?? SELL_DEF.buyWhen ?? 'fix') !== 'arrive');
 const pvWant = (d) => !!(d && d.day && st.set.comboOn && st.set.comboAuto !== false && (pvDirty() || pvEarly(d)));   // comboMode() 를 안 부름 — comboMode → comboSel → svPick → pvUse 로 돌아 끝없이 부름
-const pvKeyOf = (d) => `${d.day}|${JSON.stringify(st.set)}|${JSON.stringify(chipSave())}|${pvEarly(d) ? d.nowAt || '' : ''}`;
+const pvKeyOf = (d) => `${d.day}|${JSON.stringify(st.set)}|${JSON.stringify(chipSave())}|${pvEarly(d) ? d.nowAt || '' : ''}|${st.pickAt || ''}`;
 const pvUse = (d) => (d && PV.out && PV.key === pvKeyOf(d) && pvWant(d) ? PV.out : null);
 const pvOut = () => pvUse(curD());
 async function pvLoad(d, key) {
@@ -391,12 +391,16 @@ async function pvLoad(d, key) {
     const inp = PV.inp;
     if (inp && inp.board) {
       const set = { ...(inp.set || {}), ...st.set, ...chipSave(), ordBy: 'srv' }, C = inp.consts || {}, o = inp.openMin;
+      if (st.pickAt) set.pickAt = st.pickAt;   // 분 고르기 — 셈 파일이 그 분 봉 끝을 확정으로 셈(개발2 4b60184 · 범위 밖 · 꼴 틀림은 unsupported)
+      PV.pick = (C.pick && typeof C.pick === 'object') ? C.pick : null;
       let early = null;
-      if (pvEarly(d) && inp.now && inp.board.day === inp.now.day) { const sm = sendMinIn(set.sendMin) || Number((C.setDef || {}).sendMin) || 1, m = inp.now.min - 2 - o;
+      if (!st.pickAt && pvEarly(d) && inp.now && inp.board.day === inp.now.day) { const sm = sendMinIn(set.sendMin) || Number((C.setDef || {}).sendMin) || 1, m = inp.now.min - 2 - o;
         if (inp.now.min < o + sm + 1) { early = m >= (Number(C.sendMinLo) || 1) ? `${String(Math.floor((o + m) / 60)).padStart(2, '0')}:${String((o + m) % 60).padStart(2, '0')}` : 'wait'; if (early !== 'wait') set.sendMin = m; } }
+      if (st.pickAt && !PV.pick) { PV.pickNote = `고른 분 ${st.pickAt} 셈 못 함 — 서버 셈 재료에 분 고르기 범위가 아직 없음(개발2 셈이 이 서버에 오면 됨)`; PV.out = null; PV.key = key; PV.busy = ''; if (st.data) paint(st.data); return; }   // 옛 셈 파일은 pickAt 을 모름 — 고른 분이 아닌 판을 고른 분 판처럼 그리지 않게
       const X = early === 'wait' ? null : calcMod.calc({ ...inp, set });
+      PV.pickNote = st.pickAt ? (X && X.unsupported ? `고른 분 ${st.pickAt} 셈 못 함 — ${X.unsupported}` : X && X.pickWait ? `고른 분 ${st.pickAt} — 그 봉이 아직 안 굳어 산 줄 없음` : X && !(X.full || []).length ? `고른 분 ${st.pickAt} 봉 끝 — 고른 조합이 다 붙은 종목 없음 · 산 것 0` : '') : '';
       if (early === 'wait' || (early === null && !pvDirty())) out = null;   // 체크 시각 전(wait) · 확정 뒤 산 것 0 인 날은 셈 한 벌로 판을 비우지 않고 옛 길(장중 칸 · 서버 판)로 그린다 — qa 12-03 「장 전 칸이 통째로 사라짐」
-      else if (X && !X.unsupported) { const E = (c) => { const o2 = X.rows[c] || {}; const pre = set.buySession === 'pre' && /^\d{2}:\d{2}/.test(String(o2.buyAt || '')) && (Number(String(o2.buyAt).slice(0, 2)) * 60 + Number(String(o2.buyAt).slice(3, 5))) < o; return { code: c, px: o2.buyPx, at: o2.buyAt, session: pre ? 'pre' : undefined, pxSrc: pre ? '프리장 체크 순간 값 — 프리장 여는 시각 + 확정 N분 봉 끝 · 그 순간까지 마지막 체결(셈 한 벌 · 저장 전)' : early ? `${early} 에 체크했다면 — 다음 분 1분봉 시가(어림 · 셈 한 벌)` : '사는 시각 다음 분 1분봉 시가(셈 한 벌 · 저장 전)' }; };
+      else if (X && !X.unsupported) { const E = (c) => { const o2 = X.rows[c] || {}; const pre = (set.buySession === 'pre' || !!set.pickAt) && /^\d{2}:\d{2}/.test(String(o2.buyAt || '')) && (Number(String(o2.buyAt).slice(0, 2)) * 60 + Number(String(o2.buyAt).slice(3, 5))) < o; return { code: c, px: o2.buyPx, at: o2.buyAt, session: pre ? 'pre' : undefined, pxSrc: pre ? '프리장 체크 순간 값 — 프리장 여는 시각 + 확정 N분 봉 끝 · 그 순간까지 마지막 체결(셈 한 벌 · 저장 전)' : early ? `${early} 에 체크했다면 — 다음 분 1분봉 시가(어림 · 셈 한 벌)` : '사는 시각 다음 분 1분봉 시가(셈 한 벌 · 저장 전)' }; };
         out = { ...X, early, br: { full: X.full.map(E), order: X.order.map(E), rest: X.rest.map((c) => ({ code: c })), sendAt: early || X.sendAt } }; }
     }
   } catch (e) { out = null; }   // 못 받으면 앞 화면 셈 그대로(머리 글에 적지 않음 — 어림 셈이 이미 「저장 전」 을 적음)
@@ -762,7 +766,7 @@ const flat930 = (d) => { if (!d || d.flat930) return d; const m = { ...(d.meta |
   return { ...d, meta: m, rows, flat930: true }; };
 // 매매가 하나도 안 나온 날은 여는 시각 + 5분(보통 9시 5분 · 늦게 연 날은 그만큼 뒤 · 11-19 는 10시 5분)에 산 것으로 다시 셈하고 표시(11-24 재권님 「11월 19일은 한시간 늦게 적용하고 그이외에 매매가 없다고 나온날은 9시 5분에 매매한걸로 적용해서 해놔. 표기도 해놓고」)
 const fbDays = new Set();   // 대체 매수로 셈한 날 — 판 그리기(calc 밖의 buyOf)도 같은 매수가를 쓰게
-function calc(d) { const p = calcD; calcD = flat930(d); const k = d && d.day; try { if (k) fbDays.delete(k); const C = calcDay(calcD); if (C.P || !C.rows.length || d.closed !== true) return C;   /* 굳힌 지난 판만 — 장중 · 오늘 판은 대체하지 않음 */ if (k) fbDays.add(k); calcD = { ...calcD, fb905: true }; const C2 = calcDay(calcD); C2.fb905 = true; return C2; } finally { calcD = p; } }
+function calc(d) { const p = calcD; calcD = flat930(d); const k = d && d.day; try { if (k) fbDays.delete(k); const C = calcDay(calcD); if (C.P || !C.rows.length || d.closed !== true || st.pickAt) return C;   /* 굳힌 지난 판만 — 장중 · 오늘 판은 대체하지 않음 */ if (k) fbDays.add(k); calcD = { ...calcD, fb905: true }; const C2 = calcDay(calcD); C2.fb905 = true; return C2; } finally { calcD = p; } }
 // 대체 매수가 — 여는 시각 + 5분 1분 값(서버 pxMin["5"] · 그 시각 at) · 없으면 서버 판의 든 때 값(지난 판 다시 짓기는 09:05 봉 시가)
 const fb905Of = (r) => { const o = r.pxMin && r.pxMin['5']; if (o && Number(o.px) > 0) { const at = String(o.at || '').replace(':', ''); return { px: Number(o.px), at: /^\d{4}$/.test(at) ? at : addHM(openHM(), 5 + lateOf()), src: `${o.at || ''} 값 · 매매 없던 날 9시 5분 대체` }; }
   if (Number(r.buy) > 0) return { px: Number(r.buy), at: addHM(openHM(), 5 + lateOf()), src: '든 때 값 · 매매 없던 날 9시 5분 대체' };
@@ -950,13 +954,36 @@ function pyrCalc(top, times) {
 }
 
 // 다시 그려도 종목 머리 칸 유통 거르기에 치던 글 · 커서를 지킴(판은 서버 주기마다 다시 그림 · 11-23)
+// 분 고르기(12-03 재권님 「조건을 바꿔서 봐도 프리장부터 정규장 지정시간까지 분별로 다 볼수있도록」 → 「고른분이 기준이되게 해줘」) — 고른 분 봉이 끝날 때 붙어 있는 종목 · 그 순간 값으로 셈 한 벌이 다시 셈(저장 안 함 · 알림은 저장된 룰)
+//   범위는 셈 재료 consts.pick {pre:[처음, 끝], reg:[처음, 끝]}(서버 · 개발2) — 화면에 박지 않음 · 못 받았으면 단추만 「켜기」 로 두고 켜면 재료를 받아 범위를 채움
+const pkMin = (t) => (/^\d{2}:\d{2}$/.test(String(t || '')) ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) : null);
+const pkHM = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const pkRng = () => { const P = PV.pick || {}; return ['pre', 'reg'].map((k) => (Array.isArray(P[k]) && P[k].length === 2 ? P[k].map(pkMin) : null)).filter((x) => x && x[0] != null && x[1] != null); };
+const pkStep = (t, dir) => { const R = pkRng(); if (!R.length) return t; const all = R.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i)); const m = pkMin(t); let i = all.indexOf(m); if (i < 0) i = dir > 0 ? all.findIndex((x) => x > m) - 1 : all.findIndex((x) => x > m); i = Math.max(0, Math.min(all.length - 1, i + dir)); return pkHM(all[i]); };
+function pickBar() {
+  const el = $('dt-pick'); if (!el) return;
+  const R = pkRng(), on = !!st.pickAt, ae = document.activeElement, typing = ae && ae.id === 'dt-pick-t';
+  const rt = R.length ? R.map(([a, b]) => `${pkHM(a)}~${pkHM(b)}`).join(' · ') : '범위는 켜면 받음';
+  const first = R.length ? R.map(([a]) => pkHM(a)) : [];
+  const html = `<button type="button" class="kh-chip${on ? '' : ' is-active'}" data-pick="off">끔</button>${first.map((t, i) => `<button type="button" class="kh-chip${st.pickAt === t ? ' is-active' : ''}" data-pick="${t}">${i === 0 && R.length > 1 ? '프리장 ' : '정규장 '}${t}</button>`).join('')}`
+    + `<button type="button" class="kh-chip" data-pick="-1" aria-label="1분 앞"${on ? '' : ' disabled'}>◀</button><input id="dt-pick-t" class="rl-in dt-pick-t" type="time" step="60" aria-label="고른 분"${R.length ? ` min="${pkHM(R[0][0])}" max="${pkHM(R[R.length - 1][1])}"` : ''} value="${on ? esc(st.pickAt) : ''}"><button type="button" class="kh-chip" data-pick="+1" aria-label="1분 뒤"${on ? '' : ' disabled'}>▶</button>`
+    + `<small class="dt-pick-n">${esc(PV.pickNote || (on ? `고른 분 ${st.pickAt} 봉 끝 기준 · 저장 안 함` : rt))}</small>`;
+  if (typing) { const n = el.querySelector('.dt-pick-n'); if (n) n.textContent = PV.pickNote || rt; return; }
+  if (el.innerHTML !== html) el.innerHTML = html;
+}
+const pickSet = (t) => { if (t === st.pickAt) return; st.pickAt = t || ''; PV.pickNote = ''; if (st.data) paint(st.data); };
+BIND.push(() => { const el = $('dt-pick'); if (!el) return;
+  el.addEventListener('click', (e) => { const b = e.target.closest('[data-pick]'); if (!b || b.disabled) return; const v = b.dataset.pick;
+    if (v === 'off') return pickSet(''); if (v === '-1' || v === '+1') return pickSet(pkStep(st.pickAt, v === '+1' ? 1 : -1)); pickSet(v); });
+  el.addEventListener('change', (e) => { if (e.target.id !== 'dt-pick-t') return; const v = String(e.target.value || '').slice(0, 5); pickSet(/^\d{2}:\d{2}$/.test(v) ? v : ''); });
+});
 function paint(d) {
   const ae = document.activeElement, fk = ae && ae.matches && ae.matches('#dt-box [data-set="floatMax"]') ? { v: ae.value, p: ae.selectionStart } : null;
   paint0(d);
   if (fk) { const el = document.querySelector('#dt-box [data-set="floatMax"]'); if (el) { el.value = fk.v; el.focus(); try { el.setSelectionRange(fk.p, fk.p); } catch (e) { /* 숫자 칸 */ } } }
 }
 function paint0(d) {
-  atText(d.buyAt);
+  atText(d.buyAt); pickBar();
   if (d.meta && d.meta.subNames && typeof d.meta.subNames === 'object') Object.assign(SUB_NAME, d.meta.subNames); if (d.meta && d.meta.subTips && typeof d.meta.subTips === 'object') Object.assign(SUB_TIP, d.meta.subTips);
   st.rules = (d.meta && d.meta.rules) || null; st.chipInfo = (d.meta && d.meta.chipInfo) || null;   // 칩 풍선 — 서버 룰 값 · 받는 때 글(tipOf)
   st.miss = new Set(names(d.meta && d.meta.missing)); st.wait = new Set(names(d.meta && d.meta.wait)); st.watchAuto = !!(d.meta && d.meta.watchRule === '자동'); st.openAt = (d.meta && d.meta.openAt) || ((d.rows || []).find((r) => r.buySrc && r.buyAt) || {}).buyAt || null; st.rebuilt = !!(d.meta && d.meta.rebuilt === true);   // openAt — 서버 meta.openAt · 없으면(다시 센 판) 줄의 buyAt
@@ -1043,7 +1070,7 @@ function paint0(d) {
     return `<td class="dt-res"><small style="${WHEN}">${top}</small>${Number.isFinite(Number(x.sellPx)) && Number(x.sellPx) > 0 ? `<span class="${signClass(x.res, NUM) || ''}" style="display: block; line-height: 1.25;">${num(Number(x.sellPx))}</span>` : ''}${pct(x.res)}${x.s.k >= 0 && nt ? `<small>${nt}</small>` : ''}</td>`; };
   // 산 때를 산 가격 위에(같은 말씀 「매수를 시간으로 하거나 칩이 들어온때로」) — 위 줄 산 시각 · 아래 출처 글은 그대로
   // 산 시각 — 조합으로 산 줄은 서버가 조합 된 초(rows[].comboBuy.at)에 샀으면 초까지(11-30 재권님 「조합으로 들어온 시간보다 산 시간이 빠른건 잘못된거 아닌가?」 → 「응 해」 · 분만 적어 30초 앞선 것처럼 보였음)
-  const buyHM = (B, r) => { const a = String(B.at); if (buySess() === 'pre' && a < openHM()) return hmS(a);   // 프리장에 산 줄은 확인한 분 그대로(08:01) — 봉 끝 초(:59)는 안 붙임(12-03 재권님 「걸린시간이 산시간이 되게 해」 · 「8시 1분이면 1분」)
+  const buyHM = (B, r) => { const a = String(B.at); if ((buySess() === 'pre' || st.pickAt) && a < openHM()) return hmS(a);   // 프리장에 산 줄은 확인한 분 그대로(08:01) — 봉 끝 초(:59)는 안 붙임(12-03 재권님 「걸린시간이 산시간이 되게 해」 · 「8시 1분이면 1분」)
     const c = r && r.comboBuy && String((buySess() === 'pre' && r.comboBuy.preAt) || r.comboBuy.at || ''); return c && /^\d{2}:?\d{2}:?\d{2}$/.test(c) && c.replace(/:/g, '').slice(0, 4) === a ? c.replace(/:/g, '').replace(/^(\d{2})(\d{2})(\d{2})$/, '$1:$2:$3') : hmS(a); };
   const buyCell = (B, r) => `<td class="dt-buy">${/^\d{4}$/.test(String(B.at || '')) ? `<small style="${WHEN}">${buyHM(B, r)} ${HYPO.has(r) ? (/든 때/.test(String(HYPO.get(r).src || '')) ? '든 때(가정)' : `${comboMode() ? '조합 된 때' : '칩 찬 때'}(가정)`) : '삼'}</small>` : ''}${num(B.px)}<small>${esc(B.src)}</small></td>`;
   const rk = (r, i) => `<td class="dt-rk">${i + 1}</td>`;
@@ -1098,7 +1125,7 @@ function paint0(d) {
   if (st.order === 'open') { const gi = new Map(); R.forEach((x) => { const g = gk(x); if (!gi.has(g)) gi.set(g, gi.size); }); R.sort((a, b) => gi.get(gk(a)) - gi.get(gk(b)) || (gk(a) === '보냄' ? sentOrdOf(d, a.r) - sentOrdOf(d, b.r) : orV(b.r) - orV(a.r))); }   // 보낸 종목은 보낸 차례 그대로
   const grp = (i, span) => { if (!R[i] || (st.order && st.order !== 'open') || (i > 0 && gk(R[i - 1]) === gk(R[i]))) return ''; const g = gk(R[i]), xs = R.filter((y) => gk(y) === g);
     const tp = xs.filter((y) => y.inv && y.pnl && y.pnl.net != null), net = tp.reduce((a, y) => a + y.pnl.net, 0);
-    return `<tr class="dt-chiprow"><td colspan="${span}"><span class="st-cap"><b>${g === '보냄' ? '보낸 종목 — 서버가 매수 알림을 보낸 차례(맨 위 고정 · 상승률이 바뀌어도 안 움직임)' : ''}${g !== '보냄' && d.flat930 && String(g).includes('채움') ? (comboMode() ? `고른 조합 종목이 상위 ${st.set.top}종목에 모자라 칩 ${chipNeed()}개 찬 종목으로 채운 종목(칩 ${chipNeed()}개 찬 때 삼) — ` : `칩 ${st.set.minChip}개 종목이 모자라 칩 ${st.set.minChip - 1}개로 채운 종목(N−1번째 칩이 찬 때 삼) — `) : ''}${d.flat930 && String(g).startsWith('더함') ? '다시 지으며 더한 종목(장중 판에 없던 · 3천억 이상 · 칩 하나라도) — ' : ''}${g === '보냄' ? '' : d.flat930 ? (String(g).endsWith('앞') ? `${comboMode() && buySess() === 'pre' && !String(g).includes('채움') ? `프리장(${hmS(openHM())} 앞)에` : `${chipUntil()} 까지`} ${comboMode() && !String(g).includes('채움') ? '고른 조합이 된' : `칩 ${String(g).includes('채움') && !comboMode() ? chipNeed() - 1 : chipNeed()}개 찬`} 종목 — ${st.order === 'open' ? '상승률 순(시가 대비)' : comboMode() ? '조합 된 순' : st.set.riseRank !== false ? `상승률 높은 순(${chipUntil()} 까지 1분 값)` : '먼저 찬 순'}` : `${comboMode() && buySess() === 'pre' && !String(g).includes('채움') ? `정규장(${hmS(openHM())} 뒤)에` : `${chipUntil()} 뒤에`} ${comboMode() ? '조합이 된' : '찬'} 종목 — ${st.order === 'open' ? '상승률 순(시가 대비)' : comboMode() ? '조합 된 순' : st.set.riseRank !== false ? `상승률 높은 순(${chipUntil()} 까지 1분 값)` : '먼저 찬 순'}`) : hasScore() ? `점수 ${num(g, 1)}` : `칩 ${g}개`}</b> · ${xs.length}종목${xs.every((y) => y.hypo) ? (() => { const t = xs.filter((y) => y.pnl && y.pnl.net != null), v = t.reduce((a, y) => a + y.pnl.net, 0); return ` · 장중 창과 같은 룰 — 들어올 때 샀다고 친 가정 셈 · 세후 가정 합 ${t.length ? `<span class="${signClass(v, NUM) || ''}">${won(v)}</span> · 오른 것 ${t.filter((y) => y.pnl.net > 0).length}/${t.length}` : '—'} · 실제로 산 것 아님 — 위 합계 · 평균에 안 듦`; })() : tp.length ? ` · 세후 <span class="${signClass(net, NUM) || ''}">${won(net)}</span> · 이긴 것 ${tp.filter((y) => y.pnl.net > 0).length}/${tp.length}` : ` · 손익 셈 밖(${lkMode ? '안 굳음' : '상위 밖'})`}${(() => { const k = xs.filter((y) => y.inv && NOPX.has(y.r)).length; return k ? ` · <b class="dt-nobuy">매수값 미확인 ${k}종목</b>` : ''; })()}</span>${comboMode() && d.flat930 && g === '앞' ? `<span class="st-cap dt-cbrule">${esc(String(pvRawBR(d).comboNote || '서버 설명 글 없음(이 판 meta.buyRule.comboNote 없음)'))}</span>` : ''}</td></tr>`; };
+    return `<tr class="dt-chiprow"><td colspan="${span}"><span class="st-cap"><b>${g === '보냄' ? '보낸 종목 — 서버가 매수 알림을 보낸 차례(맨 위 고정 · 상승률이 바뀌어도 안 움직임)' : ''}${g !== '보냄' && d.flat930 && String(g).includes('채움') ? (comboMode() ? `고른 조합 종목이 상위 ${st.set.top}종목에 모자라 칩 ${chipNeed()}개 찬 종목으로 채운 종목(칩 ${chipNeed()}개 찬 때 삼) — ` : `칩 ${st.set.minChip}개 종목이 모자라 칩 ${st.set.minChip - 1}개로 채운 종목(N−1번째 칩이 찬 때 삼) — `) : ''}${d.flat930 && String(g).startsWith('더함') ? '다시 지으며 더한 종목(장중 판에 없던 · 3천억 이상 · 칩 하나라도) — ' : ''}${g === '보냄' ? '' : d.flat930 ? (String(g).endsWith('앞') ? `${comboMode() && buySess() === 'pre' && !String(g).includes('채움') ? `프리장(${hmS(openHM())} 앞)에` : st.pickAt ? `고른 분 ${st.pickAt} 봉 끝에` : `${chipUntil()} 까지`} ${comboMode() && !String(g).includes('채움') ? '고른 조합이 된' : `칩 ${String(g).includes('채움') && !comboMode() ? chipNeed() - 1 : chipNeed()}개 찬`} 종목 — ${st.order === 'open' ? '상승률 순(시가 대비)' : comboMode() ? '조합 된 순' : st.set.riseRank !== false ? `상승률 높은 순(${chipUntil()} 까지 1분 값)` : '먼저 찬 순'}` : `${comboMode() && buySess() === 'pre' && !String(g).includes('채움') ? `정규장(${hmS(openHM())} 뒤)에` : `${st.pickAt || chipUntil()} 뒤에`} ${comboMode() ? '조합이 된' : '찬'} 종목 — ${st.order === 'open' ? '상승률 순(시가 대비)' : comboMode() ? '조합 된 순' : st.set.riseRank !== false ? `상승률 높은 순(${chipUntil()} 까지 1분 값)` : '먼저 찬 순'}`) : hasScore() ? `점수 ${num(g, 1)}` : `칩 ${g}개`}</b> · ${xs.length}종목${xs.every((y) => y.hypo) ? (() => { const t = xs.filter((y) => y.pnl && y.pnl.net != null), v = t.reduce((a, y) => a + y.pnl.net, 0); return ` · 장중 창과 같은 룰 — 들어올 때 샀다고 친 가정 셈 · 세후 가정 합 ${t.length ? `<span class="${signClass(v, NUM) || ''}">${won(v)}</span> · 오른 것 ${t.filter((y) => y.pnl.net > 0).length}/${t.length}` : '—'} · 실제로 산 것 아님 — 위 합계 · 평균에 안 듦`; })() : tp.length ? ` · 세후 <span class="${signClass(net, NUM) || ''}">${won(net)}</span> · 이긴 것 ${tp.filter((y) => y.pnl.net > 0).length}/${tp.length}` : ` · 손익 셈 밖(${lkMode ? '안 굳음' : '상위 밖'})`}${(() => { const k = xs.filter((y) => y.inv && NOPX.has(y.r)).length; return k ? ` · <b class="dt-nobuy">매수값 미확인 ${k}종목</b>` : ''; })()}</span>${comboMode() && d.flat930 && g === '앞' ? `<span class="st-cap dt-cbrule">${esc(String(pvRawBR(d).comboNote || '서버 설명 글 없음(이 판 meta.buyRule.comboNote 없음)'))}</span>` : ''}</td></tr>`; };
   // 굳힘 묶음 셈 — 넓은 · 좁은 표 함께(서버 rows[].lock · lockRank · meta.lockAt · lockN)
   const DMk = d.meta || {}, lkAt = Array.isArray(DMk.lockAt) ? DMk.lockAt : [], lkN = Number(DMk.lockN) || null;
   const lkIdx = R.map((x, i) => i).filter((i) => Number(R[i].r.lock) > 0), lkHas = lkIdx.length > 0;
@@ -1916,7 +1943,7 @@ const TPL = `
         <div class="st-cap dt-cap" id="dt-cap">단타 목록(<span class="dt-at">—</span> 에 연 <span class="dt-min">후보</span> · 아래 칩을 켜고 끄면 겹친 수로 다시 줄 세움)을 그 시각 값에 산 것으로 보고, 매수가 대비 몇 % 인지 30분마다 · 날마다 쌓음 · 30거래일</div>
         <!-- 칩 영역 두 줄 (11-11 재권님 「여기 계층구조에 맞게 인지가 잘되고 보기 편하게 색도 넣어서 해줘」) — ① 단타 칩: 표 안 종목 머리 줄과 평균 줄 사이(js 가 그림) · 상위 칩마다 색 · 하위 칩은 같은 색 작은 칩으로 붙임 ② 보기: 거르기 · 줄 세우기는 회색 나눔 단추 -->
         <div class="dt-ctl">
-          <div class="dt-row"><span class="dt-hd">보기</span><div class="dt-bar"><span class="dt-lb">거르기</span><div class="dt-seg" id="dt-only" role="tablist" aria-label="이벤트 거르기"></div><span class="dt-lb">줄 세우기</span><div class="dt-seg" id="dt-order" role="tablist" aria-label="줄 세우기"></div></div></div>
+          <div class="dt-row"><span class="dt-hd">보기</span><div class="dt-bar"><span class="dt-lb">거르기</span><div class="dt-seg" id="dt-only" role="tablist" aria-label="이벤트 거르기"></div><span class="dt-lb">줄 세우기</span><div class="dt-seg" id="dt-order" role="tablist" aria-label="줄 세우기"></div><span class="dt-lb">분 고르기</span><div class="dt-seg dt-pick" id="dt-pick"></div></div></div>
         </div>
         <div class="dt-pnl" id="dt-pnl"><div id="dt-pnl-sum">—</div>
           <!-- 셈 칸 — 매수 · 매도 좌우 두 칸(11-20 재권님 「매수 매도를 나눠서 좌우로 칸 나눠줄래?」 → 그림에 「응 맞아」) · 스타일은 이 칸에만 인라인(strategy.css 에 남의 미커밋이 있음) -->
