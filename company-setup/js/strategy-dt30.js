@@ -375,7 +375,8 @@ const svKey = (k) => { k = String(k || ''); let v = svKeyM.get(k); if (v === und
 let calcMod = null; const PV = { key: '', out: null, busy: '', inp: null, inpKey: '' };
 const pvRawBR = (d) => ((d && d.meta) || {}).buyRule || {};
 // 확정 분이 지났나 — 지난 뒤에는 서버 차례가 비어 있어도(산 것 0 인 날) 「확정 전」 이 아님 · 그때 셈 한 벌은 어차피 안 씀(early null → out null)인데 판 nowAt 이 열쇠에 들어 판을 받을 때마다 셈 재료를 다시 불렀음(12-03 메인 투자전략 느림 · 재권님 「응」 14:1x) · 여는 시각은 서버 openAt · 지금은 판 nowAt(없으면 이 기계 시계)
-const pvBeforeFix = (d) => { const n = hhmm(d.nowAt) || new Date().toTimeString().slice(0, 5).replace(':', ''), o = openHM(), sm = sendMinIn(st.set.sendMin) || Number(SELL_DEF.sendMin) || 1; const m = Number(o.slice(0, 2)) * 60 + Number(o.slice(2)) + sm + 1; return n < `${String(Math.floor(m / 60)).padStart(2, '0')}${String(m % 60).padStart(2, '0')}`; };
+const pvBeforeFix = (d) => { const n = hhmm(d.nowAt) || new Date().toTimeString().slice(0, 5).replace(':', ''), o = openHM(), sm = sendMinIn(st.set.sendMin) || Number(SELL_DEF.sendMin) || sendMinRng()[1];   // 저장값 · 서버 기본을 못 읽으면 확정 분 범위 끝까지 「확정 전」(일찍 끊지 않음 · 개념정의 검수 덧 12-03 — 1 로 두면 서버 기본 3분과 갈림)
+    const m = Number(o.slice(0, 2)) * 60 + Number(o.slice(2)) + sm + 1; return n < `${String(Math.floor(m / 60)).padStart(2, '0')}${String(m % 60).padStart(2, '0')}`; };
 const pvEarly = (d) => !!(d && st.set.comboOn && d.closed !== true && pvBeforeFix(d) && (d.rows || []).some((r) => r.now != null) && !((pvRawBR(d).full || []).length || (pvRawBR(d).order || []).length) && buySess() !== 'pre' && String(st.set.buyWhen ?? SELL_DEF.buyWhen ?? 'fix') !== 'arrive');
 const pvWant = (d) => !!(d && d.day && st.set.comboOn && st.set.comboAuto !== false && (pvDirty() || pvEarly(d)));   // comboMode() 를 안 부름 — comboMode → comboSel → svPick → pvUse 로 돌아 끝없이 부름
 const pvKeyOf = (d) => `${d.day}|${JSON.stringify(st.set)}|${JSON.stringify(chipSave())}|${pvEarly(d) ? d.nowAt || '' : ''}`;
