@@ -14,6 +14,7 @@ const VAL = {
   chipSeenAt: { first: '처음', mean: '평균' },
   buySession: { pre: '프리장', reg: '정규장' },
   ordBy: { srv: '지금', riseCap: '초반상승 + 가벼운 시총' },
+  buyWhen: { fix: '확정', arrive: '들어온 때' },   // 사는 방식(개발1 rules.dt30.set.buyWhen · 확정 N분 / 들어온 때 + arriveMin) — 단추가 생기면 그 글자로 맞춤
 };
 const S = { data: null, meta: null, set: {}, def: {}, edit: '', fail: '', draft: null };   // draft — 저장 못 한 고친 글 {key, text, msg} · 다시 그려도 안 잃게(qa 12-03 409)
 
@@ -30,7 +31,7 @@ const fill = (line) => esc(line).replace(/\(?\{set\.([A-Za-z0-9_]+)\}\)?/g, (_, 
 const srcTxt = (s) => (s === 'doc' ? '저장본' : s === 'default' ? '기본 글' : '글 없음');
 
 // 한눈에 보이게(재권님 「좀더 정리해서 한눈에 보이게」 12-03) — 줄 머리 「무엇:」 은 굵게 · 말씀 출처 · 「지금 코드는 아직 …」 같은 덧말 괄호는 작고 흐리게(글은 그대로 · 모양만)
-const NOTE = /재권님|^지금 (코드|표)|qa |고침 카드|못 찾음/;
+const NOTE = /재권님|^지금 |qa |카드|못 찾음/;   // 덧말 — 말씀 출처 · 「(지금 …」 으로 시작하는 덧말(개념정의 12-03 — 덧말은 늘 그 꼴로 씀) · 어느 카드 몫 · 못 찾음
 function fmt(line) {
   const t = String(line ?? ''); let out = '', buf = '', depth = 0, grp = '';
   const flush = () => { if (buf) { out += fill(buf); buf = ''; } };
