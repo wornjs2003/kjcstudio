@@ -6306,6 +6306,8 @@ def _ctd_src(proxy):
 #             남긴 값(가격 · 칩 시각) 위에서 고르기(사는 셈 · 매수 룰 · 고른 조합)만 다시 함
 VIEW_KEEP = 20          # 들고 있는 끝난 판 수(메모리 · 판 하나 6MB 남짓 · 서버마다)
 VIEW_WARM = 10          # 처음 부를 때 뒤에서 미리 셈할 최근 끝난 판 수
+VIEW_PAST_PAR = 1       # 지난 판(오늘 밖)을 동시에 다시 셈하는 수 — 오늘 판은 이 줄 밖(12-03 · 재시작 뒤 지난 판 열넷 한꺼번에 · 한 날 35~80초 · CPU 300%)
+_past_sem = threading.Semaphore(VIEW_PAST_PAR)
 SNAP_EVERY = 5          # 그날 판을 남기는 간격(분) — 재권님 「9시1분부터 5분간격으로 3시 30분까지」(11-27 12:1x)
 SNAP_DAYS = DAYS_KEEP   # 남긴 모습을 들고 있는 거래일 — 단타 판과 같은 1년(market_hours 한 곳) · 재권님 「가로 해줘」(11-30 08:2x · 1년 · 넘치면 용량을 넓힌다)
 _SNAP_SCHEMA = "CREATE TABLE IF NOT EXISTS dt30_snap (day TEXT, at TEXT, key TEXT, saved_at TEXT, body BLOB, PRIMARY KEY (day, at))"
@@ -6405,7 +6407,11 @@ def _board_view(proxy, day, cfg, st):
             st["hit"] = True
             return hit[1]
         st["hit"] = False
-        b = board(proxy, day, cfg)
+        if today:
+            b = board(proxy, day, cfg)
+        else:
+            with _past_sem:                            # 지난 판 다시 셈은 VIEW_PAST_PAR 개씩만 — 재시작 뒤 화면이 지난 판 열넷을 한꺼번에 불러 CPU 를 다퉈 오늘 판까지 늦었음(재권님 「응 고쳐」 12-03 15:3x)
+                b = board(proxy, day, cfg)
         bad = any((b or {}).get("meta", {}).get(k) for k in VIEW_NO_KEEP)   # 못 읽은 것이 있는 판은 안 들고 있음 — 다음 읽기에 다시 셈(qa 걸림 11-30 · 장 뒤 「못 잼」 이 남지 않게)
         if b is not None and key is not None and not bad and (today or b.get("meta", {}).get("refreshMs") is None):
             b["meta"]["computedAt"] = _now().strftime("%Y-%m-%d %H:%M:%S")
