@@ -493,3 +493,29 @@
 .dt .st-name small.dt-cbt .dt-ovc { display: inline-block; padding: 0 6px; border-radius: 99px; font-size: 11px; font-weight: 700; background: var(--cd); color: var(--c); }
 .dt .dt-ovc .dt-ovt { font-weight: 400; opacity: .75; }
 .dt .dt-ovl.dt-ovx { border-top: 1.5px solid var(--kh-border-strong); padding-top: 4px; margin-top: 4px; }   /* 조합 칩 줄과 그 밖 칩 줄을 가로줄로 가름(11-26 재권님 「조합칩과 그이와의 조합은 가로줄로 해서 구분이 되게」) */
+
+/* 「룰」 · 「종목」 탭 정의 글(2026-12-03 · js/strategy-ruletext.js) — 위에서 아래로 한 줄에 한 칸(재권님 「탑다운 방식으로 해줘 옆에 놓지말고」) · 바탕이 맨 아래 ·
+   한 칸 = 왼쪽 번호 · 제목 / 오른쪽 줄(재권님 「좀더 정리해서 한눈에 보이게」) · 좁은 폭은 위아래 */
+.rt { margin: 0 0 18px; }
+.rt-grid { display: grid; gap: 0; grid-template-columns: minmax(0, 1fr); }
+.rt-card { display: grid; gap: 6px 16px; grid-template-columns: minmax(0, 1fr); padding: 10px 12px; }
+.rt-l { display: flex; gap: 10px; align-items: flex-start; }
+.rt-no { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--kh-bg-hover); color: var(--kh-text-primary); font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; }
+.rt-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rt-t > b { font-size: 14px; }
+.rt-t > small { font-size: 11.5px; color: var(--kh-text-muted); line-height: 1.4; }
+.rt-src { font-size: 11px; color: var(--kh-text-muted); display: flex; gap: 6px; align-items: center; margin-top: 2px; }
+.rt-ed { font: inherit; font-size: 11px; padding: 1px 8px; border: 0; border-radius: var(--kh-radius-sm); background: var(--kh-bg-hover); color: var(--kh-text-secondary); cursor: pointer; }
+.rt-sv, .rt-df { font: inherit; font-size: 12px; font-weight: 600; padding: 3px 12px; border: 0; border-radius: var(--kh-radius-sm); background: var(--kh-accent); color: var(--kh-text-on-fill); cursor: pointer; }
+.rt-ul { margin: 0; padding: 0 0 0 16px; white-space: normal; line-height: 1.55; }
+.rt-ul li { margin: 0 0 2px; }
+.rt-k { font-weight: 600; color: var(--kh-text-primary); }
+.rt-v { font-weight: 600; color: var(--kh-text-primary); }
+.rt-note { font-size: 11px; color: var(--kh-text-muted); }
+.rt-up { text-align: center; font-size: 11px; color: var(--kh-text-muted); line-height: 1; padding: 4px 0; }
+.rt-ta { width: 100%; box-sizing: border-box; font: inherit; font-size: 12.5px; line-height: 1.6; padding: 8px; border: 1px solid var(--kh-border); border-radius: var(--kh-radius-sm); background: var(--kh-bg-card); color: var(--kh-text-primary); resize: vertical; }
+.rt-bar { display: flex; align-items: center; gap: 8px; margin: 6px 0; flex-wrap: wrap; }
+.rt-bar .rt-msg { margin: 0; }
+.rt-stock { margin: 0 0 12px; }
+.rt-fold > summary { cursor: pointer; font-size: 12.5px; color: var(--kh-text-secondary); margin: 0 0 8px; }
+@media (min-width: 701px) { .rt-card { grid-template-columns: 240px minmax(0, 1fr); } }
