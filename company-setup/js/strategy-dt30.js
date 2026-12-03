@@ -374,7 +374,9 @@ const svKey = (k) => { k = String(k || ''); let v = svKeyM.get(k); if (v === und
 //   셈 파일이 못 하는 갈래(칩 개수로 사기 등 · out.unsupported)는 쓰지 않고 앞 화면 셈 그대로 · 재료는 판이 바뀔 때만 다시 받음(확정 전은 판 nowAt 이 바뀔 때 · 주기 숫자 없음)
 let calcMod = null; const PV = { key: '', out: null, busy: '', inp: null, inpKey: '' };
 const pvRawBR = (d) => ((d && d.meta) || {}).buyRule || {};
-const pvEarly = (d) => !!(d && st.set.comboOn && d.closed !== true && (d.rows || []).some((r) => r.now != null) && !((pvRawBR(d).full || []).length || (pvRawBR(d).order || []).length) && buySess() !== 'pre' && String(st.set.buyWhen ?? SELL_DEF.buyWhen ?? 'fix') !== 'arrive');
+// 확정 분이 지났나 — 지난 뒤에는 서버 차례가 비어 있어도(산 것 0 인 날) 「확정 전」 이 아님 · 그때 셈 한 벌은 어차피 안 씀(early null → out null)인데 판 nowAt 이 열쇠에 들어 판을 받을 때마다 셈 재료를 다시 불렀음(12-03 메인 투자전략 느림 · 재권님 「응」 14:1x) · 여는 시각은 서버 openAt · 지금은 판 nowAt(없으면 이 기계 시계)
+const pvBeforeFix = (d) => { const n = hhmm(d.nowAt) || new Date().toTimeString().slice(0, 5).replace(':', ''), o = openHM(), sm = sendMinIn(st.set.sendMin) || Number(SELL_DEF.sendMin) || 1; const m = Number(o.slice(0, 2)) * 60 + Number(o.slice(2)) + sm + 1; return n < `${String(Math.floor(m / 60)).padStart(2, '0')}${String(m % 60).padStart(2, '0')}`; };
+const pvEarly = (d) => !!(d && st.set.comboOn && d.closed !== true && pvBeforeFix(d) && (d.rows || []).some((r) => r.now != null) && !((pvRawBR(d).full || []).length || (pvRawBR(d).order || []).length) && buySess() !== 'pre' && String(st.set.buyWhen ?? SELL_DEF.buyWhen ?? 'fix') !== 'arrive');
 const pvWant = (d) => !!(d && d.day && st.set.comboOn && st.set.comboAuto !== false && (pvDirty() || pvEarly(d)));   // comboMode() 를 안 부름 — comboMode → comboSel → svPick → pvUse 로 돌아 끝없이 부름
 const pvKeyOf = (d) => `${d.day}|${JSON.stringify(st.set)}|${JSON.stringify(chipSave())}|${pvEarly(d) ? d.nowAt || '' : ''}`;
 const pvUse = (d) => (d && PV.out && PV.key === pvKeyOf(d) && pvWant(d) ? PV.out : null);
@@ -399,7 +401,7 @@ async function pvLoad(d, key) {
   } catch (e) { out = null; }   // 못 받으면 앞 화면 셈 그대로(머리 글에 적지 않음 — 어림 셈이 이미 「저장 전」 을 적음)
   PV.out = out; PV.key = key; PV.busy = ''; if (st.data) paint(st.data);
 }
-const pvKick = (d) => { if (!pvWant(d)) return; const k = pvKeyOf(d); if (PV.key !== k && PV.busy !== k) pvLoad(d, k); };
+const pvKick = (d) => { if (!pvWant(d) || PV.busy) return; const k = pvKeyOf(d); if (PV.key !== k) pvLoad(d, k); };   // 받는 중이면 새로 안 부름 — 끝나면 paint 가 다시 불러 그때 열쇠로(12-03 느림 · 서버 셈이 길면 겹쳐 쌓였음)
 const BRx = (d) => { const X = pvUse(d); return X ? X.br : pvRawBR(d); };   // 차례를 읽는 곳 한 곳 — 미리 보기 · 확정 전이면 셈 한 벌 차례 · 아니면 서버 차례
 // 조합 승률 색(11-27 재권님 「90~100 은 보라색」 → 「응」 · 70~90 빨강 · 65~70 노랑) — 가르는 값은 서버 meta.comboPick.top(보라) · up(고르는 문턱) · low(노랑 아래 끝) · 못 받으면 칠하지 않음
 const cbPickM = () => ((curD() || {}).meta || {}).comboPick || {};
