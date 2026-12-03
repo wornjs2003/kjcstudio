@@ -6385,11 +6385,12 @@ def _board_view(proxy, day, cfg, st):
         lk = _view["locks"].setdefault(day, threading.Lock())
     with lk:                                           # 같은 날을 동시에 부르면 하나만 셈하고 나머지는 그 값(재권님 「단타판 날짜 바꾸면 로딩이 엄청 느린데」)
         key = _view_key(proxy, day)
+        base = key                                     # 룰 몫 열쇠 — 룰 탭 값 · 칩 룰이 바뀌면 옛 판을 주지 않고 바로 셈(개념정의 검수 12-03 · 「룰 탭 값이 바뀌면 버린다」)
         if key is not None and today:                  # 그날 판도 들고 있음 — 칩 기록이 늘거나 장중 분이 바뀌면 다시 셈(장중 1분에 한 번 · 장 뒤는 받은 정보가 바뀔 때만 · 재권님 「로딩도 겁나게 쳐 느려」 11-30 17:2x · 오늘 판 읽기 1.6~3.5초 · 다시 뜬 뒤 첫 읽기 51초)
             key += "|" + _today_sig(proxy, day)
         hit = _view["d"].get(day)
         light = _view_light()
-        if key is not None and today and hit and hit[0] != key:
+        if key is not None and today and hit and hit[0] != key and str(hit[0]).startswith(str(base) + "|"):   # 칩 기록 · 분 몫만 바뀜
             _view_bg(proxy, day, cfg, key)             # 오늘 판 — 들고 있던 판을 바로 주고 다시 셈은 뒤에서 하나만 · VIEW_BG_SEC 에 한 번(재권님 「응」 12-03 14:0x — 메인 판 읽기가 요청마다 60~110초 줄 섬)
             hit = (key,) + tuple(hit[1:])
         if key is not None and hit and hit[0] == key:
