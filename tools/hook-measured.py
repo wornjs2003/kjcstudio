@@ -46,14 +46,20 @@ CLAIM = re.compile(
     r"|됐습니다|됐다(?=[\s.,·|)]|$)|되었습니다"
     r"|고쳤습니다|고쳐졌습니다|확인했습니다|확인됐습니다|확인되었습니다"
     r"|(?:^|\|)\s*(?:그대로|됨|됐음)\s*(?=\||$)"
-    r"|(?:^|[—:]\s*)(?:그대로|됨)\s*$",
+    r"|(?:^|[—:]\s*)(?:그대로|됨)\s*$"
+    r"|그대로(?=\s*[.(]|\s*$)",          # 「그대로.」 · 「그대로(…)」 · 줄 끝 — 12-03 사고 꼴(qa 재생 · 처음 판은 못 잡음)
     re.M)
+# 무엇에 대한 단정인가 — 코드 · 화면 · 값에 대한 것만 센다(「폴더를 만들었습니다」 · 「차례는 그대로」 같은 한 일 보고를 빼려고 · qa 재생 12-03 답 끝 20% 걸림)
+SUBJ = re.compile(r"코드|화면|셈|동작|칸|값|판(?:이|은|에|을|의|\b)|되는지|맞게|맞는지")
+# 룰이 시키는 짧은 꼴 확인란 — 단정이 아니다(qa 재생 359 턴 헛걸림)
+SHORT = re.compile(r"여쭌 것 그대로입니다")
 # 남겨 둔다는 뜻 — 단정이 아니다
-KEEP = re.compile(r"그대로\s*(?:둡|두고|둠|두었|뒀|남|따릅|씁|옮)")
+KEEP = re.compile(r"그대로\s*(?:둡|두고|둠|두었|뒀|남|따릅|씁|옮)|\S+(?:이|가)\s+(?:됐|되었)(?:습니다|다)")   # 「두 곳이 됐다」 는 「무엇이 되었다」(qa 12-03)
 # 잰 근거 · 못 쟀다는 표시
 EVID = re.compile(
     r"잼|잰\b|잰 |쟀|재 ?봤|재 ?봄|재 ?보니|재현|다시 ?잼|실측|돌려 ?봤|돌려 ?봄|돌려 ?보니|찍었|찍어 ?봤|찍어 ?보니"
-    r"|셈했|세었|세 ?봤|세 ?보니|확인 ?안 ?됨|못 ?잼|못 ?쟀|못 ?가름|짐작|curl|check-|shot\.py|py_compile|종료 ?[0-2]\b|통과 ?\d")
+    r"|셈했|세었|세 ?봤|세 ?보니|확인 ?안 ?됨|못 ?잼|못 ?쟀|못 ?가름|짐작|curl|check-|shot\.py|py_compile|종료 ?[0-2]\b|통과 ?\d"
+    r"|qa ?(?:가|이|의)")                 # 남이 잰 것을 옮김 — 누가 쟀는지 적혀 있으면 근거로 본다
 
 
 def last_text(path):
@@ -84,35 +90,36 @@ def clean(text):
 
 
 def claims(line):
-    s = KEEP.sub("", line)
+    s = KEEP.sub("", SHORT.sub("", line))
     return [m.group(0).strip(" |—:") for m in CLAIM.finditer(s)]
 
 
-def check_answer(text):
-    """마지막 답 — 단정 줄이 있는데 답 어디에도 근거 낱말이 없으면 그 줄들을 낸다."""
-    t = clean(text)
-    if EVID.search(t):
-        return []
+def scan(lines, width):
+    """단정 줄마다 — 그 줄과 앞 width 줄에 무엇(코드 · 화면 · 값)이 있고, 그 줄 · 앞뒤 width 줄에 근거가 없으면 낸다."""
     out = []
-    for line in t.splitlines():
+    for i, line in enumerate(lines):
         c = claims(line)
-        if c:
-            out.append("「%s」 — %s" % (c[0], line.strip()[:40]))
+        if not c:
+            continue
+        near = "\n".join(lines[max(0, i - width):i + 1])
+        around = "\n".join(lines[max(0, i - width):i + width + 1])
+        if SUBJ.search(near) and not EVID.search(around):
+            out.append("「%s」 — %s" % (c[0], re.sub(r"\s+", " ", near).strip()[-60:]))
     return out
+
+
+def check_answer(text):
+    """마지막 답 — 코드 · 화면 · 값에 대한 단정 줄에 가까운 근거가 없으면 낸다."""
+    return scan(clean(text).splitlines(), 1)
 
 
 def check_doc(text):
-    """문서 — 단정이 든 줄마다 그 줄 안 근거를 본다."""
-    out = []
+    """문서 — html 은 태그를 걷어 글 줄로 · 「지금 코드」 와 「그대로.」 가 다른 줄이어도 앞 줄을 함께 본다."""
     t = FENCE.sub("\n", text or "")
     t = re.sub(r"</t[dh]>\s*<t[dh][^>]*>", " | ", t, flags=re.I)   # html 표 한 줄을 한 줄로
-    t = re.sub(r"</tr>", "\n", t, flags=re.I)
-    for line in t.splitlines():
-        plain = QUOTE.sub("「」", TAGS.sub(" ", line))
-        c = claims(plain)
-        if c and not EVID.search(plain):
-            out.append("「%s」 — %s" % (c[0], re.sub(r"\s+", " ", plain).strip()[:50]))
-    return out
+    t = re.sub(r"</(?:tr|p|li|div|h\d)>|<br\s*/?>", "\n", t, flags=re.I)
+    lines = [re.sub(r"\s+", " ", QUOTE.sub("「」", TAGS.sub(" ", x))).strip() for x in t.splitlines()]
+    return scan([x for x in lines if x], 2)
 
 
 def in_scope(path):
