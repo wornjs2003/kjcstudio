@@ -396,7 +396,7 @@ async function pvLoad(d, key) {
         if (inp.now.min < o + sm + 1) { early = m >= (Number(C.sendMinLo) || 1) ? `${String(Math.floor((o + m) / 60)).padStart(2, '0')}:${String((o + m) % 60).padStart(2, '0')}` : 'wait'; if (early !== 'wait') set.sendMin = m; } }
       const X = early === 'wait' ? null : calcMod.calc({ ...inp, set });
       if (early === 'wait' || (early === null && !pvDirty())) out = null;   // 체크 시각 전(wait) · 확정 뒤 산 것 0 인 날은 셈 한 벌로 판을 비우지 않고 옛 길(장중 칸 · 서버 판)로 그린다 — qa 12-03 「장 전 칸이 통째로 사라짐」
-      else if (X && !X.unsupported) { const E = (c) => { const o2 = X.rows[c] || {}; return { code: c, px: o2.buyPx, at: o2.buyAt, pxSrc: early ? `${early} 에 체크했다면 — 다음 분 1분봉 시가(어림 · 셈 한 벌)` : '사는 시각 다음 분 1분봉 시가(셈 한 벌 · 저장 전)' }; };
+      else if (X && !X.unsupported) { const E = (c) => { const o2 = X.rows[c] || {}; const pre = set.buySession === 'pre' && /^\d{2}:\d{2}/.test(String(o2.buyAt || '')) && (Number(String(o2.buyAt).slice(0, 2)) * 60 + Number(String(o2.buyAt).slice(3, 5))) < o; return { code: c, px: o2.buyPx, at: o2.buyAt, session: pre ? 'pre' : undefined, pxSrc: pre ? '프리장 체크 순간 값 — 프리장 여는 시각 + 확정 N분 봉 끝 · 그 순간까지 마지막 체결(셈 한 벌 · 저장 전)' : early ? `${early} 에 체크했다면 — 다음 분 1분봉 시가(어림 · 셈 한 벌)` : '사는 시각 다음 분 1분봉 시가(셈 한 벌 · 저장 전)' }; };
         out = { ...X, early, br: { full: X.full.map(E), order: X.order.map(E), rest: X.rest.map((c) => ({ code: c })), sendAt: early || X.sendAt } }; }
     }
   } catch (e) { out = null; }   // 못 받으면 앞 화면 셈 그대로(머리 글에 적지 않음 — 어림 셈이 이미 「저장 전」 을 적음)
@@ -495,6 +495,8 @@ function buyOf0(r) {   // → { px, at(HHMM), src } | null
   //   그 순간 = 켜진 칩을 붙은 시각(chipAt · VI 는 viAt · 시각 모름 = 장 시작 전)으로 세운 N번째 · 09:01 전이면 9시 1분 값 · 09:01~09:05 는 그 분 값(pxMin)
   //   그 뒤는 판에 든 때가 그 순간 이후면 든 때 값(r.buy) · 아니면 그 순간 뒤 첫 30분 칸 값(그 분 값을 서버가 안 줌 — 짐작 안 함 · 칸 이름에 적음)
   // 「들어온 때」(open)도 굳힘 없앤 판에서는 칩 N개가 함께 붙은 때 삼(11-25 재권님 「매수에 칩이 ()개 이상 붙었을때 로 하고 붙은시간에 셈하는걸로 개선해줘」 — 판에 든 때 값이 아니라)
+  if ((n === 1 || k === 'open') && curD() && curD().flat930 && comboMode() && svPick()) { const BR = BRx(curD()), E = [...(Array.isArray(BR.full) ? BR.full : []), ...(Array.isArray(BR.order) ? BR.order : [])].find((o) => o && o.code === r.code);   // 서버 · 셈 한 벌 차례 줄 값이 먼저 — 칩 찬 때(T) 거름보다 앞(재권님 12:15 그림 · 프리장 미리 보기가 08:0x 에 산 줄을 「09:30 뒤 · 칩 시각 모름」 으로 걸러 옛 가정 셈으로 냈음 · 12-03 「다같이 다 해 그냥」)
+    if (E && Number(E.px) > 0) { const ea = E.session === 'pre' ? (E.atSec || E.at) : (BR.sendAt || E.at); return { px: Number(E.px), at: hm4(ea), src: `${ea || ''} ${E.pxSrc || ''} · 서버 값` }; } }
   if ((n === 1 || k === 'open') && curD() && curD().flat930) { const T = nthChipAt(r); if (T == null) return null;
     if (T > chipUntil().replace(':', '') && !st.set.buyLate930) return null;   // 09:30 뒤에 칩이 찬 종목 — 셈 칸 「삼 / 안 삼」(set.buyLate930 · 기본 안 삼 = 서버 buy930 · 승률 표와 같음) · 재권님 「살지말지 내가 정할수 있어야해」(11-23 19:4x)
     // 9시 1분 · 1~5분 값이 없는 날(1분봉은 11-12 부터 쌓임)은 안 사지 않고 아래 「든 때 → 다음 30분 칸」 으로 — 서버 buy930 과 같은 차례(11-23 재권님 「누락된 이유가 뭐지? 코드가 뭔가 일괄적이지 않은거 같은데」 → 「응」)
@@ -1041,7 +1043,8 @@ function paint0(d) {
     return `<td class="dt-res"><small style="${WHEN}">${top}</small>${Number.isFinite(Number(x.sellPx)) && Number(x.sellPx) > 0 ? `<span class="${signClass(x.res, NUM) || ''}" style="display: block; line-height: 1.25;">${num(Number(x.sellPx))}</span>` : ''}${pct(x.res)}${x.s.k >= 0 && nt ? `<small>${nt}</small>` : ''}</td>`; };
   // 산 때를 산 가격 위에(같은 말씀 「매수를 시간으로 하거나 칩이 들어온때로」) — 위 줄 산 시각 · 아래 출처 글은 그대로
   // 산 시각 — 조합으로 산 줄은 서버가 조합 된 초(rows[].comboBuy.at)에 샀으면 초까지(11-30 재권님 「조합으로 들어온 시간보다 산 시간이 빠른건 잘못된거 아닌가?」 → 「응 해」 · 분만 적어 30초 앞선 것처럼 보였음)
-  const buyHM = (B, r) => { const a = String(B.at), c = r && r.comboBuy && String((buySess() === 'pre' && r.comboBuy.preAt) || r.comboBuy.at || ''); return c && /^\d{2}:?\d{2}:?\d{2}$/.test(c) && c.replace(/:/g, '').slice(0, 4) === a ? c.replace(/:/g, '').replace(/^(\d{2})(\d{2})(\d{2})$/, '$1:$2:$3') : hmS(a); };
+  const buyHM = (B, r) => { const a = String(B.at); if (buySess() === 'pre' && a < openHM()) return hmS(a);   // 프리장에 산 줄은 확인한 분 그대로(08:01) — 봉 끝 초(:59)는 안 붙임(12-03 재권님 「걸린시간이 산시간이 되게 해」 · 「8시 1분이면 1분」)
+    const c = r && r.comboBuy && String((buySess() === 'pre' && r.comboBuy.preAt) || r.comboBuy.at || ''); return c && /^\d{2}:?\d{2}:?\d{2}$/.test(c) && c.replace(/:/g, '').slice(0, 4) === a ? c.replace(/:/g, '').replace(/^(\d{2})(\d{2})(\d{2})$/, '$1:$2:$3') : hmS(a); };
   const buyCell = (B, r) => `<td class="dt-buy">${/^\d{4}$/.test(String(B.at || '')) ? `<small style="${WHEN}">${buyHM(B, r)} ${HYPO.has(r) ? (/든 때/.test(String(HYPO.get(r).src || '')) ? '든 때(가정)' : `${comboMode() ? '조합 된 때' : '칩 찬 때'}(가정)`) : '삼'}</small>` : ''}${num(B.px)}<small>${esc(B.src)}</small></td>`;
   const rk = (r, i) => `<td class="dt-rk">${i + 1}</td>`;
   // 매수가 (11-18 서버 바뀜) — 정규장 전에 든 종목은 buy null + buyWait → 「09:00 시가 기다림」 · 채워지면 buySrc(시가 · 지금 값) · 그 시각
