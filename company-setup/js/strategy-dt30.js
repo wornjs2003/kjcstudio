@@ -392,7 +392,7 @@ async function pvLoad(d, key) {
       if (pvEarly(d) && inp.now && inp.board.day === inp.now.day) { const sm = sendMinIn(set.sendMin) || Number((C.setDef || {}).sendMin) || 1, m = inp.now.min - 2 - o;
         if (inp.now.min < o + sm + 1) { early = m >= (Number(C.sendMinLo) || 1) ? `${String(Math.floor((o + m) / 60)).padStart(2, '0')}:${String((o + m) % 60).padStart(2, '0')}` : 'wait'; if (early !== 'wait') set.sendMin = m; } }
       const X = early === 'wait' ? null : calcMod.calc({ ...inp, set });
-      if (early === 'wait') out = { early, full: [], order: [], rest: [], rows: {}, pick: null, br: { full: [], order: [], rest: [] } };
+      if (early === 'wait' || (early === null && !pvDirty())) out = null;   // 체크 시각 전(wait) · 확정 뒤 산 것 0 인 날은 셈 한 벌로 판을 비우지 않고 옛 길(장중 칸 · 서버 판)로 그린다 — qa 12-03 「장 전 칸이 통째로 사라짐」
       else if (X && !X.unsupported) { const E = (c) => { const o2 = X.rows[c] || {}; return { code: c, px: o2.buyPx, at: o2.buyAt, pxSrc: early ? `${early} 에 체크했다면 — 다음 분 1분봉 시가(어림 · 셈 한 벌)` : '사는 시각 다음 분 1분봉 시가(셈 한 벌 · 저장 전)' }; };
         out = { ...X, early, br: { full: X.full.map(E), order: X.order.map(E), rest: X.rest.map((c) => ({ code: c })), sendAt: early || X.sendAt } }; }
     }
