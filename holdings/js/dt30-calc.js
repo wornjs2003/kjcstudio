@@ -354,7 +354,7 @@ function comboOrder(inp, S, b, o, nowM, fill) {
     const rise = op && px ? (px / op - 1) * 100 : null;   // 상승률(순위)은 체크한 분 끝 종가로
     if (buy && !arr) px = buyOpen[r.code] || null;
     const nch = bb.nCombo || 1, ua = bb.upAvg ?? null, eR = er[r.code] ?? null, cp = cap[r.code] ?? null;
-    const info = { at: hhmm(buy ? bm : at), chipAt: String(bb.at || "").slice(0, 5) || hhmm(tm), px, combo: bb.key, comboN: nch, upAvg: ua,
+    const info = { at: hhmm(buy ? (arr ? bm : bm + 1) : at),   /* 확정 — 산 때는 산 값 봉(se+1 · 9시 2분) · 개발1 서버와 같게 */ chipAt: String(bb.at || "").slice(0, 5) || hhmm(tm), px, combo: bb.key, comboN: nch, upAvg: ua,
                    rise: rise !== null ? round2(rise) : null, earlyRise: eR !== null ? round2(eR) : null, cap: cp, turn: turnAt(inp, r, Math.max(1, at - o)),
                    late930: Boolean(arr && at >= o + inp.consts.comboUntilMin) };   // 들어온 때 날 9시 30분 뒤 조합 — 종목 수와 상관없이 삼
     const key = arr ? [bm, -(ua ?? -1e9), -nch, px ? 0 : 1, -(rise ?? -1e9), -(eR ?? -1e9), -(cp || 0)]
