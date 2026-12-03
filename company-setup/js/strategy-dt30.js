@@ -966,7 +966,7 @@ function pickBar() {
   const rt = R.length ? R.map(([a, b]) => `${pkHM(a)}~${pkHM(b)}`).join(' · ') : '범위는 켜면 받음';
   const first = R.length ? R.map(([a]) => pkHM(a)) : [];
   const html = `<button type="button" class="kh-chip${on ? '' : ' is-active'}" data-pick="off">끔</button>${first.map((t, i) => `<button type="button" class="kh-chip${st.pickAt === t ? ' is-active' : ''}" data-pick="${t}">${i === 0 && R.length > 1 ? '프리장 ' : '정규장 '}${t}</button>`).join('')}`
-    + `<button type="button" class="kh-chip" data-pick="-1" aria-label="1분 앞"${on ? '' : ' disabled'}>◀</button><input id="dt-pick-t" class="rl-in dt-pick-t" type="time" step="60" aria-label="고른 분"${R.length ? ` min="${pkHM(R[0][0])}" max="${pkHM(R[R.length - 1][1])}"` : ''} value="${on ? esc(st.pickAt) : ''}"><button type="button" class="kh-chip" data-pick="+1" aria-label="1분 뒤"${on ? '' : ' disabled'}>▶</button>`
+    + `<button type="button" class="kh-chip" data-pick="-1" aria-label="1분 앞" data-tip="1분 앞 분으로"${on ? '' : ' disabled'}>◀</button><input id="dt-pick-t" class="rl-in dt-pick-t" type="time" step="60" aria-label="고른 분"${R.length ? ` min="${pkHM(R[0][0])}" max="${pkHM(R[R.length - 1][1])}"` : ''} value="${on ? esc(st.pickAt) : ''}"><button type="button" class="kh-chip" data-pick="+1" aria-label="1분 뒤" data-tip="1분 뒤 분으로"${on ? '' : ' disabled'}>▶</button>`
     + `<small class="dt-pick-n">${esc(PV.pickNote || (on ? `고른 분 ${st.pickAt} 봉 끝 기준 · 저장 안 함` : rt))}</small>`;
   if (typing) { const n = el.querySelector('.dt-pick-n'); if (n) n.textContent = PV.pickNote || rt; return; }
   if (el.innerHTML !== html) el.innerHTML = html;
