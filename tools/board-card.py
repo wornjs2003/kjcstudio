@@ -665,6 +665,12 @@ def cmd_merged(dry):
             # 그것이 main 에 들면 이 카드가 done 이 된다(qa 시뮬 · 10-03 개발3 넷)
             own = sorted({h for ln in memo.splitlines() if "(추정)" not in ln and "의 커밋)" not in ln
                           for h in re.findall(r"커밋 ([0-9a-f]{7,40})\b", ln)})
+            # 마지막 「커밋 …」 줄 뒤에 검수 · 열 줄이 아닌 메모(「남은 것: …」)가 붙었으면 일이 이어지는 카드다 — 쓸지 않는다
+            # (qa 12-03 시뮬 — 쓸기 148 중 넷이 그 꼴 · board-stale (ㄷ) 과 같은 거르기)
+            ls = [x for x in memo.splitlines() if x.strip()]
+            last = max((i for i, x in enumerate(ls) if re.search(r"커밋 [0-9a-f]{7,40}\b", x)), default=None)
+            if last is not None and not all(re.search(r"검수 (통과|걸림)|확인\(작업우선순위\)|열 \w+ → \w+|^\s*(\d{1,2}:\d{2}\s+)?답:", x) for x in ls[last + 1:]):
+                continue
             if own and all(in_main(h) for h in own):
                 t["column"] = "done"
                 t["memo"] = memo.rstrip() + "\n  %s 적힌 커밋이 다 main 에 있음(%s) · 쓸기 · 열 review → done" % (now(), ",".join(own))
