@@ -320,11 +320,11 @@ function comboOrder(inp, S, b, o, nowM, fill) {
   const cand = rows.filter((r) => B(r).buyAt).map((r) => r.code);
   const er = {};
   for (const c of cand) {
-    const op = m1At(inp, c, o, 1), cl = m1At(inp, c, se - 1, 2);
+    const op = m1At(inp, c, o, 1), cl = m1At(inp, c, se, 2);   // 체크 봉(se) 끝 종가(재권님 「응」 12-03 14:1x · 룰 탭 「산 값」)
     if (op && cl) er[c] = (cl / op - 1) * 100;
   }
-  const buyPx = m1Px(inp, cand, se - 1, "close"), openPx = m1Px(inp, cand, o, "open");
-  const buyOpen = m1Px(inp, cand, se, "open");        // 확정 — 산 값은 체크한 다음 분 1분봉 시가(파이썬 ed11dc1 · 재권님 「1분봉 시가」 12-02 11:45)
+  const buyPx = m1Px(inp, cand, se, "close"), openPx = m1Px(inp, cand, o, "open");   // 상승률 — 체크 봉(se · 확정 1분이면 9시 1분) 끝 종가
+  const buyOpen = m1Px(inp, cand, se + 1, "open");    // 확정 — 산 값은 체크 봉이 끝난 다음 분(se+1 · 9시 2분) 1분봉 시가 · 거래 없으면 그 뒤 첫 체결 시가(m1Px) — 재권님 「응」 12-03 14:1x · 개발1 서버와 같은 셈
   const arrPx = {};
   const cap = inp.cap || {};
   const cut = buyCut(inp, S, b, o);                   // 그 뒤 판에 든 종목(rows[].buyAt)은 사지 않음
@@ -343,7 +343,7 @@ function comboOrder(inp, S, b, o, nowM, fill) {
     }
     const bm = arr ? at + am : se;
     const buy = arr ? bm <= inp.consts.arriveLast : at <= se;   // 들어온 때 — 사는 분이 마감 동시호가 앞이면 9시 30분 뒤 조합도(파이썬 _arrive_last · 12-02 개발1)
-    if (nowM < (buy ? bm : at) + 1) continue;
+    if (nowM < (buy ? (arr ? bm + 1 : bm + 2) : at + 1)) continue;   // 확정 — 산 값 봉(se+1)이 굳은 뒤 정함
     const op = openPx[r.code];
     let px;
     if (arr && buy) {
