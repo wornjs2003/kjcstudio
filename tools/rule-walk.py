@@ -37,7 +37,7 @@ def card_inputs(q):
     doc, _ = b.read()
     hits = [t for t in b.tasks(doc) if q in (t.get("text") or "")]
     if len(hits) != 1:
-        return None, "카드 %d개 걸림 — 제목을 더 좁히십시오" % len(hits)
+        return None, ("카드 못 찾음 — 제목 일부를 다시 보십시오" if not hits else "카드 %d개 걸림 — 제목을 더 좁히십시오" % len(hits))
     t = hits[0]
     memo = t.get("memo") or ""
     memo = "\n".join(memo) if isinstance(memo, list) else str(memo)
