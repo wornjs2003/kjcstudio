@@ -458,8 +458,34 @@ def write_doc(name, data, history=True, if_updated_at=None):
     if data is None or (isinstance(data, (dict, list, str)) and len(data) == 0):
         return False
 
+    return write_doc_at(name, data, history, if_updated_at)[0]
+
+
+def write_doc_at(name, data, history=True, if_updated_at=None):
+    """`write_doc` 과 같고, **그 쓰기가 남긴 `updatedAt` 을 잠금 안에서 함께** 낸다 — `(썼나, 시각)`.
+
+    **잠금 밖에서 시각을 따로 읽으면 남의 쓰기 시각이 섞인다** (2026-12-03 · 보드 메모 줄이 사라짐).
+    화면 저장층(`projects/js/board-store.js`)은 쓰기 응답의 시각을 다음 쓰기의 기준으로 쓰는데,
+    내 쓰기와 시각 읽기 사이에 남이 쓰면 **남의 시각을 내 내용의 시각으로** 들고 있게 되고,
+    다음 쓰기가 409 를 지나 남의 것을 덮는다. 시각은 쓴 그 자리에서 읽는다."""
+    path = _path(name)
+    if data is None or (isinstance(data, (dict, list, str)) and len(data) == 0):
+        return False, doc_updated_at(name)
     with _write_lock:
-        return _write_locked(name, path, data, history, if_updated_at)
+        wrote = _write_locked(name, path, data, history, if_updated_at)
+        return wrote, doc_updated_at(name)
+
+
+def read_doc_at(name):
+    """문서와 그 `updatedAt` 을 함께 — `(내용, 시각)`. **시각을 먼저 읽는다** (2026-12-03).
+
+    내용을 먼저 읽고 시각을 나중에 읽으면, 그 사이 남이 쓴 경우 **옛 내용 + 새 시각** 이 나간다.
+    받은 쪽이 그것을 고쳐 PUT 하면 시각이 맞아 409 를 지나고 **남의 쓰기가 조용히 사라진다** —
+    보드 메모 줄이 덮이던 까닭이다(시험 서버 재현: 여섯이 겹쳐 쓰면 240 줄 중 9~18 줄 사라짐 → 이 순서로 0).
+    시각을 먼저 읽으면 거꾸로 **새 내용 + 옛 시각** 이 될 수 있는데, 그때는 다음 PUT 이 409 로 막혀 다시 읽는다 — 덮지 않는다.
+    잠금을 잡지 않는다 — 쓰기 잠금은 git 커밋까지 쥐고 있어 읽기가 그만큼 늦어진다."""
+    at = doc_updated_at(name)
+    return read_doc(name), at
 
 
 def _write_locked(name, path, data, history, if_updated_at):

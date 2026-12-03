@@ -9403,9 +9403,9 @@ class Handler(SimpleHTTPRequestHandler):
                 # **`updatedAt` 을 함께 낸다** (2026-09-30). 워커가 이미
                 # 그 모양이고(옛 워커 `board-api.js`), 화면은 이것을 들고 있다가
                 # PUT 에 돌려보내 **그 사이 남이 썼는지**를 가린다.
-                data = docstore.read_doc(name)
-                self._send_json({"ok": True, "doc": name, "data": data,
-                                 "updatedAt": docstore.doc_updated_at(name)})
+                # 시각을 내용보다 먼저 읽는다 — 거꾸로면 그 사이 남이 쓴 것이 덮인다(docstore.read_doc_at · 2026-12-03)
+                data, at = docstore.read_doc_at(name)
+                self._send_json({"ok": True, "doc": name, "data": data, "updatedAt": at})
                 return
 
             if self.command == "PUT":
@@ -9442,8 +9442,9 @@ class Handler(SimpleHTTPRequestHandler):
                 # 보드는 돌아야 한다 — 「늘 막는 검사는 검사가 아니다」 와
                 # 같은 자리다.
                 try:
-                    wrote = docstore.write_doc(name, body["data"], history=keep,
-                                               if_updated_at=body.get("updatedAt"))
+                    # 시각은 쓴 그 자리(잠금 안)에서 — 밖에서 읽으면 남의 시각이 섞인다(docstore.write_doc_at · 2026-12-03)
+                    wrote, wrote_at = docstore.write_doc_at(name, body["data"], history=keep,
+                                                            if_updated_at=body.get("updatedAt"))
                 except docstore.DocConflict as e:
                     # **`updatedAt` 만 준다. 데이터는 안 싣는다.**
                     # 화면은 그것으로 **「내가 낡았다」 를 알 뿐**이고
@@ -9468,7 +9469,7 @@ class Handler(SimpleHTTPRequestHandler):
                 # ok: true 만 오면 저장된 줄 안다.
                 self._send_json({"ok": True, "doc": name, "wrote": wrote,
                                  "skipped": None if wrote else "빈 내용이라 쓰지 않았습니다",
-                                 "updatedAt": docstore.doc_updated_at(name)})
+                                 "updatedAt": wrote_at})
                 return
 
             self._send_json({"ok": False, "error": "GET 또는 PUT 만 됩니다."}, status=405)
