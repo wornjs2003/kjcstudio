@@ -523,3 +523,5 @@
 .dt .dt-pick { align-items: center; }
 .dt .dt-pick .dt-pick-t { width: 92px; font-size: 12.5px; padding: 2px 6px; }
 .dt .dt-pick .dt-pick-n { color: var(--kh-text-secondary); font-size: 12px; padding: 0 6px; }
+/* 단타 판 카드와 섹터수급 카드 사이 틈 — 붙어 겹쳐 보였음(12-03 재권님 「섹터수급과 겹쳐있는부분도 개선해줘」) · 다른 카드 사이와 같은 12px */
+.st-card.jb-attached + .st-card.sf { margin-top: 12px; }
