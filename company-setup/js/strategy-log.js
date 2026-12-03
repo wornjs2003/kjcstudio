@@ -35,7 +35,7 @@ function showTab(t) {
 }
 btns.forEach((b) => b.addEventListener('click', () => {
   const t = b.dataset.tab;
-  history.replaceState(null, '', t === 'log' ? '#log' : location.pathname + location.search);
+  history.replaceState(null, '', t === 'stock' ? location.pathname + location.search : `#${t}`);   // 첫 탭은 「종목」(단타 판) · #rule · #log 로 바로 열림
   showTab(t);
 }));
 
@@ -111,4 +111,4 @@ async function load(day, fallback = !day) {
   chips(); nav(); table();
 }
 
-showTab(location.hash === '#log' ? 'log' : 'rule');   // 맨 끝 — 기록 상태(st)를 만든 뒤에 연다
+showTab(location.hash === '#log' ? 'log' : location.hash === '#rule' ? 'rule' : 'stock');   // 맨 끝 — 기록 상태(st)를 만든 뒤에 연다

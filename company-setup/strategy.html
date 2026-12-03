@@ -51,9 +51,16 @@
     <!-- 하위 탭 (11-07 재권님 「기록을 어디에다가 쌓아놔야 하는데 투자전략에다가 하위로 텝 만들어서 넣어노면 좋을거같은데」(개발2 창) → 시안 temp/시황분석1-wl-rec.png 에 「응」) —
          「룰 · 장외」 는 지금 화면 그대로 · 「종목 기록」 은 서버 /api/watch-log(server/watch_log.py · 주식 레인)를 그린다 · 그리기는 js/strategy-log.js -->
     <div class="st-sub" role="tablist" aria-label="투자 전략">
-      <button type="button" class="st-sub-b is-on" data-tab="rule" role="tab" aria-selected="true">룰 · 장외</button><button type="button" class="st-sub-b" data-tab="log" role="tab" aria-selected="false">종목 기록</button>
+      <!-- 「룰 · 장외」 를 「룰」 · 「종목」 둘로(2026-12-03 재권님 「종목 과 룰 로 둘로 나눈다야. 종목은 단타에 관련된 정보들 룰은 1~3번들」 → 안에 「응」) —
+           「룰」 = 정의 글(js/strategy-ruletext.js · 서버 /api/board/rule-text) + 종목 고르는 룰 칸 · 「종목」 = 단타 판 · 종가배팅 · 미국 → 국내 · 옵션 만기 · 칸 안 배치는 그대로 -->
+      <button type="button" class="st-sub-b" data-tab="rule" role="tab" aria-selected="false">룰</button><button type="button" class="st-sub-b is-on" data-tab="stock" role="tab" aria-selected="true">종목</button><button type="button" class="st-sub-b" data-tab="log" role="tab" aria-selected="false">종목 기록</button>
     </div>
-    <div class="st-tab" data-tab="rule">
+    <div class="st-tab" data-tab="rule" hidden>
+    <section class="st rt">
+      <div class="st-meta" id="rt-meta"></div>
+      <h2 class="st-sec">룰 정의 — 무엇이 쌓이고 · 칩이 어떻게 붙고 · 조건을 바꾸면 무엇이 바뀌나</h2>
+      <div class="rt-grid" id="rt-rule"><div class="st-card"><div class="st-err">받는 중…</div></div></div>
+    </section>
     <section class="st rl">
       <div class="st-meta" id="rl-meta">룰 값을 받는 중…</div>
       <h2 class="st-sec">종목 고르는 룰</h2>
@@ -111,6 +118,9 @@
         </div>
       </div>
     </section>
+    </div>
+    <div class="st-tab" data-tab="stock">
+    <div class="rt-stock" id="rt-stock"></div>
     <!-- 단타 30 (11-11 재권님 「단타 목록 상위 30개를 소팅해서 9시 6분에 배수하고 9시반 10시 등 30분 단위로 2시까지 가격 추적하도록 셋팅해줘, 아래에 프리장 넣기 처럼 그 위에 종목 넣어서」 →
          시안 temp/시황분석1-dt30-1743 → 「응 이대로 만드는데 위에 날짜도 넣어줘 30일 추적가능하도록」) — 그날 판(09:06 단타 상위 30 · 30분마다 값)은 서버가 굳혀 쌓고 화면은 그린다 · 그리기는 js/strategy-dt30.js -->
     <!-- 칸은 js/strategy-dt30.js 의 mountDt30 이 만든다(11-13 — 다른 자리에서 띄울 때도 이 한 벌) -->
@@ -158,6 +168,7 @@
 <script type="module" src="js/strategy-chips.js"></script>
 <script type="module" src="js/strategy-dt30.js"></script>
 <script type="module" src="js/strategy-log.js"></script>
+<script type="module" src="js/strategy-ruletext.js"></script>   <!-- 「룰」 · 「종목」 탭 정의 글(2026-12-03) -->
 <script type="module" src="/assets/js/glossary.js"></script>   <!-- 설명 풍선 — 마우스를 1초 올려 두면 뜨는 공용 풍선(data-tip) · 「설명 풍선은 … 1초 올려 두면 뜬다」(2026-11-07) -->
 <script type="module" src="js/strategy-expiry.js"></script>
 <script type="module" src="js/strategy-uskr.js"></script>
