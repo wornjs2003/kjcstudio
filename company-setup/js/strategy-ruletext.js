@@ -14,6 +14,7 @@ const VAL = {
   chipSeenAt: { first: '처음', mean: '평균' },
   buySession: { pre: '프리장', reg: '정규장' },
   ordBy: { srv: '지금', riseCap: '초반상승 + 가벼운 시총' },
+  buyWhen: { fix: '확정', arrive: '들어온 때' },   // 사는 방식(개발1 rules.dt30.set.buyWhen · 확정 N분 / 들어온 때 + arriveMin) — 단추가 생기면 그 글자로 맞춤
 };
 const S = { data: null, meta: null, set: {}, def: {}, edit: '', fail: '', draft: null };   // draft — 저장 못 한 고친 글 {key, text, msg} · 다시 그려도 안 잃게(qa 12-03 409)
 
