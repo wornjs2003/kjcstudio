@@ -73,6 +73,11 @@
             "type": "command",
             "command": "sh \"$(git rev-parse --show-toplevel)/.claude/run-py.sh\" \"$(git rev-parse --show-toplevel)/tools/hook-mockup.py\"",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "KJC_MEASURED_HOOK=look sh \"$(git rev-parse --show-toplevel)/.claude/run-py.sh\" \"$(git rev-parse --show-toplevel)/tools/hook-measured.py\"",
+            "timeout": 5
           }
         ]
       },
@@ -199,6 +204,11 @@
           {
             "type": "command",
             "command": "KJC_IDLE_HOOK=look sh \"$(git rev-parse --show-toplevel)/.claude/run-py.sh\" \"$(git rev-parse --show-toplevel)/tools/hook-idle-notify.py\"",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "KJC_MEASURED_HOOK=look sh \"$(git rev-parse --show-toplevel)/.claude/run-py.sh\" \"$(git rev-parse --show-toplevel)/tools/hook-measured.py\"",
             "timeout": 10
           }
         ]
