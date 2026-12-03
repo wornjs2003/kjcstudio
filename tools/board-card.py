@@ -627,10 +627,17 @@ def cmd_merged(dry):
     if g("rev-parse", "--abbrev-ref", "HEAD") != "main":
         return 0
     hashes = [x for x in g("log", "--format=%h", "ORIG_HEAD..HEAD").split() if x]
+    # 옮겨 심은 커밋(cherry-pick -x)은 해시가 바뀌어 세션이 카드에 적은 해시로는 못 찾았다 — 끝났는데 안 닫힌 카드 72(12-03 작업우선순위 잼).
+    # 원래 해시도 함께 찾는다 · 쓸기도 「main 에 옮겨 심어진 원래 해시」 를 든 것으로 센다(재권님 「응 해」 12-03 룰 기초 바닥 셋)
+    CP = re.compile(r"\(cherry picked from commit ([0-9a-f]{7,40})\)")
+    hashes += [m[:7] for m in CP.findall(g("log", "--format=%B", "ORIG_HEAD..HEAD"))]
+    picked = {m[:7] for m in CP.findall(g("log", "-n", "3000", "--format=%B", "main"))}
     moved, seen, swept = [], set(), []
     inmain = {}
 
     def in_main(h):
+        if h[:7] in picked:
+            return True
         # **쓸기(2026-10-13 · 전수 검수 안 1)** — 이번 머지 범위 밖이어도, review 카드에 적힌 커밋이 **전부** main 에
         # 들어 있으면 그 카드는 옮기는 것을 잊은 것이다(「해시 자동」 이전 · 다른 폴더에서 합침 · 머지 때 보드가 죽어 있음).
         # 모르는 해시(지운 가지 · 오타)는 「안 들었다」 로 센다 — 틀리게 done 으로 옮기는 것보다 review 에 두는 게 낫다.
