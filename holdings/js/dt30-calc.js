@@ -137,7 +137,8 @@ function buyCut(inp, S, b, o) {
   const ps = (o + S.sendMin + 1) * 60;
   const bd = m.buyDoneAt;
   let t;
-  if (bd) {
+  if (S.pickAt) t = ps;                               // 고른 분 — 그 봉이 끝난 순간 그대로(굳힌 늦음 안 씀)
+  else if (bd) {
     let old = (m.buySet || {}).sendMin;
     old = old === null || old === undefined || old === "" || typeof old === "boolean" ? null : Number(old);
     if (!(Number.isInteger(old) && C.sendMinLo <= old && old <= C.sendMinHi)) old = C.setDef.sendMin;
@@ -201,7 +202,7 @@ function comboFill(inp, S, b, rows, o, why) {
   const arrM = S.buyWhen === "arrive" ? S.arriveMin : null;
   const psend = hhmm(o + S.sendMin + 1) + ":00";
   const pom = /^\d{4}$/.test(String(inp.consts.preOpen || "")) ? Number(inp.consts.preOpen.slice(0, 2)) * 60 + Number(inp.consts.preOpen.slice(2)) : null;
-  const preCk = pom === null ? null : hhmm(pom + S.sendMin) + ":59";   // 프리장 사는 순간 — 프리장 여는 시각 + 확정 N분에 시작하는 1분봉이 끝날 때(룰 탭 「체크하는 분」 글)(재권님 「나」 12-03 · 늦게 여는 날 프리장은 안 옮김 — 아직 안 정함)
+  const preCk = S.pickPre || (pom === null ? null : hhmm(pom + S.sendMin) + ":59");   // 프리장 사는 순간 — 프리장 여는 시각 + 확정 N분에 시작하는 1분봉이 끝날 때(룰 탭 「체크하는 분」 글)(재권님 「나」 12-03 · 늦게 여는 날 프리장은 안 옮김 — 아직 안 정함)
   if (S.buySession === "pre" && pom === null) pk.preWhy = "프리장 여는 시각을 못 읽어 프리장 매수 못 셈";
   if (hasBl && blStart && preCk && preCk < blStart) pk.boardLogNote = `프리장 사는 순간(${preCk.slice(0, 5)})이 그날 판 들고 빠짐 기록 시작(${blStart.slice(0, 8)})보다 앞 — 프리장 매수의 판 확인 못 함`;
 
@@ -373,8 +374,23 @@ export function calc(inp) {
   const b = inp.board || {};
   const o = inp.openMin;
   const nowM = b.day === inp.now.day ? inp.now.min : 24 * 60;
+  const pa = String((inp.set || {}).pickAt || "");    // 고른 분 「HH:MM」 — 있으면 그 분이 기준(재권님 「고른분이 기준이되게 해줘」 12-03 15:0x) · 없으면 지금 셈 그대로
+  let pm = null;
+  if (pa) {
+    const P = (inp.consts || {}).pick || {};
+    const tm = (x) => { const d = String(x || "").replace(":", ""); return /^\d{4}$/.test(d) ? Number(d.slice(0, 2)) * 60 + Number(d.slice(2)) : null; };
+    const inR = (r) => Array.isArray(r) && tm(r[0]) !== null && tm(r[1]) !== null && tm(r[0]) <= pm && pm <= tm(r[1]);
+    pm = /^\d{2}:\d{2}$/.test(pa) ? tm(pa) : null;
+    const bad = (w) => ({ day: b.day, order: [], full: [], rest: [], rows: {}, pick: null, unsupported: w, sendAt: null, pickAt: pa });
+    if (pm === null) return bad("고른 분 꼴이 「HH:MM」 이 아님");
+    if (inR(P.reg)) { S.buySession = "reg"; S.buyWhen = "fix"; S.sendMin = pm - o; }        // 정규장 — 고른 분 봉이 체크 봉 · 산 값 다음 봉 시가
+    else if (inR(P.pre)) { S.buySession = "pre"; S.pickPre = hhmm(pm) + ":59"; }           // 프리장 — 고른 분 봉이 끝날 때 그 순간 체결가
+    else return bad(`고른 분이 고를 수 있는 범위 밖(프리장 ${(P.pre || []).join("~") || "못 읽음"} · 정규장 ${(P.reg || []).join("~") || "못 읽음"})`);
+    S.pickAt = pa;
+  }
   const rows = (b.rows || []).concat((b.meta || {}).outRows || []);
-  const out = { day: b.day, order: [], full: [], rest: [], rows: {}, pick: null, unsupported: null, sendAt: hhmm(o + S.sendMin) };
+  const out = { day: b.day, order: [], full: [], rest: [], rows: {}, pick: null, unsupported: null, sendAt: S.pickPre ? pa : hhmm(o + S.sendMin) };
+  if (pa) { out.pickAt = pa; out.pickWait = nowM < pm + (S.pickPre ? 1 : 2); }   // 오늘 판 — 고른 분(프리장) · 산 값 봉(정규장)이 아직 안 굳음 · 그 줄은 아직 안 나옴(0 으로 안 냄)
   const why = [];
   if (!S.comboOn) why.push("칩 개수로 사기(조합으로 사기 끔) 셈은 아직 안 옮김");
   else if (S.comboAuto === false) why.push("손으로 고른 조합 — 서버도 아직 못 셈");
