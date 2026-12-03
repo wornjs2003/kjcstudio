@@ -981,6 +981,13 @@ function ssBar(rows) {
   const el = $('dt-sess'); if (!el) return; const n = { pre: 0, reg: 0, now: 0 }; (rows || []).forEach((r) => { const k = ssOf(r); if (n[k] != null) n[k] += 1; });
   el.innerHTML = SS_BTN().map(([k, t]) => `<button type="button" class="kh-chip${(st.ss || '') === k ? ' is-active' : ''}" data-ss="${k}">${t}${k ? ` ${n[k]}` : ''}</button>`).join('');
   const box = $('dt-box'); if (box) { if (st.ss) box.dataset.ss = st.ss; else delete box.dataset.ss; }
+  requestAnimationFrame(ssFix);
+}
+// 가린 뒤 — 표 폭은 「전체」 때 폭 그대로(단추마다 칸 · 머리줄이 움직이지 않게) · 줄무늬는 보이는 줄 차례로 다시(qa 12-03 18:1x — 가린 줄 사이로 같은 색이 이웃함 · 폭 2620 ↔ 2608 ↔ 2639)
+function ssFix() {
+  const box = $('dt-box'); if (!box) return; const tb = box.querySelector('table'); if (!tb) return;
+  tb.style.width = ''; if (st.ss) { delete box.dataset.ss; const w = tb.offsetWidth; box.dataset.ss = st.ss; tb.style.width = `${w}px`; }
+  let k = 0; box.querySelectorAll('tr.dt-up').forEach((u) => { if (!u.offsetParent) return; const z = k++ % 2 === 1; u.classList.toggle('dt-z', z); const dn = u.nextElementSibling; if (dn && dn.classList.contains('dt-dn')) dn.classList.toggle('dt-z', z); });
 }
 BIND.push(() => { const el = $('dt-sess'); if (!el) return; el.addEventListener('click', (e) => { const b = e.target.closest('[data-ss]'); if (!b || b.dataset.ss === (st.ss || '')) return; st.ss = b.dataset.ss; if (st.data) paint(st.data); }); });
 // 판 접기 기억 — 이 브라우저에만(보는 사람 편의 · 못 읽으면 펼친 채)
