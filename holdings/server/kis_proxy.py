@@ -48,6 +48,7 @@ from datetime import datetime, timedelta, timezone
 from docstore import write_json_atomic
 import docstore
 import edit_key         # 수정 비밀번호 — 정해 둔 보드 문서는 재권님만 고친다(2026-11-11)
+import dt30_rule_text   # 투자전략 「룰」 · 「종목」 탭 정의 글 — 룰 문서 rules.dt30Text 내주기 · 받기(2026-12-03)
 import list_batch
 import marketdb
 import re
@@ -9307,6 +9308,31 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             ok, why, locked = edit_key.check(self.headers.get(edit_key.HEADER))
             self._send_json({"ok": True} if ok else {"ok": False, "error": why, "locked": locked}, status=200 if ok else 403)
+            return
+
+        if path == "/api/board/rule-text":
+            # 투자전략 「룰」 · 「종목」 탭 정의 글(server/dt30_rule_text.py · 재권님 「응」 12-03 11:2x) — GET 칸마다 저장본 → 기본 글 → 없음 ·
+            # PUT 보낸 칸만 룰 문서 rules.dt30Text 에 · 비밀번호 없음(지금 룰 칸 저장과 같은 문턱) · 상류가 있으면 위에서 통째로 넘김
+            try:
+                if self.command == "GET":
+                    self._send_json(dict({"ok": True}, **dt30_rule_text.read()))
+                    return
+                if self.command == "PUT":
+                    raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                    try:
+                        body = json.loads(raw.decode("utf-8"))
+                    except Exception:
+                        self._send_json({"ok": False, "error": "본문이 JSON 이 아닙니다."}, status=400)
+                        return
+                    self._send_json({"ok": True, "updatedAt": dt30_rule_text.write(body)})
+                    return
+                self._send_json({"ok": False, "error": "GET 또는 PUT 만 됩니다."}, status=405)
+            except dt30_rule_text.BadBody as e:
+                self._send_json({"ok": False, "error": str(e)}, status=400)
+            except docstore.DocConflict as e:
+                self._send_json({"ok": False, "error": "그 사이에 남이 썼습니다. 다시 읽고 쓰십시오.", "conflict": True, "updatedAt": e.current}, status=409)
+            except Exception as e:
+                self._send_json({"ok": False, "error": "정의 글을 처리하지 못했습니다 (%s)" % type(e).__name__}, status=500)
             return
 
         if path == "/api/board/health":
