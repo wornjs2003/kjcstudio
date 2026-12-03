@@ -181,6 +181,23 @@ def main(argv):
         staging_fp = set(git("rev-list", "--first-parent", "staging").split())
     except subprocess.CalledProcessError:
         staging_fp = set()
+    def origin(c):
+        """옮겨 심은 커밋(cherry-pick -x)의 원래 해시 — 바뀐 줄이 같을 때만(patch-id) · 아니면 None.
+        짝 해시에 통과 줄을 또 받던 것(12-03 하루 짝 줄 여덟 번 · 창구)을 없앤다 — 재권님 「응 해」(12-03 룰 기초 바닥 셋)."""
+        m = re.search(r"\(cherry picked from commit ([0-9a-f]{7,40})\)", git("log", "-1", "--format=%B", c))
+        o = full(m.group(1)) if m else None
+        if not o:
+            return None
+        def pid(x):
+            p = subprocess.run(["git", "-C", ROOT, "show", x], capture_output=True, text=True)
+            q = subprocess.run(["git", "-C", ROOT, "patch-id", "--stable"], input=p.stdout, capture_output=True, text=True)
+            return (q.stdout.split() or [None])[0]
+        return o if pid(o) and pid(o) == pid(c) else None
+
+    # 범위에 옮겨 심긴 원래 해시 — 원래 해시는 세션 가지에만 있어 옮길 끝(tip)의 조상이 아니다. 그 통과 줄을
+    # 「묶음이 아직 안 왔다」 로 버리지 않게, 짝이 범위에 있으면 온 것으로 친다(12-03 시험 — 버려져 셋 다 막혔다)
+    orig = {c: origin(c) for c, _ in need}
+    picked = {o for o in orig.values() if o}
     passed = {QA: set(), DEF: set()}
     # 「검수 걸림(누구)」 도 센다 (2026-10-15 창구 짚음) — main 직행은 qa 하나면 되지만, 개념정의가 **걸었으면** 그 검수자의
     # 통과 줄이 다시 오기 전까지 막는다. 329b42a 가 qa 통과 · 개념정의 걸림인 채로 문턱을 지나갔다
@@ -201,7 +218,7 @@ def main(argv):
             fulls = [x for x in (full(h) for h in HEX.findall(head)) if x]
             # 한 통과 줄의 해시는 **한 묶음**이다(「329b42a+f7502a6」 — 걸린 것 + 고친 것). 고친 것이 옮길 끝(tip)에 아직 없으면
             # 걸린 것만 혼자 나간다 — 그 줄은 통과로 안 친다(2026-10-15 · f7502a6 이 staging 에만 있을 때 329b42a 가 지나감)
-            if m.group(2) == "통과" and not all(is_anc(x, tip) for x in fulls):
+            if m.group(2) == "통과" and not all(is_anc(x, tip) or x in picked for x in fulls):
                 continue
             got = set()
             for f in fulls:
@@ -232,10 +249,11 @@ def main(argv):
 
     bad = []
     for c, hit in need:
-        who = owner(c)
+        o = orig.get(c)
+        who = owner(c) or (owner(o) if o else None)
         want = [QA] if who == "개념정의" else [QA, DEF]
-        want += [k for k in (QA, DEF) if c in failed[k] and k not in want]   # 걸었던 검수자는 통과 줄이 다시 와야 한다
-        miss = [k for k in want if c not in passed[k]]
+        want += [k for k in (QA, DEF) if (c in failed[k] or (o and o in failed[k])) and k not in want]   # 걸었던 검수자는 통과 줄이 다시 와야 한다
+        miss = [k for k in want if c not in passed[k] and not (o and o in passed[k] and o not in failed[k])]
         if miss:
             bad.append((c, hit, who, miss))
 
