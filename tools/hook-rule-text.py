@@ -6,7 +6,7 @@
 
 두 자리(같은 파일 · hook_event_name 으로 가름)
     SessionStart   그 세션 담당의 doing 카드 제목에 「단타」 · 「dt30」 이 있으면 글 전문을 넣는다
-    PreToolUse     ① 고치려는 파일 이름에 dt30 이 있고 이 세션이 아직 안 받았으면 전문
+    PreToolUse     ① 고치려는 파일 이름에 dt30 이 있거나 셸 명령에 dt30 이 있고(셸로 고치는 길 · qa 12-03) 이 세션이 아직 안 받았으면 전문
                    ② 이미 받은 세션인데 글이 바뀌었으면 바뀐 칸만 — 셈은 CHECK_SEC 마다 한 번(도구 호출마다 서버를 안 부른다)
 막지 않는다 · 읽기만 · 못 읽으면 SessionStart 에서만 한 줄 + logs/rule-text.log.
 받은 판은 세션마다 임시 폴더 한 파일 {칸: 글 해시} — 같은 것을 두 번 안 넣는다.
@@ -126,7 +126,9 @@ def main():
     # PreToolUse
     ti = data_in.get("tool_input") or {}
     fp = os.path.basename(str(ti.get("file_path") or ti.get("notebook_path") or ""))
-    first = st is None and data_in.get("tool_name") in ("Edit", "Write", "MultiEdit", "NotebookEdit") and "dt30" in fp
+    tool = data_in.get("tool_name")
+    first = st is None and ((tool in ("Edit", "Write", "MultiEdit", "NotebookEdit") and "dt30" in fp)
+                            or (tool == "Bash" and "dt30" in str(ti.get("command") or "")))   # 셸로 고치는 길(cat > · sed -i) — 읽기도 한 번은 받는다(qa 12-03 시뮬)
     recheck = st is not None and time.time() - float(st.get("at") or 0) >= CHECK_SEC
     if not first and not recheck:
         return 0
