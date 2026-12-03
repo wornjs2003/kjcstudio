@@ -76,7 +76,7 @@
           },
           {
             "type": "command",
-            "command": "KJC_MEASURED_HOOK=look sh \"$(git rev-parse --show-toplevel)/.claude/run-py.sh\" \"$(git rev-parse --show-toplevel)/tools/hook-measured.py\"",
+            "command": "KJC_MEASURED_HOOK=block sh \"$(git rev-parse --show-toplevel)/.claude/run-py.sh\" \"$(git rev-parse --show-toplevel)/tools/hook-measured.py\"",
             "timeout": 5
           }
         ]
