@@ -63,7 +63,6 @@ function settings(inp) {
     sendMin: setInt("sendMin", D.sendMin, C.sendMinLo, C.sendMinHi),
     arriveMin: setInt("arriveMin", D.arriveMin, C.arriveMinLo, C.arriveMinHi),
     top: setInt("top", C.topDef, 1, 999),
-    ordBy: val("ordBy") === "riseCap" ? "riseCap" : "srv",
     turnOn: Boolean(ton && tmin > 0), turnMin: tmin,
     comboUp: numOrNone("comboUp", Number(D.comboUp), false), comboN: numOrNone("comboN", Math.trunc(Number(D.comboN)), true),
     comboTop: numOrNone("comboTop", Number(D.comboTop), false), comboLow: numOrNone("comboLow", Number(D.comboLow), false), comboYellow: yel,
@@ -345,13 +344,8 @@ function comboOrder(inp, S, b, o, nowM, fill) {
     const lateIn = Boolean(cut && (ba > cut.slice(0, 5) || (ba === cut.slice(0, 5) && bt.length === 8 && bt > cut)));   // 같은 분이면 든 바퀴의 초(buyTs)로
     if (!buy || lateIn || !px) rest.push({ key, r, info }); else got.push({ key, r, info });
   }
-  let g = stableSort(got, (x) => x.key);
-  if (S.ordBy === "riseCap" && !arr) {
-    const rr = new Map(stableSort(g, (x) => [-(x.info.earlyRise ?? -1e9)]).map((x, i) => [x, i + 1]));
-    const rc = new Map(stableSort(g, (x) => [x.info.cap ? x.info.cap : 1e18]).map((x, i) => [x, i + 1]));
-    g = stableSort(g.map((x, i) => [x, i]), ([x, i]) => [rr.get(x) + rc.get(x), i]).map(([x]) => x);
-  }
-  return { got: g, rest: stableSort(rest, (x) => x.key) };
+  // 「사는 차례」 단추(ordBy)는 확정 차례를 다시 세우지 않음 — 1단계 열쇠 그대로(재권님 「1단계 열쇠로 해」 12-02 12:23 · 서버 _buy_combo 와 같음)
+  return { got: stableSort(got, (x) => x.key), rest: stableSort(rest, (x) => x.key) };
 }
 
 export function calc(inp) {
