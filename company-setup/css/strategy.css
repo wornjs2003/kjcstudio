@@ -534,7 +534,7 @@
 .dt .dt-ssrow .dt-lb { font-size: 13px; font-weight: 600; color: var(--kh-text-primary); }
 /* 단타 판 전체 화면(12-03) — 판 칸만 화면 가득 · 바탕 · 안쪽 여백 · 단추는 목록 줄 오른쪽 끝 */
 .dt .dt-ssrow .dt-fs { margin-left: auto; }
-.dt #dt-board.is-full { position: fixed; inset: 0; z-index: 1000; margin: 0; background: var(--kh-bg); padding: 8px 16px; overflow: auto; }
+.dt #dt-board.is-full { position: fixed; inset: 0; z-index: 150;   /* 메뉴(80 · 90) 위 · 종목 창(200) · 풍선(300) 아래 — qa 12-03 */  margin: 0; background: var(--kh-bg); padding: 8px 16px; overflow: auto; }
 .dt #dt-board.is-full > summary { display: none; }
 html.dt-full-on, html.dt-full-on body { overflow: hidden; }
 /* 판 표 바탕 흰색 — 판 접기 칸을 회색 칸(dt-pnl) 안으로 옮긴 뒤 투명 표 칸에 회색이 비쳐 흰 고정 칸과 엇갈려 보였음(12-03 18:10 재권님 「ui 왜 이렇게 개판임?」) · 옮기기 전처럼 흰 카드 위 */
