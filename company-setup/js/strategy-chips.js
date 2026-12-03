@@ -39,7 +39,7 @@ const RULES = {
     //   서버는 칩 하나 이상 줄을 다 주고 문턱은 meta.minChips(서버 한 곳) — 화면은 n ≥ minChips · 하락(down) 아닌 줄만 보임(값을 화면에 안 둠)
     //   그 주소가 아직 없는 서버(합치기 전)에서는 단타 판(/api/kis/dt30 · 그날 판)으로 — 문턱이 없으면 줄을 다 보임
     name: '단타', url: '/api/kis/dt-list', alt: '/api/kis/dt30', metaOf: (j) => ({ ...(j.meta || {}), ...((j.data && j.data.meta) || {}) }),
-    rows: (m) => [['고르는 조건', `아래 칩 중 ${v(m.minChips == null ? null : num(m.minChips))}개 이상에 든 종목 · 하락 뺌 — 홈 「단타」 와 같은 서버 목록<br>세는 칩 — ${esc((m.chips || []).map(chipName).join(' · ') || '—')} <span class="rl-sug">장외는 장 뒤에만 셈${m.wait && m.wait.length ? ` · 정규장 전에는 ${esc(m.wait.join(' · '))} 기다림` : ''}</span>`],
+    rows: (m) => [['고르는 조건', `판에 드는 칩 수 — 아래 칩 중 ${v(m.minChips == null ? null : num(m.minChips))}개 이상에 든 종목 · 하락 뺌 — 홈 「단타」 와 같은 서버 목록<br>세는 칩 — ${esc((m.chips || []).map(chipName).join(' · ') || '—')} <span class="rl-sug">장외는 장 뒤에만 셈${m.wait && m.wait.length ? ` · 정규장 전에는 ${esc(m.wait.join(' · '))} 기다림` : ''}</span>`],
       ['시가총액', `${v(m.capMinEok == null ? null : num(m.capMinEok))}억원 이상(관심 · 프리장 · 매수) · 나머지는 칩마다의 문턱`], ['줄 세우기', esc(m.order || '겹친 칩 수 많은 순 → 초반상승 높은 순 → 시가총액 순')]],
     list: (j) => {
       const m = { ...(j.meta || {}), ...((j.data && j.data.meta) || {}) }, all = Array.isArray(j.data) ? j.data : (j.data && Array.isArray(j.data.rows) ? j.data.rows : []);
