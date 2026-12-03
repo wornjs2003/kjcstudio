@@ -15,7 +15,7 @@ const VAL = {
   buySession: { pre: '프리장', reg: '정규장' },
   ordBy: { srv: '지금', riseCap: '초반상승 + 가벼운 시총' },
 };
-const S = { data: null, meta: null, set: {}, def: {}, edit: '', fail: '' };
+const S = { data: null, meta: null, set: {}, def: {}, edit: '', fail: '', draft: null };   // draft — 저장 못 한 고친 글 {key, text, msg} · 다시 그려도 안 잃게(qa 12-03 409)
 
 const valOf = (k) => {
   const v = S.set[k] !== undefined && S.set[k] !== null && S.set[k] !== '' ? S.set[k] : S.def[k];
@@ -48,8 +48,8 @@ function card(side, x) {
   const [t1, ...t2] = String(x.title || id).split(' — ');
   const btn = S.fail === 'api' ? '' : `<button type="button" class="rt-ed" data-side="${side}" data-id="${esc(id)}">${on ? '그만' : '고치기'}</button>`;
   const head = `<div class="rt-l"><span class="rt-no">${x.no != null ? esc(x.no) : '·'}</span><div class="rt-t"><b>${esc(t1)}</b>${t2.length ? `<small>${esc(t2.join(' — '))}</small>` : ''}<span class="rt-src">${srcTxt(x.source)} ${btn}</span></div></div>`;
-  if (on) return `<div class="st-card rt-card">${head}<div class="rt-r"><textarea class="rt-ta" rows="${Math.max(4, (body || []).length + 2)}" aria-label="${esc(x.title || id)} 글 — 한 줄이 한 문장">${esc((body || []).join('\n'))}</textarea>
-    <div class="rt-bar"><button type="button" class="rl-go rt-sv" data-side="${side}" data-id="${esc(id)}">저장</button>${x.source === 'doc' ? `<button type="button" class="rl-go rt-df" data-side="${side}" data-id="${esc(id)}">기본 글로 되돌리기</button>` : ''}<span class="st-cap rt-msg"></span></div>
+  if (on) return `<div class="st-card rt-card">${head}<div class="rt-r"><textarea class="rt-ta" rows="${Math.max(4, (body || []).length + 2)}" aria-label="${esc(x.title || id)} 글 — 한 줄이 한 문장">${esc(S.draft && S.draft.key === `${side}:${id}` ? S.draft.text : (body || []).join('\n'))}</textarea>
+    <div class="rt-bar"><button type="button" class="rl-go rt-sv" data-side="${side}" data-id="${esc(id)}">저장</button>${x.source === 'doc' ? `<button type="button" class="rl-go rt-df" data-side="${side}" data-id="${esc(id)}">기본 글로 되돌리기</button>` : ''}<span class="st-cap rt-msg">${S.draft && S.draft.key === `${side}:${id}` ? esc(S.draft.msg) : ''}</span></div>
     <div class="st-cap">{set.키} 는 지금 칸 값으로 채워 보이는 자리 — 그대로 두십시오</div></div></div>`;
   return `<div class="st-card rt-card">${head}<div class="rt-r">${body ? `<ul class="rt-ul">${body.map((l) => `<li>${fmt(l)}</li>`).join('')}</ul>` : '<div class="st-err">글 없음</div>'}</div></div>`;
 }
@@ -89,14 +89,14 @@ async function save(side, id, lines, btn) {
   msg.textContent = '저장 중…';
   try {
     const r = await fetch(API, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: { [side]: { [id]: lines } }, updatedAt: (S.meta || {}).updatedAt ?? null }) });
-    if (r.status === 409) { msg.textContent = '저장 못 함 — 그 사이 다른 곳에서 먼저 저장했습니다. 다시 받은 글을 보고 고쳐 주십시오'; await load(); return; }
+    if (r.status === 409) { const ta = btn.closest('.rt-card').querySelector('.rt-ta'); S.draft = { key: `${side}:${id}`, text: ta ? ta.value : '', msg: '저장 못 함 — 그 사이 다른 곳에서 먼저 저장했습니다. 고치시던 글은 그대로 두었습니다 — 다시 「저장」 하면 지금 글로 덮습니다' }; await load(); return; }
     if (!r.ok) { msg.textContent = `저장 못 함 — 응답 ${r.status}${r.status === 400 ? '(글 꼴이 틀림)' : ''}`; return; }
-    S.edit = ''; await load();
+    S.edit = ''; S.draft = null; await load();
   } catch (e) { msg.textContent = '저장 못 함 — 연결 안 됨'; }
 }
 
 document.addEventListener('click', (e) => {
-  const ed = e.target.closest('.rt-ed'); if (ed) { const k = `${ed.dataset.side}:${ed.dataset.id}`; S.edit = S.edit === k ? '' : k; paint(); return; }
+  const ed = e.target.closest('.rt-ed'); if (ed) { const k = `${ed.dataset.side}:${ed.dataset.id}`; S.edit = S.edit === k ? '' : k; S.draft = null; paint(); return; }
   const sv = e.target.closest('.rt-sv');
   if (sv) { const ta = sv.closest('.rt-card').querySelector('.rt-ta'); const lines = ta.value.split('\n').map((l) => l.trim()).filter(Boolean); save(sv.dataset.side, sv.dataset.id, lines, sv); return; }
   const df = e.target.closest('.rt-df'); if (df) save(df.dataset.side, df.dataset.id, null, df);
