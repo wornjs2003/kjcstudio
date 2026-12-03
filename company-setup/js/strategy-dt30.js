@@ -991,13 +991,19 @@ function ssFix() {
 }
 BIND.push(() => { const el = $('dt-sess'); if (!el) return; el.addEventListener('click', (e) => { const b = e.target.closest('[data-ss]'); if (!b || b.dataset.ss === (st.ss || '')) return; st.ss = b.dataset.ss; if (st.data) paint(st.data); }); });
 // 단타 판만 전체 화면(12-03 재권님 「이 단타판만 전체화면보기 만들어줘」) — 판 칸(#dt-board)을 창 가득 덮어 보기(브라우저 전체 화면 허락 없이 늘 됨) · 표 상자 높이는 창 끝까지 · Esc · 단추로 나옴
+let FS_ON = false;   // 창 · 문서 듣기는 한 번만(그릇을 다시 그려도 안 쌓이게 · qa 12-03 덧)
+const fsFit = () => { const el = $('dt-board'), b = $('dt-fs'), box = $('dt-box'); if (!el) return; const on = el.classList.contains('is-full');
+  if (b) b.textContent = on ? '전체 화면 닫기' : '전체 화면'; document.documentElement.classList.toggle('dt-full-on', on); if (!box) return;
+  box.style.height = ''; if (!on) return;
+  const ft = el.querySelector('.dt-foot'), h0 = Math.floor(innerHeight - box.getBoundingClientRect().top - (ft ? ft.offsetHeight : 0) - 12);
+  box.style.height = `${Math.max(200, h0)}px`;
+  const last = (ft || box).getBoundingClientRect().bottom, gap = Math.floor(innerHeight - 8 - last);   // 두 번째 셈 — 아래 남은 빈 칸만큼 더(qa 12-03 — 설명 글 밑 130px 남음)
+  if (gap !== 0) box.style.height = `${Math.max(200, h0 + gap)}px`; };
 BIND.push(() => { const b = $('dt-fs'), el = $('dt-board'); if (!b || !el) return;
-  const fit = () => { const on = el.classList.contains('is-full'), box = $('dt-box'), ft = el.querySelector('.dt-foot');
-    b.textContent = on ? '전체 화면 닫기' : '전체 화면'; document.documentElement.classList.toggle('dt-full-on', on); if (!box) return;
-    box.style.height = on ? `${Math.max(200, Math.floor(innerHeight - box.getBoundingClientRect().top - (ft ? ft.offsetHeight : 0) - 12))}px` : ''; };
-  b.addEventListener('click', () => { el.open = true; el.classList.toggle('is-full'); requestAnimationFrame(fit); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && el.classList.contains('is-full')) { el.classList.remove('is-full'); fit(); } });
-  addEventListener('resize', () => { if (el.classList.contains('is-full')) fit(); }); });
+  b.addEventListener('click', () => { el.open = true; el.classList.toggle('is-full'); requestAnimationFrame(fsFit); });
+  if (FS_ON) return; FS_ON = true;
+  document.addEventListener('keydown', (e) => { const x = $('dt-board'); if (e.key === 'Escape' && x && x.classList.contains('is-full') && !document.querySelector('.kh-veil.is-open, .kh-veil:not([hidden])')) { x.classList.remove('is-full'); fsFit(); } });
+  addEventListener('resize', () => { const x = $('dt-board'); if (x && x.classList.contains('is-full')) fsFit(); }); });
 // 판 접기 기억 — 이 브라우저에만(보는 사람 편의 · 못 읽으면 펼친 채)
 const BOARD_OPEN_KEY = 'dt30-board-open';
 BIND.push(() => { const el = $('dt-board'); if (!el) return; try { if (localStorage.getItem(BOARD_OPEN_KEY) === '0') el.open = false; } catch (e) { /* 저장 못 씀 — 펼친 채 */ }
