@@ -990,14 +990,6 @@ function ssFix() {
   let k = 0; box.querySelectorAll('tr.dt-up').forEach((u) => { if (!u.offsetParent) return; const z = k++ % 2 === 1; u.classList.toggle('dt-z', z); const dn = u.nextElementSibling; if (dn && dn.classList.contains('dt-dn')) dn.classList.toggle('dt-z', z); });
 }
 BIND.push(() => { const el = $('dt-sess'); if (!el) return; el.addEventListener('click', (e) => { const b = e.target.closest('[data-ss]'); if (!b || b.dataset.ss === (st.ss || '')) return; st.ss = b.dataset.ss; if (st.data) paint(st.data); }); });
-// 단타 판만 전체 화면(12-03 재권님 「이 단타판만 전체화면보기 만들어줘」) — 판 칸(#dt-board)을 창 가득 덮어 보기(브라우저 전체 화면 허락 없이 늘 됨) · 표 상자 높이는 창 끝까지 · Esc · 단추로 나옴
-BIND.push(() => { const b = $('dt-fs'), el = $('dt-board'); if (!b || !el) return;
-  const fit = () => { const on = el.classList.contains('is-full'), box = $('dt-box'), ft = el.querySelector('.dt-foot');
-    b.textContent = on ? '전체 화면 닫기' : '전체 화면'; document.documentElement.classList.toggle('dt-full-on', on); if (!box) return;
-    box.style.height = on ? `${Math.max(200, Math.floor(innerHeight - box.getBoundingClientRect().top - (ft ? ft.offsetHeight : 0) - 12))}px` : ''; };
-  b.addEventListener('click', () => { el.open = true; el.classList.toggle('is-full'); requestAnimationFrame(fit); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && el.classList.contains('is-full')) { el.classList.remove('is-full'); fit(); } });
-  addEventListener('resize', () => { if (el.classList.contains('is-full')) fit(); }); });
 // 판 접기 기억 — 이 브라우저에만(보는 사람 편의 · 못 읽으면 펼친 채)
 const BOARD_OPEN_KEY = 'dt30-board-open';
 BIND.push(() => { const el = $('dt-board'); if (!el) return; try { if (localStorage.getItem(BOARD_OPEN_KEY) === '0') el.open = false; } catch (e) { /* 저장 못 씀 — 펼친 채 */ }
@@ -2037,7 +2029,7 @@ const TPL = `
           <details class="dt-win" id="dt-vi"><summary>그날 VI 목록 — 발동 · 풀림 시각 · 정적/동적 · 발동가 · <span class="dt-vi-sum">—</span></summary><div class="dw-body"></div></details>
           <details class="dt-win" id="dt-st"><summary>섹터 · 테마 — 판 종목 묶기 · <span class="dt-st-sum">—</span></summary><div class="dw-body"></div></details>
           <details class="dt-win" id="dt-board" open><summary>단타 판 — 어제 미국장 · 종목 줄 · 시각별 값 · 손익</summary>   <!-- 판 통째 접고 펴기(12-03 재권님 「여기도 접고 펴기 할수있게 해줘」 · 「내가 보낸 이미지를 접고 펴는정도야」) — 위 접기 칸(칩별 승률 등)과 같은 꼴 · 펼친 채로 시작 · 접은 것은 이 브라우저에만 기억 -->
-        <div class="dt-ssrow"><span class="dt-lb">목록</span><div class="dt-seg" id="dt-sess" role="tablist" aria-label="목록 가르기"></div><button type="button" class="kh-chip dt-fs" id="dt-fs" aria-label="단타 판 전체 화면" data-tip="단타 판만 화면 가득 · Esc 로 나옴">전체 화면</button></div>
+        <div class="dt-ssrow"><span class="dt-lb">목록</span><div class="dt-seg" id="dt-sess" role="tablist" aria-label="목록 가르기"></div></div>
         <div class="dt-box st-scroll wheel-stop" id="dt-box"><div class="st-err">—</div></div>
         <div class="st-cap dt-foot">각 시각 = 그 시각에 끝난 5분봉 종가 · 평균 = 그 시각 값이 있는 종목만 · 단타 목록은 <span class="dt-at">—</span> 에 그날 판을 열고, 굳히기 전까지는 다시 세어 줄이 바뀜(늦게 든 칩 · 빠진 종목 · 빠졌다 다시 든 종목은 다시 든 때 가격) · 굳힘 시각마다 그때 차례 위 종목을 굳히고 굳힌 종목은 그날 안 빠짐 · 굳힌 뒤에는 늦게 나온 칩만 채움<span class="dt-buyrule"></span></div></details></div>
       </div>
