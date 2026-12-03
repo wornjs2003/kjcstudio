@@ -203,6 +203,7 @@ function comboFill(inp, S, b, rows, o, why) {
   const pom = /^\d{4}$/.test(String(inp.consts.preOpen || "")) ? Number(inp.consts.preOpen.slice(0, 2)) * 60 + Number(inp.consts.preOpen.slice(2)) : null;
   const preCk = pom === null ? null : hhmm(pom + S.sendMin) + ":59";   // 프리장 사는 순간 — 프리장 여는 시각 + 확정 N분에 시작하는 1분봉이 끝날 때(룰 탭 「체크하는 분」 글)(재권님 「나」 12-03 · 늦게 여는 날 프리장은 안 옮김 — 아직 안 정함)
   if (S.buySession === "pre" && pom === null) pk.preWhy = "프리장 여는 시각을 못 읽어 프리장 매수 못 셈";
+  if (hasBl && blStart && preCk && preCk < blStart) pk.boardLogNote = `프리장 사는 순간(${preCk.slice(0, 5)})이 그날 판 들고 빠짐 기록 시작(${blStart.slice(0, 8)})보다 앞 — 프리장 매수의 판 확인 못 함`;
 
   const evAt = (e, rawOn) => {
     let at = pre || e.at >= openS ? e.at : openS;

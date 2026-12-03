@@ -2143,6 +2143,9 @@ def combo_buy_fill(proxy, b):
     arr_m = arrive_min() if buy_when() == "arrive" else None   # 「들어온 때 + N분」 — 조합 된 때 + N분까지 살아 있어야(재권님 「응 좋아 들어온때 로 해줘」 → 「확정 으로 해서 하면되」(12-01 20:5x~21:0x))
     psend = _hhmm(o + send_min() + 1) + ":00"          # 매수 메시지를 보내는 순간 — 셈 칸 sendMin 분(여는 시각 + 분)이 끝나는 때 · 그 전에 찬 조합은 이때까지 살아 있어야(개념정의 덧 11-30)
     pre_ck = _hhmm(int(market_hours.PRE_OPEN[:2]) * 60 + int(market_hours.PRE_OPEN[2:]) + send_min()) + ":59"   # 프리장 사는 순간 — 프리장 여는 시각 + 확정 N분에 시작하는 1분봉이 끝날 때(룰 탭 「체크하는 분」 글)(재권님 「나」 12-03 · 늦게 여는 날 프리장은 안 옮김 — 아직 안 정함)
+    bl_start = min((v[0][0] for v in blog.values() if v), default=None) if blog else None
+    if blog and bl_start and pre_ck < bl_start:
+        pk["boardLogNote"] = "프리장 사는 순간(%s)이 그날 판 들고 빠짐 기록 시작(%s)보다 앞 — 프리장 매수의 판 확인 못 함" % (pre_ck[:5], bl_start[:8])
 
     def held(ev, ch, t0, raw_on, keep=True):
         """조합 칩 ch 가 모두 함께 붙어 있는 첫 순간 ≥ t0 「HH:MM:SS」 | None — 메시지 처음 보내는 순간(psend · 여는 시각 + sendMin) 앞에 찼으면 그때까지 하나도 안 빠져야(사는 순간까지 조합이 살아 있어야).
