@@ -6630,6 +6630,8 @@ def calc_input(proxy, day=None, cfg=None):
             "consts": {"setDef": dt30_win.SET_DEF, "topDef": TOP_DEF, "turnOnDef": TURN_ON_DEF, "turnMinDef": TURN_MIN_DEF,
                        "sendMinLo": SEND_MIN_LO, "sendMinHi": SEND_MIN_HI, "arriveMinLo": ARRIVE_MIN_LO, "arriveMinHi": ARRIVE_MIN_HI,
                        "comboUntilMin": COMBO_UNTIL_MIN, "fakeLookMin": FAKE_LOOK_MIN, "turnMinUpto": TURN_MIN_UPTO, "arriveLast": a_last, "preOpen": market_hours.PRE_OPEN,
+                       "pick": {"pre": [market_hours.PRE_OPEN[:2] + ":" + market_hours.PRE_OPEN[2:], market_hours.PRE_CLOSE[:2] + ":" + market_hours.PRE_CLOSE[2:]],
+                                "reg": [_hhmm(o + 1), _hhmm(hi - 1)]},   # 고른 분 범위 — 프리장 창 · 정규장은 여는 분 다음 ~ 이 재료 1분봉이 다음 봉 시가까지 덮는 끝(재권님 「고른분이 기준이되게 해줘」 12-03)
                        "openRiseUntil": open_rise_until()},
             "note": "셈 한 벌 재료 — board 는 기록 칸만 셈에 씀(comboBuy · buyRule · buy930 같은 셈 칸은 안 읽음) · m1 {종목: [「HHMM」, 시가, 종가, 거래량]} 여는 시각부터 · "
                     "chipLog {종목: [{at, chip, sub, kind, n, px}]} · boardLog {종목: [[「HH:MM:SS」, in|out]]} 판 들고 빠짐(12-03 부터) · decided.at {종목: 초반상승 정한 봉 끝} · cap 그날 전일 종가 시총 · set 룰 탭 셈 칸 지금 저장값"}
