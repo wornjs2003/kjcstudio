@@ -311,7 +311,7 @@ def 창가기(키, dry):
 # ── 쉬는 세션은 마지막 답 끝으로 가른다 (2026-10-14 재권님 「멈춤과 일없음의 구별을 정확히 해줘」 · 두 세션 검토) ──
 # Stop 훅 tools/hook-confirm-box.py 가 답 끝을 「▶ 확인란」 · 「지금 답하실 것은 없습니다」 둘 중 하나로 강제한다 — 그것이 곧 신호다.
 # 셈(마지막 답 읽기 · 확인란 줄 · 「없습니다」)은 그 훅 것을 가져다 쓴다. 기록 자리는 session-addr 의 이름 → 주소 → 그 프로세스의
-# ~/.claude/sessions/<pid>.json sessionId(뒤로 옮긴 세션도 이어 받은 쪽)로 찾는다. 못 읽으면 None — 카드 셈으로 떨어진다.
+# <설정 폴더>/sessions/<pid>.json sessionId(뒤로 옮긴 세션도 이어 받은 쪽)로 찾는다. 못 읽으면 None — 카드 셈으로 떨어진다.
 def _모듈(이름, 파일):
     import importlib.util
     here = os.path.dirname(os.path.abspath(__file__))
@@ -335,10 +335,8 @@ def _기록들():
     rows = (sa.table() if sa else None) or []
     for name, addr, _cwd, _sid in rows:
         pid = addr.rsplit("/", 1)[-1].replace(".sock", "")
-        try:
-            with open(os.path.expanduser("~/.claude/sessions/%s.json" % pid), encoding="utf-8") as f:
-                sid = json.load(f).get("sessionId") or ""
-        except Exception:
+        sid = (sa.session_meta(pid).get("sessionId") or "") if sa else ""   # 세션 폴더 후보는 session-addr 한 곳(새 계정 ~/.claude-2 포함)
+        if not sid:
             continue
         import glob
         got = glob.glob(os.path.expanduser("~/.claude/projects/*/%s.jsonl" % sid)) if sid else []

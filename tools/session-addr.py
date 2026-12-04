@@ -33,6 +33,30 @@ if hasattr(sys.stdout, "reconfigure"):
 SOCKS = "/tmp/cc-socks"
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
+# **세션 폴더 후보는 여기 한 곳** (2026-12-04) — Claude Code 는 프로세스마다 <설정 폴더>/sessions/<pid>.json 을 적는다.
+# 그날 주식 넷 · 시황분석 둘이 새 계정(CLAUDE_CONFIG_DIR=~/.claude-2)으로 떠 그 파일이 ~/.claude-2/sessions 에만 생겼고,
+# ~/.claude/sessions 만 보던 이 도구 · 현황판이 기록을 못 찾아 그 창들을 「멈춤」 으로 그렸다. 기록(projects)은 링크로 한 곳이다.
+# 현황판(tools/현황판.py)은 아래 session_meta 를 가져다 쓴다 — 경로를 따로 들지 않는다.
+def session_dirs():
+    out = []
+    for d in (os.environ.get("CLAUDE_CONFIG_DIR"), "~/.claude", "~/.claude-2"):
+        if d:
+            d = os.path.join(os.path.expanduser(d), "sessions")
+            if d not in out:
+                out.append(d)
+    return out
+
+
+def session_meta(pid):
+    """그 프로세스의 sessions/<pid>.json 내용 — 후보 폴더를 차례로 본다. 없으면 {}."""
+    for d in session_dirs():
+        try:
+            with open(os.path.join(d, "%s.json" % pid), encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            continue
+    return {}
+
 
 def run(cmd):
     try:
@@ -66,13 +90,9 @@ def sid_of(pid, known=()):
     # **1순위 — Claude Code 가 프로세스마다 적는 ~/.claude/sessions/<pid>.json 의 sessionId** (2026-10-03).
     # /clear 하면 여기가 새 id 로 바뀐다. --resume 은 처음 그대로라, 개발 폴더처럼 창이 여럿인 곳에서
     # /clear 한 창(개념정의 · 작업우선순위)이 「?(창 이름 없음)」 이 됐다(작업우선순위 09:0x 지적).
-    try:
-        with open(os.path.expanduser("~/.claude/sessions/%s.json" % pid), encoding="utf-8") as f:
-            live = (json.load(f).get("sessionId") or "").strip()
-        if live in known:
-            return live, "sessions"
-    except Exception:
-        pass
+    live = (session_meta(pid).get("sessionId") or "").strip()
+    if live and live in known:
+        return live, "sessions"
     m = re.search(r"--resume\s+(" + UUID.pattern + ")", run(["ps", "-o", "args=", "-p", pid]))
     resume = m.group(1) if m else ""
     files = re.findall(r"(\S*?(" + UUID.pattern + r")\.jsonl)", run(["lsof", "-p", pid]))
@@ -113,11 +133,7 @@ def table():
     meta = {}
     for s in socks:
         pid = os.path.basename(s)[:-5]
-        try:
-            with open(os.path.expanduser("~/.claude/sessions/%s.json" % pid), encoding="utf-8") as f:
-                meta[pid] = json.load(f)
-        except Exception:
-            meta[pid] = {}
+        meta[pid] = session_meta(pid)
     heir = {}                                 # bg 프로세스 pid → 옛 창이 아는 기록 id
     for pid, m in meta.items():
         job = m.get("parkedJobId")
