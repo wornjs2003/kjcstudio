@@ -26,12 +26,13 @@ CHECKS = [
     ("색 (theme.css ↔ theme.js)",        "../holdings/tools/check-theme-sync.py"),
     ("관심종목 (세 곳)",                  "../holdings/tools/check-watchlist-sync.py"),
     ("지표 (chart.js ↔ signal_watch.py)", "../holdings/tools/check-indicators.py"),
+    ("룰 책 (CLAUDE.md ↔ rulebook-docs.js)", "rulebook-extract.py", "--check"),   # 2026-12-04 — 뽑아 둔 원칙 표가 룰 문서보다 낡았나
 ]
 
 
 def main():
     failed = []
-    for label, script in CHECKS:
+    for label, script, *args in CHECKS:
         path = os.path.join(HERE, script)
         print("─" * 62, flush=True)
         print("■ " + label)
@@ -40,7 +41,7 @@ def main():
         if not os.path.exists(path):
             print("  건너뜀 — %s 가 없습니다" % script)
             continue
-        r = subprocess.run([sys.executable, path])
+        r = subprocess.run([sys.executable, path, *args])
         if r.returncode != 0:
             failed.append(label)
 
