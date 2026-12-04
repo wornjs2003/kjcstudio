@@ -103,6 +103,12 @@ const DUE_SOON_DAYS = 7;
    어느 업무 · 룰이 어느 갈래에 드는지(경로 · 낱말)는 아직 여기 없다 — 뒤 카드 몫. */
 const RULEBOOK_PROJECTS = [
   { id: "base",        parent: null,   title: "총칙" },   /* 전체의 가장 기본 md 가 드는 곳(재권님 12-04 11:2x 「홈페이지 로그인 위로 하나 더」 · 이름은 재권님 「니가정해」 → 개념정의가 정함) */
+  /* 총칙 아래 기둥 넷 — 차례는 재권님이 정하신 그대로(12-04 토론 창 「총칙 아래 첫 갈래가 보고」 · 틀은 「틀부터 만들어서 넣어」).
+     doc 는 그 갈래가 보여 줄 룰 문서(CLAUDE.md) 절 제목이다 — 글은 여기 베끼지 않는다. null 이면 아직 문안이 없는 기둥. */
+  { id: "base-report", parent: "base", title: "보고",      doc: "총칙 — 보고" },
+  { id: "base-code",   parent: "base", title: "코딩 기본", doc: "총칙 — 코딩 기본" },
+  { id: "base-screen", parent: "base", title: "화면",      doc: null },
+  { id: "base-plan",   parent: "base", title: "기획",      doc: null },
   { id: "login",      parent: null,   title: "홈페이지 로그인" },
   { id: "hold",        parent: null,   title: "Holdings" },
   { id: "hold-home",   parent: "hold", title: "홈 — 차트 · 순위 · 지도" },
