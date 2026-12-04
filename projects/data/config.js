@@ -102,7 +102,8 @@ const DUE_SOON_DAYS = 7;
    parent 가 있으면 그 갈래의 아래 줄이다. id 는 뒤 카드(업무 카드 잇기)가 열쇠로 쓴다 — 바꾸면 잇기가 끊긴다.
    어느 업무 · 룰이 어느 갈래에 드는지(경로 · 낱말)는 아직 여기 없다 — 뒤 카드 몫. */
 const RULEBOOK_PROJECTS = [
-  { id: "login",       parent: null,   title: "홈페이지 로그인" },
+  { id: "base",        parent: null,   title: "총칙" },   /* 전체의 가장 기본 md 가 드는 곳(재권님 12-04 11:2x 「홈페이지 로그인 위로 하나 더」 · 이름은 재권님 「니가정해」 → 개념정의가 정함) */
+  { id: "login",      parent: null,   title: "홈페이지 로그인" },
   { id: "hold",        parent: null,   title: "Holdings" },
   { id: "hold-home",   parent: "hold", title: "홈 — 차트 · 순위 · 지도" },
   { id: "hold-stock",  parent: "hold", title: "종목 · 모달" },
