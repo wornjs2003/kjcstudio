@@ -968,7 +968,9 @@ https 없는 맨 도메인을 글에 직접 적지 않는다. 메인 주소가 �
   - 받는 방법·옵션은 `uidata/README.md` 에 있다. 여기 다시 적지 않는다
 
 ## 상단 메뉴 구성
-- 메뉴 줄 — 3D Modeling / AI Work / Debugging / API / Holdings / Insight / Projects / 주식 회고 / ⋯(더보기)
+- 메뉴 줄 — Playbook / 3D Modeling / AI Work / Debugging / API / Holdings / Insight / Projects / 주식 회고 / ⋯(더보기)
+- **Playbook** 은 룰 책 페이지(`projects/rules.html`)로 간다 · 맨 앞 (2026-12-04 지시 — 「홈페이지 3dwork 앞에 있어야 할거같아」 · 이름 「가」).
+  페이지 · 갈래 나무는 주식 레인(개발3 · `projects/`)이고 메뉴 칸만 여기다. 메뉴 불은 그 화면의 `data-nav="playbook"` 으로 켜진다(그날 화면은 아직 `projects` 라 Projects 에 불 — 개발3 에 청함)
 - ⋯ 안에 **Web · Interactive** / **Branding** / About / Services / Contact
 - **외부접속에서는 Debugging 이 안 보인다 (2026-10-07 지시 — 「다 로해줘」).** 메인의 `/debugging/` 이 `localhost:8093` 으로
   넘겨 외부 기기에서 안 닿는다. 넘기는 쪽은 두고 메뉴만 가린다 — `partials/nav.html` 의 `data-local-only` 항목을
