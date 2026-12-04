@@ -85,7 +85,10 @@ function panel() {
   document.getElementById("panel").innerHTML =
     (up ? `<div class="p-path">${esc(up.title)}</div>` : "") +
     `<div class="p-name">${esc(p.title)}</div>` +
-    `<div class="p-empty">이 프로젝트의 업무 · 룰은 아직 잇지 않았습니다</div>`;
+    /* doc 칸이 있는 갈래(총칙 기둥)는 룰 문서 절을 보여 줄 자리다 — 글은 아직 잇지 않았다(틀만 · 어디서 읽을지는 재권님 답 뒤) */
+    `<div class="p-empty">${!("doc" in p) ? "이 프로젝트의 업무 · 룰은 아직 잇지 않았습니다"
+      : p.doc ? `룰 문서 「${esc(p.doc)}」 절의 원칙 표가 들어올 자리입니다 — 글은 아직 잇지 않았습니다`
+      : "아직 문안 없음"}</div>`;
 }
 /* 요약 — 보드 문서(projects)를 읽기만 해 업무 수를 센다. 룰 카드는 아직 없어 「—」. 못 읽으면 「—」 (0 으로 내지 않는다) */
 function summary(cards) {
