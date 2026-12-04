@@ -96,3 +96,30 @@ const TODO_TEMPLATE = [
 
 /* 마감 임박 기준 (일) — 이 안에 들면 주황색으로 표시됩니다 */
 const DUE_SOON_DAYS = 7;
+
+/* 룰 책 — 왼쪽 프로젝트 갈래(카테고리) 나무 (2026-12-04 재권님 「우선 페이지랑 카토고리만 먼저 만들라고해」 · projects/rules.html 이 읽는다)
+   이름 · 차례는 재권님이 정하신 그대로다(개념정의 시안 temp/개념정의-룰책보드.html · 12-03 「응 이렇게 해줘」) — 바꿀 일은 재권님께 여쭌다.
+   parent 가 있으면 그 갈래의 아래 줄이다. id 는 뒤 카드(업무 카드 잇기)가 열쇠로 쓴다 — 바꾸면 잇기가 끊긴다.
+   어느 업무 · 룰이 어느 갈래에 드는지(경로 · 낱말)는 아직 여기 없다 — 뒤 카드 몫. */
+const RULEBOOK_PROJECTS = [
+  { id: "login",       parent: null,   title: "홈페이지 로그인" },
+  { id: "hold",        parent: null,   title: "Holdings" },
+  { id: "hold-home",   parent: "hold", title: "홈 — 차트 · 순위 · 지도" },
+  { id: "hold-stock",  parent: "hold", title: "종목 · 모달" },
+  { id: "hold-daily",  parent: "hold", title: "데일리 분석" },
+  { id: "hold-news",   parent: "hold", title: "종목 뉴스 · 공시" },
+  { id: "hold-review", parent: "hold", title: "주식 회고" },
+  { id: "ins",         parent: null,   title: "Insight" },
+  { id: "ins-strat",   parent: "ins",  title: "투자전략 · 단타 판" },
+  { id: "ins-market",  parent: "ins",  title: "시황" },
+  { id: "ins-news",    parent: "ins",  title: "뉴스 분석" },
+  { id: "ins-ind",     parent: "ins",  title: "산업 분석" },
+  { id: "ins-stock",   parent: "ins",  title: "종목분석 · 리포트" },
+  { id: "home",        parent: null,   title: "첫 화면 — KJC 메인" },
+  { id: "proj",        parent: null,   title: "Projects 보드" },
+  { id: "api",         parent: null,   title: "API 보드" },
+  { id: "dbg",         parent: null,   title: "Debugging" },
+  { id: "aiw",         parent: null,   title: "AI Work" },
+  { id: "srv",         parent: null,   title: "서버 — 받기 · 알림" },
+  { id: "tool",        parent: null,   title: "도구 · 훅 · 룰" }
+];
