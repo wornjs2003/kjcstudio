@@ -107,7 +107,7 @@ const RULEBOOK_PROJECTS = [
      doc 는 그 갈래가 보여 줄 룰 문서(CLAUDE.md) 절 제목이다 — 글은 여기 베끼지 않는다. null 이면 아직 문안이 없는 기둥. */
   { id: "base-report", parent: "base", title: "보고",      doc: "총칙 — 보고" },
   { id: "base-code",   parent: "base", title: "코딩 기본", doc: "총칙 — 코딩 기본" },
-  { id: "base-screen", parent: "base", title: "화면",      doc: null },
+  { id: "base-screen", parent: "base", title: "화면",      doc: "총칙 — 화면" },
   { id: "base-plan",   parent: "base", title: "기획",      doc: null },
   { id: "login",      parent: null,   title: "홈페이지 로그인" },
   { id: "hold",        parent: null,   title: "Holdings" },
