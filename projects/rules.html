@@ -43,6 +43,19 @@ h1{font-size:clamp(24px,3.5vw,30px);font-weight:700;letter-spacing:-0.035em;line
 .p-name{font-size:21px;font-weight:700;letter-spacing:-0.03em;margin-bottom:14px}
 .p-empty{background:var(--pj-bg);border-radius:var(--pj-radius-md);padding:28px 16px;text-align:center;color:var(--pj-text-dim);font-size:13px;font-weight:500}
 
+/* 원칙 표 — 좁은 폭은 원칙 하나가 카드 하나(칸 이름을 칸 앞에) · 넓은 폭은 표 */
+.doc-plain{font-size:13.5px;font-weight:600;color:var(--pj-text-secondary);margin-bottom:14px}
+.doc-t{display:grid;gap:8px}
+.doc-r{background:var(--pj-bg);border-radius:var(--pj-radius-md);padding:14px 16px;display:grid;gap:10px;font-size:13px;color:var(--pj-text-secondary)}
+.doc-r.doc-h{display:none}
+.doc-r>div{min-width:0;overflow-wrap:anywhere}
+.doc-r>div::before{content:attr(data-h);display:block;font-size:12px;font-weight:600;color:var(--pj-text-muted);margin-bottom:2px}
+.doc-r>div:first-child{font-size:14px;font-weight:700;color:var(--pj-text-primary)}
+.doc-r>div:first-child::before{content:none}
+.doc-r strong{font-weight:700;color:var(--pj-text-primary)}
+.doc-r code{font-family:inherit;font-size:12.5px;color:var(--pj-accent)}
+.doc-src{font-size:12px;color:var(--pj-text-dim);margin-top:12px}
+
 /* 넓은 폭 — 시안 배치: 프로젝트 줄은 요약 줄부터 아래 끝까지 세로 가득 · 본문 왼쪽 끝은 홀딩스 여백 그대로, 프로젝트 줄은 그 왼쪽 여백으로 넘어감(재권님 12-03 「왼쪽으로 넘어서 되면되고」) */
 @media (min-width: 901px){
   .wrap{height:100vh;
@@ -51,6 +64,10 @@ h1{font-size:clamp(24px,3.5vw,30px);font-weight:700;letter-spacing:-0.035em;line
   .head-block,.summary,.panel{grid-column:2}
   .summary{grid-template-columns:repeat(4,1fr)}
   .side{grid-column:1;grid-row:2 / 4;margin-bottom:0;padding:0 4px 0 0;overflow:auto;min-height:0}
+  .doc-r{grid-template-columns:8em repeat(calc(var(--doc-cols) - 1),minmax(0,1fr));gap:16px}
+  .doc-r.doc-h{display:grid;background:none;padding:0 16px 2px;font-size:12px;font-weight:600;color:var(--pj-text-muted)}
+  .doc-r.doc-h>div:first-child{font-size:12px;font-weight:600;color:var(--pj-text-muted)}
+  .doc-r>div::before{content:none}
   .panel{grid-row:3;min-height:0;overflow:auto}
 }
 </style>
@@ -64,6 +81,7 @@ h1{font-size:clamp(24px,3.5vw,30px);font-weight:700;letter-spacing:-0.035em;line
   <section class="panel" id="panel"></section>
 </div>
 <script src="data/config.js"></script>
+<script src="data/rulebook-docs.js"></script>
 <script>
 /* 갈래 이름 · 차례는 config.js 의 RULEBOOK_PROJECTS 한 곳. 고른 갈래는 이 브라우저에만 남긴다(보는 상태 · 못 읽으면 첫 갈래). */
 const PICK_KEY = "kjc-rulebook-pick";
@@ -72,6 +90,9 @@ const P = RULEBOOK_PROJECTS;
 const kids = id => P.filter(p => p.parent === id);
 let cur = null;
 try { cur = localStorage.getItem(PICK_KEY); } catch (e) { cur = null; }
+/* 주소에 ?g=<갈래 id> 가 있으면 그 갈래를 연다 — 갈래 하나를 가리키는 링크를 드릴 수 있게(없거나 모르는 id 면 무시) */
+const qg = new URLSearchParams(location.search).get("g");
+if (P.some(p => p.id === qg)) cur = qg;
 if (!P.some(p => p.id === cur)) cur = P[0].id;
 
 function side() {
@@ -84,11 +105,24 @@ function panel() {
   const p = P.find(x => x.id === cur), up = p.parent ? P.find(x => x.id === p.parent) : null;
   document.getElementById("panel").innerHTML =
     (up ? `<div class="p-path">${esc(up.title)}</div>` : "") +
-    `<div class="p-name">${esc(p.title)}</div>` +
-    /* doc 칸이 있는 갈래(총칙 기둥)는 룰 문서 절을 보여 줄 자리다 — 글은 아직 잇지 않았다(틀만 · 어디서 읽을지는 재권님 답 뒤) */
-    `<div class="p-empty">${!("doc" in p) ? "이 프로젝트의 업무 · 룰은 아직 잇지 않았습니다"
-      : p.doc ? `룰 문서 「${esc(p.doc)}」 절의 원칙 표가 들어올 자리입니다 — 글은 아직 잇지 않았습니다`
-      : "아직 문안 없음"}</div>`;
+    `<div class="p-name">${esc(p.title)}</div>` + docBody(p);
+}
+/* 총칙 기둥의 원칙 표 — 글은 룰 문서(CLAUDE.md)가 원천이고 tools/rulebook-extract.py 가 data/rulebook-docs.js 로 뽑는다. 여기 베끼지 않는다.
+   칸 글은 룰 문서의 마크다운 그대로라 굵게(**) · 백틱만 풀어 그린다. 못 읽음 · 못 뽑음은 빈 표가 아니라 그 말로 낸다. */
+const md = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>");
+function docBody(p) {
+  const empty = t => `<div class="p-empty">${t}</div>`;
+  if (!("doc" in p)) return empty("이 프로젝트의 업무 · 룰은 아직 잇지 않았습니다");
+  if (!p.doc) return empty("아직 문안 없음");
+  if (typeof RULEBOOK_DOCS === "undefined" || !RULEBOOK_DOCS.docs) return empty("룰 문서 표를 못 읽었습니다");
+  const d = RULEBOOK_DOCS.docs[p.doc];
+  if (!d || !Array.isArray(d.rows) || !d.rows.length) return empty(`룰 문서에서 「${esc(p.doc)}」 절의 표를 못 뽑았습니다`);
+  const head = d.head || [];
+  return (d.plain ? `<p class="doc-plain">${md(d.plain.replace(/^\*\*|\*\*$/g, ""))}</p>` : "") +
+    `<div class="doc-t" role="table" style="--doc-cols:${head.length || d.rows[0].length}">` +
+    `<div class="doc-r doc-h" role="row">${head.map(h => `<div role="columnheader">${esc(h)}</div>`).join("")}</div>` +
+    d.rows.map(r => `<div class="doc-r" role="row">${r.map((c, i) => `<div role="cell" data-h="${esc(head[i] || "")}">${md(c)}</div>`).join("")}</div>`).join("") +
+    `</div><p class="doc-src">룰 문서 「${esc(p.doc)}」 절에서 뽑은 표입니다</p>`;
 }
 /* 요약 — 보드 문서(projects)를 읽기만 해 업무 수를 센다. 룰 카드는 아직 없어 「—」. 못 읽으면 「—」 (0 으로 내지 않는다) */
 function summary(cards) {
