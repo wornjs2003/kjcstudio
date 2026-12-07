@@ -11,6 +11,7 @@
   어디서       CLAUDE.md 의 「## <doc> (…)」 절 · 그 절 안 첫 표(| 로 시작하는 줄) · 「**쉬운 말로 — …**」 한 줄
   못 찾으면    그 열쇠 값을 null 로(화면이 「못 뽑음」) · 까닭은 도구 출력에 — 빈 표 · 0 줄로 내지 않는다
   doc 가 null  그 갈래는 안 든다(문안 없음 — 화면이 config.js 로 안다)
+  칸 뜻(12-07)  docs[<doc>].cols = {name, source, decide, refs, block} → 몇째 칸(없으면 null) — 화면은 번호 대신 이것으로 찾는다
   절 본문(12-07 · 재권님 「4.3단계까지 타고들어가도록 정의한다」 — 토론 창 11:10)
                표의 「그 아래 우리 절」 칸이 「…」 로 가리키는 절을 룰 문서 넷에서 찾아 본문을 함께 넣는다
                — docs[<doc>].refs[행] = [{t: 가리킨 글, id: 절 열쇠 | null, why}] · sections[id] = {file, title, body}
@@ -43,6 +44,9 @@ RULE_FILES = [("", "CLAUDE.md"), ("홀딩스", "holdings/CLAUDE.md"),
 # 근거 줄 — 이 말로 시작하는 굵은 줄을 룰 문서 전부에서 세어 sources 로(절을 박지 않는다 · 12-07)
 SOURCE_HEADS = ("근거로 쓴 원문", "검색 요약만", "확인 못 함", "바깥 원문")
 REF_COL = "그 아래 우리 절"
+# 칸 뜻 — 머리 글이 이 말로 시작하는 칸(표마다 칸 차례 · 첫 칸 이름이 달라도 된다)
+COL_KEYS = [("name", ("원칙", "묶음")), ("source", ("어디서 왔나",)), ("decide", ("결정 한 줄",)),
+            ("refs", ("그 아래 우리 절",)), ("block", ("무엇이 막나",))]
 
 
 def branches():
@@ -91,7 +95,12 @@ def pull(lines, name):
         return None, "그 절에 표가 없음"
     cells = [[c.strip() for c in r.strip().strip("|").split("|")] for r in rows]
     plain = next((l.strip() for l in body if l.startswith("**쉬운 말로")), None)
-    return {"plain": plain, "head": cells[0], "rows": cells[2:]}, None
+    head = cells[0]
+    # 칸 뜻 → 몇째 칸 — 화면이 번호를 박지 않고 이름으로 찾게(12-07 · 코딩 기본 표에 「어디서 왔나」 칸이 앞에 들어 번호가 밀림)
+    cols = {}
+    for key, words in COL_KEYS:
+        cols[key] = next((i for i, h in enumerate(head) if any(h.startswith(w) for w in words)), None)
+    return {"plain": plain, "head": head, "cols": cols, "rows": cells[2:]}, None
 
 
 def quotes(cell):
