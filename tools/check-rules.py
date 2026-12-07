@@ -544,7 +544,8 @@ def c_glossary():
     keys.discard(None)
     n = len(items)
     for f in walk(".html", ".js"):
-        if f.startswith(("temp/", "assets/js/glossary.js")):
+        # projects/data/rulebook-docs.js 는 룰 문서 본문을 뽑은 글이다 — 그 안 「data-term "X"」 는 룰의 예시이지 화면이 아니다(12-07)
+        if f.startswith(("temp/", "assets/js/glossary.js", "projects/data/rulebook-docs.js")):
             continue
         for line, t in term_refs(rd(os.path.join(ROOT, f))):
             n += 1
