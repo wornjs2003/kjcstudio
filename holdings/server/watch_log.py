@@ -6,7 +6,7 @@
 시안 → 「기록을 어디에다가 쌓아놔야 하는데 투자전략에다가 하위로 텝 만들어서 넣어노면 좋을거같은데」(개발2 창). 화면은 Insight 「투자 전략」
 하위 탭(시황분석 레인) · 쌓기와 주소는 여기(주식 레인).
 
-    어디서 온 종목   관심 — 관심 목록 문서(docstore watchlist)의 items 중 자동이 아닌 것 · 자동 — 그 문서 auto 칸 + 그날 auto_watch_pick ·
+    어디서 온 종목   관심 — 관심 목록 문서(watchlist · 상류가 있으면 상류에서)의 items 전부 + 그날 auto_watch_pick(12-07 「자동」 갈래를 「관심」 으로 합침) ·
                     VI · 급등 — 그날 intraday_alerts 목록(실시간 순위 「VI-급등」 칩) · 매수 — 그날 「매수」 칩에 한 번이라도 잡힌 종목(flow_rank.joint_codes)
                     한 종목이 여럿에 들면 src 에 다 적는다
     값              전일 종가 — 그날 앞 가장 최근 일봉(차트 일봉 · 통합) 종가 · 마지막 — 그날 마지막 5분봉 종가
@@ -33,14 +33,49 @@ _SCHEMA = """CREATE TABLE IF NOT EXISTS watch_log (
     day TEXT NOT NULL, code TEXT NOT NULL, row TEXT NOT NULL, saved_at TEXT, PRIMARY KEY (day, code))"""
 _status = {"saved": None, "error": None, "filled": None}
 _lock = threading.Lock()
+WATCH_DOC = "watchlist"
+WATCH_DOC_TTL = 30                 # 상류에서 받은 관심 목록을 들고 있는 초 — 화면이 부를 때마다 상류를 부르지 않게
+_wd = {"at": 0.0, "doc": None, "ok": None}   # ok — 참 읽음 · 거짓 못 읽음(지난 값이 있으면 그것으로) · None 아직 안 읽음
+MERGED = {"자동": "관심"}          # 12-07 재권님 「하트는 없애고 관심만」 — 지난 날 저장 줄의 「자동」 은 읽을 때 「관심」 으로 낸다(저장 줄은 안 고친다)
 
 
 def _now():
     return datetime.now(KST)
 
 
+def _watch_doc():
+    """관심 목록 문서 — 상류(KJC_BOARD_UPSTREAM · 개발 서버)가 있으면 상류 · 없으면 자기 파일. 문서는 개발 폴더에만 있어
+    메인 · 중간 · 세션 서버가 자기 파일을 읽으면 관심 종목이 통째로 빠졌다(12-07 메인 「자동 —」 · market_hours._doc_days 와 같은 길).
+    못 읽으면 지난 값 · 그것도 없으면 {} — 그때 _wd["ok"] 는 거짓이고 board 가 「관심」 수를 None(못 읽음 · 0 이 아님)으로 낸다."""
+    import os, urllib.request
+    up = (os.environ.get("KJC_BOARD_UPSTREAM") or "").strip().rstrip("/")
+    if not up:
+        try:
+            import docstore
+            doc = docstore.read_doc(WATCH_DOC)
+        except Exception:
+            _wd["ok"] = False
+            return {}
+        _wd["ok"] = True             # 파일이 없으면 None — 상류 없는 서버(개발 서버)에서는 「목록이 비었다」 다
+        return doc if isinstance(doc, dict) else {}
+    now = time.time()
+    if _wd["doc"] is not None and _wd["ok"] and now - _wd["at"] < WATCH_DOC_TTL:
+        return _wd["doc"]
+    try:
+        req = urllib.request.Request(up + "/api/board/doc/" + WATCH_DOC, headers={"X-KJC-Prio": "low"})
+        with urllib.request.urlopen(req, timeout=3) as r:
+            d = json.loads(r.read().decode("utf-8")).get("data")
+    except Exception as e:
+        print("  [종목 기록] 관심 목록을 상류에서 못 받음 — %s · 지난 값%s" % (type(e).__name__, "" if _wd["doc"] is not None else " 없음"), flush=True)
+        _wd["ok"] = False
+        return _wd["doc"] if _wd["doc"] is not None else {}
+    _wd.update(at=now, doc=d if isinstance(d, dict) else {}, ok=True)
+    return _wd["doc"]
+
+
 def sources(proxy, day):
-    """그날 종목 → (이름, 어디서 목록). day — YYYYMMDD."""
+    """그날 종목 → (이름, 어디서 목록). day — YYYYMMDD.
+    관심 목록에 든 종목 · 그날 자동 관심으로 뽑힌 종목은 다 「관심」 이다 — 하트가 없어져(11-18) 「자동」 갈래를 따로 두지 않는다(12-07)."""
     out = {}
 
     def put(code, name, src):
@@ -52,19 +87,14 @@ def sources(proxy, day):
         if name and not nm:
             out[code][0] = name
 
-    try:
-        import docstore
-        doc = docstore.read_doc("watchlist") or {}
-    except Exception:
-        doc = {}
-    auto = set((doc.get("auto") or {}).keys()) if isinstance(doc.get("auto"), dict) else set(doc.get("auto") or [])
+    doc = _watch_doc()
     for it in doc.get("items") or []:
         if isinstance(it, dict):
-            put(it.get("code"), it.get("name"), "자동" if it.get("code") in auto else "관심")
+            put(it.get("code"), it.get("name"), "관심")
     try:
         with proxy.db_conn() as conn:
             for code, name in conn.execute("SELECT code, name FROM auto_watch_pick WHERE day = ?", (day,)):
-                put(code, name, "자동")
+                put(code, name, "관심")
     except Exception:
         pass
     try:
@@ -151,12 +181,15 @@ def board(proxy, day=None):
         rows = saved or [row(proxy, c, nm, ss, day, conn) for c, (nm, ss) in src.items()]
         for r in rows:
             r["line"] = [[ts[8:12], c] for ts, c in _bars(proxy, r["code"], day, conn)]
+    for r in rows:                                    # 지난 날 저장 줄의 「자동」 → 「관심」(읽을 때만 · 한 종목에 둘 다였으면 하나로)
+        r["src"] = list(dict.fromkeys(MERGED.get(s, s) for s in r.get("src") or []))
     rows = _order(rows)
-    cnt = {}
+    watch_read = True if saved else bool(_wd["ok"])   # 저장한 날은 그날 남긴 줄이라 목록을 다시 안 읽는다
+    cnt = {"관심": 0 if watch_read else None}          # 0 은 0 · 목록을 못 읽었으면 None(못 읽음) — 열쇠를 빼지 않는다
     for r in rows:
         for s in r["src"]:
-            cnt[s] = cnt.get(s, 0) + 1
-    return {"day": day, "saved": bool(saved), "days": days(proxy), "counts": cnt, "rows": rows}
+            cnt[s] = (cnt.get(s) or 0) + 1
+    return {"day": day, "saved": bool(saved), "days": days(proxy), "counts": cnt, "watchRead": watch_read, "rows": rows}
 
 
 def _market_open(proxy, day):
