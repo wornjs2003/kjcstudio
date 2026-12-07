@@ -7,7 +7,7 @@
 import { signClass, side, NUM } from '/assets/js/sign.js';   // 오르내림 글씨 · 선 색 — 셈은 sign.js 한 곳
 
 const API = '/api/watch-log';
-const SRC = ['관심', '자동', 'VI', '급등', '매수'];   // 칩 차례 — 서버 src 이름 그대로(개발2 시안)
+const SRC = ['관심', 'VI', '급등', '매수'];   // 칩 차례 — 서버 src 이름 그대로(개발2 시안) · 「자동」 은 서버가 「관심」 하나로 합침(12-07 재권님 「하트는 없애고 관심만」 → 「응」)
 const T0 = 8 * 60, T1 = 20 * 60;                     // 선의 가로 — 08:00 ~ 20:00(서버가 쌓는 5분봉 범위)
 const PRE_END = '0900', REG_END = '1530';            // 회색 구간 경계 — 프리 끝 · 정규장 끝(서버 셈 경계와 같은 시각)
 const W = 260, H = 30;
@@ -61,7 +61,8 @@ function chips() {
   const d = st.data, c = (d && d.counts) || {};
   const all = d ? d.rows.length : 0;
   const list = [['전체', all], ...SRC.filter((s) => s !== '급등' || c[s]).map((s) => [s, c[s]])];
-  $('wl-chips').innerHTML = list.map(([s, n]) => `<button type="button" class="kh-chip${st.src === s ? ' is-active' : ''}" data-src="${esc(s)}" role="tab">${esc(s)} ${n == null ? '—' : n}</button>`).join('');
+  const lab = (s, n) => (s === '관심' && d && d.watchRead === false ? '관심 못 읽음' : `${s} ${n == null ? '—' : n}`);   // 관심 목록을 서버가 못 읽은 날 — 0 · — 가 아니라 못 읽음(서버 watchRead)
+  $('wl-chips').innerHTML = list.map(([s, n]) => `<button type="button" class="kh-chip${st.src === s ? ' is-active' : ''}" data-src="${esc(s)}" role="tab">${esc(lab(s, n))}</button>`).join('');
 }
 $('wl-chips').addEventListener('click', (e) => { const b = e.target.closest('[data-src]'); if (!b) return; st.src = b.dataset.src; chips(); table(); });
 
@@ -107,7 +108,9 @@ async function load(day, fallback = !day) {
   st.days = [...new Set([...(days.includes(t) || d.day !== t ? [] : [t]), ...days, d.day])].sort().reverse();
   st.day = d.day; st.data = d;
   if (st.src !== '전체' && !d.rows.some((r) => (r.src || []).includes(st.src))) st.src = '전체';
-  $('wl-meta').textContent = d.saved ? `${dayTxt(d.day)} 20:05 쌓은 값 · 종목 ${d.rows.length}` : `${dayTxt(d.day)} 아직 안 쌓임 — 지금 값으로 셈(평일 20:05 에 남김) · 종목 ${d.rows.length}`;
+  const noLine = d.rows.filter((r) => !(Array.isArray(r.line) && r.line.length)).length;   // 5분봉이 아직 없는 줄 — 쌓기 전 날은 저녁 저장 때 채워짐
+  $('wl-meta').textContent = (d.saved ? `${dayTxt(d.day)} 20:05 쌓은 값 · 종목 ${d.rows.length}` : `${dayTxt(d.day)} 아직 안 쌓임 — 지금 값으로 셈(평일 20:05 에 남김) · 종목 ${d.rows.length}`)
+    + (noLine && !d.saved ? ` · 5분봉 없는 줄 ${noLine} — 저녁 8시 5분 저장 때 채워짐` : '');
   chips(); nav(); table();
 }
 
