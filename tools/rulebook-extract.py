@@ -18,6 +18,8 @@
                — 「홀딩스 · 화면 룰 · 서버 룰」 이 앞에 붙은 것은 그 문서부터 찾는다 · 굵은 줄(제목이 아님)은 그 줄을 품은 절로 잇고 line 에 줄 글
                — body 는 그 절 자기 글만(첫 아래 절 제목 앞까지) · 아래 절은 children 에 제목만 — 아래 절을 통째로 겹쳐 넣지 않는다
                — 둘 다 못 찾으면 id null · why 에 까닭(0 으로 안 냄)
+  근거 줄(12-07 · 「총칙 — 코딩 기본」 원칙 10 출처) — 룰 문서 전부에서 「근거로 쓴 원문 · 검색 요약만 · 확인 못 함 · 바깥 원문」 으로 시작하는
+               줄(굵은 꼴 · 맨 꼴)을 sources = [{file, section, text}] 로 — 절을 박지 않아 절이 늘어도 안 낡는다
 
     python3 tools/rulebook-extract.py            뽑아 쓴다(바뀐 것이 없으면 안 쓴다)
     python3 tools/rulebook-extract.py --check    쓰지 않고 견준다 — 0 같음 · 1 낡음(다시 뽑으십시오) · 2 못 셈
@@ -36,7 +38,10 @@ DOC = os.path.join(ROOT, "CLAUDE.md")
 OUT = os.path.join(ROOT, "projects", "data", "rulebook-docs.js")
 # 절을 찾는 룰 문서 — 앞에 붙는 말(그 칸에서 「홀딩스 「…」」 처럼 쓴다) → 파일. 차례가 곧 찾는 차례다.
 RULE_FILES = [("", "CLAUDE.md"), ("홀딩스", "holdings/CLAUDE.md"),
-              ("화면 룰", ".claude/rules/screen.md"), ("서버 룰", ".claude/rules/server.md")]
+              ("화면 룰", ".claude/rules/screen.md"), ("서버 룰", ".claude/rules/server.md"),
+              ("코딩 룰", ".claude/rules/code.md")]
+# 근거 줄 — 이 말로 시작하는 굵은 줄을 룰 문서 전부에서 세어 sources 로(절을 박지 않는다 · 12-07)
+SOURCE_HEADS = ("근거로 쓴 원문", "검색 요약만", "확인 못 함", "바깥 원문")
 REF_COL = "그 아래 우리 절"
 
 
@@ -191,7 +196,15 @@ def build():
                     refs.append({"t": text, "id": None, "why": w2})
             d["refs"].append(refs)
     build.miss = miss
-    body = json.dumps({"source": "CLAUDE.md", "docs": docs, "sections": sections}, ensure_ascii=False, indent=1)
+    sources = []
+    for rel, ls in files.items():
+        for i, l in enumerate(ls):
+            t = l.lstrip(" -")
+            bare = t[2:] if t.startswith("**") else t          # 굵은 꼴 · 맨 꼴 둘 다(「일은 셋으로 가른다」 은 맨 꼴)
+            if any(bare.startswith(h) for h in SOURCE_HEADS):
+                own = max((h for h in heads if h[0] == rel and h[1] < i), key=lambda h: h[1], default=None)
+                sources.append({"file": rel, "section": own[3] if own else None, "text": t.strip()})
+    body = json.dumps({"source": "CLAUDE.md", "docs": docs, "sections": sections, "sources": sources}, ensure_ascii=False, indent=1)
     text = ("/* tools/rulebook-extract.py 가 룰 문서(CLAUDE.md)에서 뽑는다 — 손으로 고치지 않는다 · 룰 문서를 고쳤으면 다시 뽑는다 */\n"
             "const RULEBOOK_DOCS = " + body + ";\n")
     return text, docs, why
