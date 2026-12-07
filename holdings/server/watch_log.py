@@ -189,6 +189,8 @@ def board(proxy, day=None):
     for r in rows:
         for s in r["src"]:
             cnt[s] = (cnt.get(s) or 0) + 1
+    if not watch_read:
+        cnt["관심"] = None                             # 목록을 못 읽은 날은 그날 뽑힌 줄 · 지난 값이 있어도 수를 내지 않는다 — 일부만 센 수가 「다 센 수」 로 읽힌다(qa 12-07)
     return {"day": day, "saved": bool(saved), "days": days(proxy), "counts": cnt, "watchRead": watch_read, "rows": rows}
 
 
