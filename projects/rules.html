@@ -140,7 +140,12 @@ function docBody(p) {
     part("block") + `</div>`;
   if (ref) h += `<div class="rb-card rb-c3 wheel-stop">${secBody(ref)}</div>`;
   return (d.plain ? `<p class="doc-plain">${md(d.plain.replace(/^\*\*|\*\*$/g, ""))}</p>` : "") + h +
-    `</div><p class="doc-src">룰 문서 「${esc(p.doc)}」 절에서 뽑은 표입니다</p>`;
+    `</div>` + srcLines(p.doc) + `<p class="doc-src">룰 문서 「${esc(p.doc)}」 절에서 뽑은 표입니다</p>`;
+}
+/* 표 아래 「근거로 쓴 원문」 줄 — 뽑기 도구가 넣는 sources 를 그 절 것만 글 그대로. 절 이름은 날짜 괄호가 붙어 앞부분으로 맞춘다 · 없으면 아무것도 안 낸다 */
+function srcLines(doc) {
+  const s = typeof RULEBOOK_DOCS !== "undefined" && Array.isArray(RULEBOOK_DOCS.sources) ? RULEBOOK_DOCS.sources : [];
+  return s.filter(x => x.section === doc || String(x.section || "").startsWith(doc + " (")).map(x => `<p class="doc-src">${md(x.text)}</p>`).join("");
 }
 /* 고른 원칙 · 절 — 보는 상태라 화면에만 둔다(갈래를 바꾸면 푼다) */
 let pi = null, si = null;
