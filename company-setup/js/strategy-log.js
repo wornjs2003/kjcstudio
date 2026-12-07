@@ -111,7 +111,7 @@ async function load(day, fallback = !day) {
   const noLine = d.rows.filter((r) => !(Array.isArray(r.line) && r.line.length)).length;   // 5분봉이 아직 없는 줄 — 쌓기 전 날은 저녁 저장 때 채워짐
   const at = d.saveAt ? `평일 ${d.saveAt}` : '평일 저녁 저장 시각(서버 값 못 받음)';
   { const e = $('wl-save-at'); if (e) e.textContent = d.saveAt || '저녁(시각 못 받음)'; }   // 표 아래 설명 줄의 쌓는 시각도 서버 값
-  $('wl-meta').textContent = (d.saved ? `${dayTxt(d.day)} ${d.saveAt || ''} 쌓은 값 · 종목 ${d.rows.length}` : `${dayTxt(d.day)} 아직 안 쌓임 — 지금 값으로 셈(${at} 에 남김) · 종목 ${d.rows.length}`)
+  $('wl-meta').textContent = (d.saved ? `${dayTxt(d.day)} ${d.saveAt || '(시각 못 받음)'} 쌓은 값 · 종목 ${d.rows.length}` : `${dayTxt(d.day)} 아직 안 쌓임 — 지금 값으로 셈(${at} 에 남김) · 종목 ${d.rows.length}`)
     + (noLine && !d.saved ? ` · 5분봉 없는 줄 ${noLine} — ${at} 저장 때 채워짐` : '');
   chips(); nav(); table();
 }
