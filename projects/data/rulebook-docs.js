@@ -10,6 +10,13 @@ const RULEBOOK_DOCS = {
     "그 아래 우리 절",
     "무엇이 막나"
    ],
+   "cols": {
+    "name": 0,
+    "source": null,
+    "decide": 1,
+    "refs": 2,
+    "block": 3
+   },
    "rows": [
     [
      "1 글의 꼴",
@@ -146,6 +153,13 @@ const RULEBOOK_DOCS = {
     "그 아래 우리 절",
     "무엇이 막나"
    ],
+   "cols": {
+    "name": 0,
+    "source": 1,
+    "decide": 2,
+    "refs": 3,
+    "block": 4
+   },
    "rows": [
     [
      "1 셈은 한 벌",
@@ -339,6 +353,13 @@ const RULEBOOK_DOCS = {
     "그 아래 우리 절",
     "무엇이 막나"
    ],
+   "cols": {
+    "name": 0,
+    "source": null,
+    "decide": 1,
+    "refs": 2,
+    "block": 3
+   },
    "rows": [
     [
      "1 자리는 안 변한다",
