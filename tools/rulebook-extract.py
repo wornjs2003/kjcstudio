@@ -11,6 +11,13 @@
   어디서       CLAUDE.md 의 「## <doc> (…)」 절 · 그 절 안 첫 표(| 로 시작하는 줄) · 「**쉬운 말로 — …**」 한 줄
   못 찾으면    그 열쇠 값을 null 로(화면이 「못 뽑음」) · 까닭은 도구 출력에 — 빈 표 · 0 줄로 내지 않는다
   doc 가 null  그 갈래는 안 든다(문안 없음 — 화면이 config.js 로 안다)
+  절 본문(12-07 · 재권님 「4.3단계까지 타고들어가도록 정의한다」 — 토론 창 11:10)
+               표의 「그 아래 우리 절」 칸이 「…」 로 가리키는 절을 룰 문서 넷에서 찾아 본문을 함께 넣는다
+               — docs[<doc>].refs[행] = [{t: 가리킨 글, id: 절 열쇠 | null, why}] · sections[id] = {file, title, body}
+               — 절 열쇠는 「파일#제목」 · 같은 절을 여러 칸이 가리켜도 본문은 한 번만
+               — 「홀딩스 · 화면 룰 · 서버 룰」 이 앞에 붙은 것은 그 문서부터 찾는다 · 굵은 줄(제목이 아님)은 그 줄을 품은 절로 잇고 line 에 줄 글
+               — body 는 그 절 자기 글만(첫 아래 절 제목 앞까지) · 아래 절은 children 에 제목만 — 아래 절을 통째로 겹쳐 넣지 않는다
+               — 둘 다 못 찾으면 id null · why 에 까닭(0 으로 안 냄)
 
     python3 tools/rulebook-extract.py            뽑아 쓴다(바뀐 것이 없으면 안 쓴다)
     python3 tools/rulebook-extract.py --check    쓰지 않고 견준다 — 0 같음 · 1 낡음(다시 뽑으십시오) · 2 못 셈
@@ -27,6 +34,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONFIG = os.path.join(ROOT, "projects", "data", "config.js")
 DOC = os.path.join(ROOT, "CLAUDE.md")
 OUT = os.path.join(ROOT, "projects", "data", "rulebook-docs.js")
+# 절을 찾는 룰 문서 — 앞에 붙는 말(그 칸에서 「홀딩스 「…」」 처럼 쓴다) → 파일. 차례가 곧 찾는 차례다.
+RULE_FILES = [("", "CLAUDE.md"), ("홀딩스", "holdings/CLAUDE.md"),
+              ("화면 룰", ".claude/rules/screen.md"), ("서버 룰", ".claude/rules/server.md")]
+REF_COL = "그 아래 우리 절"
 
 
 def branches():
@@ -78,16 +89,109 @@ def pull(lines, name):
     return {"plain": plain, "head": cells[0], "rows": cells[2:]}, None
 
 
+def quotes(cell):
+    """칸 안 맨 바깥 「…」 를 차례로 — 앞 말(홀딩스 · 화면 룰 · 서버 룰)과 함께. 안쪽 「」 는 글의 일부다."""
+    out, depth, start = [], 0, 0
+    for i, ch in enumerate(cell):
+        if ch == "「":
+            if depth == 0:
+                start = i
+            depth += 1
+        elif ch == "」" and depth:
+            depth -= 1
+            if depth == 0:
+                before = cell[max(0, start - 8):start]
+                hint = next((h for h, _ in RULE_FILES if h and before.rstrip().endswith(h)), "")
+                out.append((cell[start + 1:i], hint))
+    return out
+
+
+def clean(t):
+    t = re.sub(r"\s+", " ", re.sub(r"[*`]", "", t)).strip()
+    t = re.sub(r"\s*\((?:19|20)\d\d-[^)]*\)\s*$", "", t)      # 날짜 꼬리
+    return re.sub(r"\s*…\s*$", "", t).strip()                  # 「기준이 있는 수치는 …」
+
+
+def headings(files):
+    """[(파일, 줄 번호, 단계, 맨 제목, 견줄 제목)] — 굵게 · 백틱 · 날짜 꼬리를 뺀다(check-refs 와 같은 셈)."""
+    out = []
+    for rel, lines in files.items():
+        for i, l in enumerate(lines):
+            m = re.match(r"^(#{2,4})\s+(.+)$", l)
+            if m:
+                out.append((rel, i, len(m.group(1)), m.group(2).strip(), clean(m.group(2))))
+    return out
+
+
+def resolve(text, hint, heads, files):
+    """가리킨 글 → (절 · 굵은 줄이면 그 줄 글, 까닭). 본문은 그 절 자기 글만(다음 제목까지) · 아래 절은 제목 목록으로."""
+    key = clean(text)
+    want = dict((a, b) for a, b in RULE_FILES).get(hint)
+    order = sorted(heads, key=lambda h: (0 if want and h[0] == want else (1 if h[0] == "CLAUDE.md" else 2)))
+    hit = next((h for h in order if h[4].startswith(key)), None) or next((h for h in order if key in h[4]), None)
+    line = None
+    if not hit:
+        # 굵은 줄 — 그 줄을 품은 절(부모)로 잇는다
+        for rel in sorted(files, key=lambda r: 0 if r == (want or "CLAUDE.md") else 1):
+            for i, l in enumerate(files[rel]):
+                if l.lstrip(" -").startswith("**") and key in clean(l):
+                    hit = max((h for h in heads if h[0] == rel and h[1] < i), key=lambda h: h[1], default=None)
+                    line = key
+                    break
+            if hit:
+                break
+    if not hit:
+        return None, None, "절 제목에도 굵은 줄에도 없음"
+    rel, i, lvl, raw, _ = hit
+    body, kids = [], []
+    for l in files[rel][i + 1:]:
+        m = re.match(r"^(#{1,4})\s+(.+)$", l)
+        if m:
+            if len(m.group(1)) <= lvl:
+                break
+            kids.append(m.group(2).strip())
+            continue
+        if not kids:
+            body.append(l)
+    return {"file": rel, "title": raw, "body": "\n".join(body).strip("\n"), "children": kids}, line, None
+
+
 def build():
     lines = open(DOC, encoding="utf-8").read().splitlines()
-    docs, why = {}, {}
+    files = {}
+    for _h, rel in RULE_FILES:
+        try:
+            files[rel] = open(os.path.join(ROOT, rel), encoding="utf-8").read().splitlines()
+        except OSError:
+            pass
+    heads = headings(files)
+    docs, why, sections, miss = {}, {}, {}, 0
     for _bid, name in branches():
         if name is None:
             continue
         docs[name], w = pull(lines, name)
         if w:
             why[name] = w
-    body = json.dumps({"source": "CLAUDE.md", "docs": docs}, ensure_ascii=False, indent=1)
+            continue
+        d = docs[name]
+        col = d["head"].index(REF_COL) if REF_COL in d["head"] else None
+        if col is None:
+            continue
+        d["refs"] = []
+        for row in d["rows"]:
+            refs = []
+            for text, hint in quotes(row[col] if col < len(row) else ""):
+                sec, line, w2 = resolve(text, hint, heads, files)
+                if sec:
+                    sid = sec["file"] + "#" + sec["title"]
+                    sections.setdefault(sid, sec)
+                    refs.append(dict({"t": text, "id": sid}, **({"line": line} if line else {})))
+                else:
+                    miss += 1
+                    refs.append({"t": text, "id": None, "why": w2})
+            d["refs"].append(refs)
+    build.miss = miss
+    body = json.dumps({"source": "CLAUDE.md", "docs": docs, "sections": sections}, ensure_ascii=False, indent=1)
     text = ("/* tools/rulebook-extract.py 가 룰 문서(CLAUDE.md)에서 뽑는다 — 손으로 고치지 않는다 · 룰 문서를 고쳤으면 다시 뽑는다 */\n"
             "const RULEBOOK_DOCS = " + body + ";\n")
     return text, docs, why
@@ -100,8 +204,9 @@ def main():
         print("못 셈 — %s" % e)
         return 2
     old = open(OUT, encoding="utf-8").read() if os.path.exists(OUT) else None
-    summary = "절 %d · 표 뽑음 %d · 못 뽑음 %d%s" % (
+    summary = "절 %d · 표 뽑음 %d · 못 뽑음 %d · 본문 이은 가리킴 %d · 못 이음 %d%s" % (
         len(docs), sum(1 for v in docs.values() if v), len(why),
+        sum(1 for v in docs.values() if v for r in v.get("refs", []) for x in r if x["id"]), getattr(build, "miss", 0),
         (" (" + ", ".join("%s: %s" % kv for kv in why.items()) + ")") if why else "")
     if "--check" in sys.argv:
         if old == text:
