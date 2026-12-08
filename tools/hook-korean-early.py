@@ -10,7 +10,7 @@
     look(기본)  알리기만(systemMessage) · 잡은 줄을 logs/korean-early.json 에 적음
     block      그 도구 호출을 한 번 막고 「다시 쓰지 말고 이 도구를 그대로 다시 부르고 다음 안내부터 한국어」 — 같은 글은 한 번만 막는다
 
-셈은 hook-korean.py 의 judge() 를 가져다 쓴다(두 벌 안 둠). 못 읽으면 조용히 지나간다(막지 않는다).
+셈은 hook-korean.py 의 judge() 를 가져다 쓴다(두 벌 안 둠). 세는 것은 호출 앞의 세션 글뿐이다 — 도구 입력(세션 간 메시지 본문 · 명령)은 안 센다. 못 읽으면 조용히 지나간다(막지 않는다).
 """
 import hashlib
 import importlib.util
@@ -115,7 +115,7 @@ def main():
            % (why, t.strip().replace("\n", " ")[:40]))
     if MODE == "block":
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                                 "permissionDecisionReason": msg + " 이 도구는 그대로 다시 부르십시오."}},
+                                                 "permissionDecisionReason": msg + " 이 도구는 같은 명령 · 같은 인자 그대로 다시 부르십시오 — 다른 명령으로 돌지 않습니다(반쯤 간 일이 굳지 않게 · 창구 검토)."}},
                          ensure_ascii=False))
     else:
         print(json.dumps({"systemMessage": msg}, ensure_ascii=False))
