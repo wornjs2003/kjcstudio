@@ -1854,7 +1854,7 @@ const RULEBOOK_DOCS = {
     "what": "영상 넷(하네스 공식 문서 DrekqeDlO1w · 코드 슬롭 ueA116hO_ho · pstack u2oDdU6z4Bw · 다 됐다는 거짓말 ttyCerNZAdU) 정리 — 시황분석 12-07",
     "added": "2026-12-08",
     "said": "작업우선순위에 넘기고 정리해서 올리라고 해. 어디에 올릴지는 말해놨어(12-08 09:4x · 토론 창)",
-    "exists": false
+    "exists": true
    }
   ]
  }
