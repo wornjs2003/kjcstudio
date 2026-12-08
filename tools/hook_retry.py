@@ -42,6 +42,29 @@ def log_block(reason):
         pass
 
 
+def where(reason):
+    """막는 글이 「…」 로 가리킨 절이 플레이북(.claude/playbook/*.md)에 있으면 그 자리 한 줄 — 루트엔 제목 · 쉬운 말뿐이라
+    걸린 순간 본문을 열게(2026-12-08 「저장해서 거기를 바라보게」 뒤 작업우선순위 짚음 — 가리킴만이면 안 읽는다). 못 찾으면 빈 글."""
+    try:
+        import glob, os, re
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        heads = []
+        for f in sorted(glob.glob(os.path.join(here, ".claude", "playbook", "*.md"))):
+            for ln in open(f, encoding="utf-8"):
+                if ln.startswith("#"):
+                    heads.append((ln.lstrip("#").strip().replace("`", "").replace("**", ""), os.path.relpath(f, here)))
+        out = []
+        for q in re.findall(r"「([^」]{4,})」", reason):
+            q = q.replace("`", "").strip()
+            for h, f in heads:
+                if h.startswith(q) and (f, q) not in out:
+                    out.append((f, q))
+                    break
+        return "".join("\n본문 — `%s` 「%s」 를 읽기 도구(Read)로 여십시오." % (f, q) for f, q in out[:2])
+    except Exception:
+        return ""
+
+
 def add(reason):
     log_block(reason)
-    return reason + NOTE
+    return reason + where(reason) + NOTE
