@@ -925,9 +925,88 @@ def c_rule_sentences():
             (지시, "「룰 문서에 들어간 글은 「응」 하신 문안과 대 본다」 3번 (2026-12-08) — 꼴 고침은 낱말이 안 바뀌어야 한다"))
 
 
+_BROAD_PY = re.compile(r"^\s*except\s*(?:\(?\s*(?:Exception|BaseException)\b[^:]*)?:")
+_EMPTY_JS = re.compile(r"catch\s*(?:\([^)]*\))?\s*\{\s*\}")
+_FUNC_LIMIT = 40                                   # 굳은 한도 아님 — 「총칙 — 코딩 기본」 ⑤ · 구글 파이썬 3.18
+
+
+def c_broad_except():
+    """넓은 예외 삼킴 — 커밋에 **새로 더해진** 줄의 파이썬 `except:` · `except Exception` · 자바스크립트 빈 `catch {}` 를 낸다(봐야 할 자리).
+    있는 줄은 안 센다(「이미 있는 자리는 위반으로 읽지 않고 목록으로」). 기록을 남기거나 다시 던지는지는 사람이 본다 — 그래서 막지 않는다."""
+    ad = _added_lines()
+    if ad is None:
+        raise RuntimeError("git 으로 더해진 줄을 못 읽음")
+    what, got = ad
+    hits, n = [], 0
+    for p, rows in sorted(got.items()):
+        if "/vendor/" in "/" + p:
+            continue
+        n += 1
+        for ln, t in rows:
+            if (p.endswith(".py") and _BROAD_PY.search(t)) or (p.endswith(".js") and _EMPTY_JS.search(t)):
+                hits.append("%s:%d — %s" % (p, ln, t.strip()[:100]))
+    return ("넓은 예외 삼킴 — 새 줄(%s)" % what, n, hits, LOOK,
+            (지시, "「총칙 — 코딩 기본」 ④ (2026-12-04 「응 해줘」) — 잡으면 기록하거나 다시 던진다 · 새로 더한 줄만"))
+
+
+def _func_len(lines, i, py):
+    """i 번째 줄(0부터)에서 시작하는 함수의 줄 수 — 파이썬은 들여쓰기 · 자바스크립트는 중괄호 짝. 못 세면 None."""
+    if py:
+        ind = len(lines[i]) - len(lines[i].lstrip())
+        j = i + 1
+        while j < len(lines):
+            l = lines[j]
+            if l.strip() and (len(l) - len(l.lstrip())) <= ind and not l.lstrip().startswith((")", "]", "}")):
+                break
+            j += 1
+        while j - 1 > i and not lines[j - 1].strip():
+            j -= 1
+        return j - i
+    depth, seen = 0, False
+    for j in range(i, len(lines)):
+        for ch in lines[j]:
+            if ch == "{":
+                depth += 1; seen = True
+            elif ch == "}":
+                depth -= 1
+        if seen and depth <= 0:
+            return j - i + 1
+    return None
+
+
+_DEF_PY = re.compile(r"^\s*(?:async\s+)?def\s+\w+")
+_DEF_JS = re.compile(r"^\s*(?:export\s+)?(?:async\s+)?function\b|^\s*(?:const|let|var)\s+\w+\s*=\s*(?:async\s*)?(?:function\b|\([^)]*\)\s*=>\s*\{)")
+
+
+def c_long_new_func():
+    """새 함수 40줄 넘음 — 커밋에 **새로 더해진** 함수 머리 줄(def · function · 화살표 함수)의 함수가 지금 파일에서 몇 줄인지 센다(봐야 할 자리 · 굳은 한도 아님)."""
+    ad = _added_lines()
+    if ad is None:
+        raise RuntimeError("git 으로 더해진 줄을 못 읽음")
+    what, got = ad
+    hits, n = [], 0
+    for p, rows in sorted(got.items()):
+        if "/vendor/" in "/" + p or not os.path.isfile(os.path.join(ROOT, p)):
+            continue
+        py = p.endswith(".py")
+        heads = [(ln, t) for ln, t in rows if (_DEF_PY if py else _DEF_JS).search(t)]
+        if not heads:
+            continue
+        lines = rd(os.path.join(ROOT, p)).split("\n")
+        for ln, t in heads:
+            n += 1
+            k = _func_len(lines, ln - 1, py) if 0 < ln <= len(lines) else None
+            if k is None:
+                hits.append("%s:%d — 줄 수 못 셈 — %s" % (p, ln, t.strip()[:60]))
+            elif k > _FUNC_LIMIT:
+                hits.append("%s:%d — %d줄 — %s" % (p, ln, k, t.strip()[:60]))
+    return ("새 함수 %d줄 넘음(%s)" % (_FUNC_LIMIT, what), n, hits, LOOK,
+            (지시, "「총칙 — 코딩 기본」 ⑤ (2026-12-04 「응 해줘」) — 굳은 한도 아님 · 쪼갤 수 있나 본다"))
+
+
 CHECKS = [c_bat_nonascii, c_py_encoding, c_send_error_korean,
           c_scrollbar, c_common_css_link, c_bat_timeout, c_modal_links, c_hook_exec, c_nav_gutter, c_shared_css, c_main_guard, c_rule_sync, c_rule_text, c_main_ok_log, c_screen_timers,
-          c_glossary, c_glossary_copy, c_same_source, c_alert_links, c_old_place_names, c_secret_in_repo, c_late_open_hours, c_rule_sentences]
+          c_glossary, c_glossary_copy, c_same_source, c_alert_links, c_old_place_names, c_secret_in_repo, c_late_open_hours, c_rule_sentences, c_broad_except, c_long_new_func]
 
 
 def main():
