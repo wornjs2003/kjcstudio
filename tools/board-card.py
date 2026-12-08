@@ -866,6 +866,10 @@ def work_rules_out(card):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import work_rules
     new = [w for w in work_rules.expand([work]) if w not in work_rules.seen(me)]
+    pts = [w for w in work_rules.pointed() if w not in work_rules.seen(me)]   # 「함께 넣는 업무」 — 시작 글과 같게 자리만(qa 18:03 짚음)
+    if pts:
+        print("[업무 룰 · 함께] %s — 본문은 그 일을 할 때 읽기 도구(Read)로 연다"
+              % " · ".join("%s(`.claude/work/%s.md`)" % (w, w) for w in pts))
     if not new:
         return
     print("\n\n".join(work_rules.pages(new, budget=10 ** 9, expand_it=False)))   # 도구 출력은 훅 글 1만 자 한도가 없다
