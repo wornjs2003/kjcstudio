@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>하네스 영상 — 자세히 정리 · 공식 문서와 대조</title>
+<link rel="stylesheet" href="../../assets/css/theme.css">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--pj-bg);color:var(--pj-text-primary);font-family:var(--pj-font-body);line-height:1.65;letter-spacing:-0.01em;padding:28px 20px 60px}
+main{max-width:1180px;margin:0 auto}
+h1{font-size:26px;font-weight:700;letter-spacing:-0.03em;margin-bottom:6px}
+h2{font-size:19px;font-weight:700;letter-spacing:-0.02em;margin:34px 0 10px}
+.lead{font-size:15px;font-weight:600;margin-bottom:6px}
+.sub{font-size:13px;color:var(--pj-text-secondary)}
+.card{background:var(--pj-bg-card);border-radius:var(--pj-radius-lg);padding:20px 22px;margin-top:12px}
+.card h3{font-size:16px;font-weight:700;margin-bottom:6px}
+.say{font-size:14px;font-weight:600;margin:8px 0 12px}
+table{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:8px}
+th,td{text-align:left;vertical-align:top;padding:8px 10px}
+th{font-size:12px;font-weight:600;color:var(--pj-text-muted)}
+tr:nth-child(even) td{background:var(--pj-bg)}
+.tag{display:inline-block;font-size:12px;font-weight:600;color:var(--pj-accent);background:var(--pj-accent-faint);border-radius:var(--pj-radius-md);padding:1px 8px}
+ol,ul{padding-left:20px;font-size:14px}
+li{margin-top:6px}
+.note{font-size:12.5px;color:var(--pj-text-secondary);margin-top:10px}
+details{margin-top:6px;font-size:12.5px;color:var(--pj-text-secondary)}
+.wrap{overflow-x:auto}
+</style>
+</head>
+<body>
+<main>
+<h1>하네스 영상 — 자세히 정리 · 공식 문서와 대조</h1>
+<p class="lead">영상 한 줄 — 「모델 말고 그 둘레(설명서 · 훅 · 검사 · 청소)를 고쳐, 한 번 한 실수가 다시는 못 나게 막아라」(자막 08:21~09:03 원문 요약).</p>
+<p class="sub">원 제목 「하네스 공식문서 100번 읽은 것처럼 만들어드림」 · 아는개발자 · 17분 20초 · 2026-04-03 올림 · <a href="https://www.youtube.com/watch?v=DrekqeDlO1w" target="_blank" rel="noopener">https://www.youtube.com/watch?v=DrekqeDlO1w</a></p>
+<p class="sub">읽은 것 — 유튜브 자동 자막 전체 480줄(시황분석 12-08 10:1x 받음) · 영상 설명란 목차. 화면(슬라이드)은 못 봄. 자동 자막이라 낱말이 틀린 자리가 있다 — 「한네스 · 하늘스」 = 하네스, 「후기」 = 훅, 「프리커민 훅」 = 프리커밋 훅, 「C 게이트」 = CI 게이트로 읽었다(짐작 · 앞뒤 문맥).</p>
+<p class="sub">영어 원문 인용은 한국어로 옮겼다 — 번역은 세션이 함 · 원문은 각 줄 「원문 보기」.</p>
+
+<h2>결론 셋 — 우리에게</h2>
+<div class="card">
+<ol>
+<li><b>영상이 말하는 하네스 네 갈래(설명서 · 자동 강제 · 경계 · 되먹임)는 우리에게 이미 다 있다</b> — 근거: CLAUDE.md 「이 문서를 쓰는 법 — 검사에 걸리게 쓴다」 · 훅 목록(한국어 · 커밋 번호 · 확인란 · 메인 가드 · pre-commit) · 「아직 검사가 없는 룰」 표(아래 대조 표에 줄마다).</li>
+<li><b>가장 크게 다른 곳은 설명서 길이다</b> — 공식 문서 목표는 파일 하나 200줄 아래(원문 확인 · 아래), 우리 루트 CLAUDE.md 는 4,592줄 · 233,689글자(qa 12-08 10:5x 잼). 공식 문서는 「길수록 맥락을 먹고 지키는 정도가 떨어진다」 고 씀.</li>
+<li><b>가져올 만한 것 셋</b> — ① 저장 직후 검사(PostToolUse 훅 + 린터 「틀리는 것만」) ② 정기 청소 — 있는 검사 도구를 하루 한 번 저절로 돌려 문서와 코드가 갈린 곳 · 안 쓰는 코드 · 룰 위반을 주기로 찾는 일 ③ 루트 설명서를 「지도」 로 줄이고 본문은 경로 조건 룰 · 스킬로. 셋 다 짐작이 아니라 아래 대조 표의 「없음 · 일부」 줄에서 나옴 — 할지 · 차례는 재권님.</li>
+</ol>
+</div>
+
+<h2>구간별 — 영상이 말한 것(자막 원문 시각)</h2>
+<div class="card">
+<h3>00:29~03:27 하네스란</h3>
+<ul>
+<li>미첼 하시모토가 처음 쓴 말 · 「2026년 2월」(00:31~00:38). 정의 — 「에이전트가 실수를 할 때마다 그 실수가 다시는 반복되지 않도록 엔지니어링 하는 것」(00:48~00:57).</li>
+<li>비유 — 야생말에 마구(고삐 · 안장 · 끈). 마구는 말을 느리게 하지 않고 힘을 한 방향으로 모은다(01:15~02:20).</li>
+<li>「모델이 아닌 것이 모두 하네스」 — 클로드로 치면 CLAUDE.md · MCP · 스킬 · 훅(02:28~02:34).</li>
+<li>모델은 「텍스트를 넣으면 텍스트만 뱉는 함수」 · 이전 대화를 모아 매번 다시 넣어 주는 고리 자체가 하네스(02:51~03:18).</li>
+</ul>
+<h3>03:29~05:09 왜 유명해졌나 — 흐름</h3>
+<ul>
+<li>프롬프트 엔지니어링(명령을 잘 쓰기) → 컨텍스트 엔지니어링(프로젝트 배경까지 주기) → MCP(쓸 도구 목록) · 스킬(작업별 안내 문서) → 스킬이 수백 개가 되자 오히려 헷갈림 → 「도구를 얹지 말고 환경을 설계하자」 = 하네스(03:36~05:04).</li>
+</ul>
+<h3>05:11~08:12 필요한 까닭 둘</h3>
+<ul>
+<li><b>컨텍스트 부패</b> — 앤트로픽 실험: 오퍼스에게 claude.ai 를 따라 만들게 함 → ① 한 번에 다 하려다 맥락이 바닥나 절반만 만들고, 다음 세션이 어디서 멈췄는지 몰라 다시 파악 ② 한참 남았는데 「다 됐네」 하고 일찍 끝냄(05:20~05:53).</li>
+<li><b>규칙 · 울타리 문제</b> — 정보를 다 알아도 엉뚱한 짓(결제 만들라 했더니 DB 표를 지움). 「절대 안 됨」 이 구조로 없어서(06:18~06:44).</li>
+<li>해결 둘 — CLAUDE.md(새 세션마다 먼저 읽는 온보딩 문서 · 06:57~07:36) · 훅(저장하려는 순간 타입 · 문법 검사 → 에러면 돌려보내 스스로 고침 · 07:39~08:06).</li>
+</ul>
+<h3>08:15~11:00 핵심 철학 — 영상이 「제일 중요한 부분」 이라 함</h3>
+<ul>
+<li>규칙을 어기면 프롬프트를 고치지 말고 그 실패가 구조적으로 반복 불가능하게 하네스를 고친다 · 「프롬프트는 부탁, 하네스는 강제」(08:33~09:27).</li>
+<li>비유 — 안전모를 안 쓰면 출입문이 안 열리는 공장(09:10~09:24).</li>
+<li>오픈AI 사례 — 엔지니어 셋이 다섯 달 코드 한 줄 안 씀 · 한 것 넷: ① AGENTS.md(업무 지침서) ② CI 게이트(저장마다 시험) ③ 경계(접근 범위 · 권한) ④ 되먹임 고리(코딩 → 검토 → 규칙 보강)(09:30~10:34).</li>
+<li>랭체인 사례 — 모델은 그대로, 하네스만 고쳐 코딩 에이전트 벤치마크 30위권 → 5위권(10:36~10:53).</li>
+</ul>
+<h3>11:02~13:54 세 기둥</h3>
+<ul>
+<li><b>① 컨텍스트 파일</b> — 오픈AI 「1,000쪽 설명서가 아니라 지도를」 · 「60(줄) 이하로 늘 적용되는 것만, 세부는 다른 파일로 나눠 필요할 때만」(11:19~11:34) · 하시모토의 고스티 AGENTS.md 는 에이전트가 저지른 실수를 한 줄씩 적어 점점 키움(11:36~11:51).</li>
+<li><b>② 자동 강제</b> — 린터(코드 맞춤법 검사) · 프리커밋 훅(저장 직전 검사) · 자동 교정 고리(빨간 불 → 에이전트가 스스로 고침)(11:53~12:40). 원칙 — 「성공은 조용히, 실패만 시끄럽게」 · 통과한 시험 4,000줄을 다 보여 주면 정작 할 일을 잊는다(12:42~12:56).</li>
+<li><b>③ 가비지 컬렉션(청소)</b> — 나쁜 패턴은 따라 하므로 불어난다 → 주기로 도는 청소 에이전트가 「문서와 코드가 달라진 곳 · 규칙 위반 코드 · 안 쓰는 코드」 를 찾아 고침 · 실수마다 린트 규칙 · 시험 · 제약이 늘어 하네스가 정교해짐(12:58~13:54).</li>
+</ul>
+<h3>13:56~15:10 지금 할 것</h3>
+<ul>
+<li>새것이 아니라 이름만 붙은 것 · 레벨 1 은 둘 — CLAUDE.md(또는 AGENTS.md) 와 프리커밋 훅 · 「한두 시간이면 다 함」(14:00~14:28).</li>
+<li>한 번에 완벽히 말고 실제로 실패한 경우만 모아 조금씩 · 아이디어가 아직 흐리면 하네스보다 결과물을 먼저 · 「쓰레기를 넣으면 쓰레기가 나온다」 — 기획이 나쁘면 하네스로 안 살아남(14:30~15:10).</li>
+</ul>
+<h3>15:12~17:19 앞으로 · 개발자의 일</h3>
+<ul>
+<li>리처드 서튼 — 모델이 똑똑해질수록 하네스는 단순해져야 · 모델이 좋아질 때마다 하드코딩 규칙을 더하면 흐름을 거스르는 것(15:15~15:30).</li>
+<li>언젠가 에이전트가 스스로 하네스를 짬 · 기술 스택마다 하네스가 템플릿처럼 나옴 · 하네스 일부는 모델에 흡수(15:32~16:18).</li>
+<li>개발자는 코드 쓰기 → 에이전트가 맞게 쓰는 환경 설계로 · 차드 파울러 「엄밀함의 재배치」(16:21~16:51) · 에이전트가 기대만큼 안 되면 모델 탓 전에 CLAUDE.md · 연결한 도구 · 되먹임 고리를 점검(16:56~17:11).</li>
+</ul>
+</div>
+
+<h2>영상이 든 출처 — 대 본 것</h2>
+<div class="card wrap">
+<table>
+<tr><th>영상 말</th><th>대 본 곳</th><th>결과</th></tr>
+<tr><td>하시모토가 2026년 2월 처음 씀</td><td>하시모토 블로그 「My AI Adoption Journey」(2026-02-05) · 검색 요약</td><td>날짜 맞음(검색 결과 원문 날짜) · 「처음 쓴 사람」 은 2차 글들이 그렇게 적음 — 확인 못 함(원문에 「처음」 이라 적었는지 못 읽음)</td></tr>
+<tr><td>고스티 AGENTS.md 는 실수를 한 줄씩 적음</td><td>같은 글의 AGENTS.md 절 · 2차 글</td><td>「에이전트가 틀린 명령 · API 를 쓰면 그 파일을 고친다」 는 원문 요약으로 확인 · 「줄마다 실제 실수」 는 2차 글만 — 파일 원문은 못 읽음</td></tr>
+<tr><td>오픈AI — 셋이 다섯 달 · AGENTS.md · 「1,000쪽 설명서 말고 지도」</td><td>오픈AI 「Harness engineering」(2026-02-11 · 라이언 로포폴로)</td><td>셋으로 시작 → 일곱으로 늘었고 다섯 달 약 1,500 PR(검색 요약 · 원문 문장은 못 읽음) · 「지도」 는 한국어판 원문에 있다고 검색 결과가 보임 · 영상은 「셋」 만 말함</td></tr>
+<tr><td>오픈AI 넷(AGENTS.md · CI 게이트 · 경계 · 되먹임)</td><td>같은 글</td><td>이 넷으로 묶은 것은 영상 쪽 정리로 보임(짐작) — 원문 목차 대조 못 함</td></tr>
+<tr><td>랭체인 — 하네스만 바꿔 30위권 → 5위권</td><td>랭체인 블로그 「Improving Deep Agents with harness engineering」</td><td>맞음(검색 결과 원문 요약) — 터미널 벤치 2.0 · 30위 밖 → 5위 · 52.8 → 66.5 · 모델 gpt-5.2-codex 고정 · 영상의 「25단계」 는 영상 셈</td></tr>
+<tr><td>앤트로픽 — claude.ai 따라 만들기 · 절반만 · 일찍 「다 됐다」</td><td>앤트로픽 「Effective harnesses for long-running agents」</td><td>맞음(검색 결과 원문 요약) — 맥락이 바닥나 절반 구현 · 「한 번에 다 하거나 일찍 끝났다고 여김」 → 처음 단계에서 기능 200개 넘는 목록을 「실패」 로 적어 두고 하나씩 · 진행 파일 + git 기록으로 다음 세션이 이어받음</td></tr>
+<tr><td>「60 이하」</td><td>HumanLayer 「Writing a good CLAUDE.md」</td><td>출처는 오픈AI 가 아니라 HumanLayer — 「우리 루트 CLAUDE.md 는 60줄이 안 된다」(검색 결과 원문 문장 · 번역은 세션이 함). 영상이 오픈AI 말 뒤에 붙여 섞인 것으로 보임(짐작)</td></tr>
+<tr><td>「성공은 조용히, 실패만 시끄럽게」</td><td>검색</td><td>확인 못 함 — 사회망 글(2차)에만 같은 말 · 첫 출처 못 찾음</td></tr>
+<tr><td>차드 파울러 「엄밀함의 재배치」</td><td>쏘트웍스 글 · 하니콤 글</td><td>2차 글이 인용(「엄밀함은 사라지지 않고 옮겨 간다」) — 파울러 원 글은 못 읽음</td></tr>
+<tr><td>리처드 서튼 — 모델이 똑똑할수록 하네스는 단순</td><td>찾지 않음</td><td>확인 못 함 — 서튼의 「쓴 교훈」 글을 하네스에 대 읽은 것으로 보임(짐작)</td></tr>
+</table>
+<details><summary>원문 보기 — 인용한 영어 문장</summary>
+<p>HumanLayer: "At HumanLayer, our root CLAUDE.md file is less than sixty lines."</p>
+<p>앤트로픽: "...the model running out of context in the middle of its implementation, leaving the next session to start with a feature half-implemented and undocumented." · "In the claude.ai clone example, this meant over 200 features."</p>
+<p>파울러(쏘트웍스 인용): "the engineers who thrive in this environment will be the ones who relocate discipline rather than abandon it."</p>
+</details>
+</div>
+
+<h2>Claude Code 공식 문서와 대 봄</h2>
+<div class="card wrap">
+<p class="note">읽은 곳 — code.claude.com/docs 의 memory · hooks · skills 쪽(12-08 10:2x · 하위 조사가 읽고 원문을 옮김 · 인용은 그 원문).</p>
+<table>
+<tr><th>영상 말</th><th>공식 문서</th><th>판정</th></tr>
+<tr><td>CLAUDE.md 는 새 세션마다 먼저 읽힌다 · 앞 내용을 잊어도 늘 다시 읽는다</td><td>작업 폴더 위쪽 CLAUDE.md 는 띄울 때 읽힘 · 하위 폴더 것은 필요할 때 · <b>압축(/compact) 뒤에는 프로젝트 루트 CLAUDE.md 를 디스크에서 다시 읽어 넣음</b> · 하위 폴더 것과 paths 조건 룰은 필요할 때 다시</td><td>맞음 — 단 「늘 다시」 는 루트 파일만(원문 확인)</td></tr>
+<tr><td>훅은 「작업을 마치려는 순간」 도는 스크립트</td><td>Stop 훅은 「주 에이전트가 응답을 마쳤을 때」 · 사람이 끊으면 안 돎 · decision block 이면 멈추지 않고 이어 감 · 연속 8번 넘으면 그다음 막기는 무시</td><td>대체로 맞음 — 훅은 여러 시점(도구 전 · 도구 뒤 · 응답 끝 …)이 있고 그중 하나(원문 확인)</td></tr>
+<tr><td>저장하려는 순간 타입 · 문법 검사 → 에러면 돌려보냄</td><td>저장 뒤 검사는 PostToolUse(「도구가 성공한 뒤」) · 종료코드 2 + stderr 면 「도구는 이미 돌았지만 클로드가 stderr 를 본다」 · decision block + reason 도 됨 · 저장 전에 막는 것은 PreToolUse</td><td>방법은 맞음 · 「타입 검사 예시」 는 문서에 없음 — 짜야 함(원문 확인)</td></tr>
+<tr><td>설명서는 짧게, 세부는 나눠 필요할 때만</td><td><b>@ 가져오기는 맥락을 안 줄임</b>(가져온 파일도 함께 올라감) · .claude/rules/ 의 paths 조건 룰은 그 파일을 만질 때만 · 스킬 본문은 쓸 때만 올라감</td><td>방향 맞음 · 나누는 길은 paths 룰 · 스킬(원문 확인)</td></tr>
+<tr><td>(영상) 60줄 이하</td><td>「CLAUDE.md 하나에 200줄 아래를 목표로 · 길수록 맥락을 먹고 지키는 정도가 떨어진다」 · 넘으면 시작 때와 /status 에 경고 · SKILL.md 는 500줄 아래</td><td>공식 숫자는 200 — 60 은 HumanLayer 자기 사례(원문 확인)</td></tr>
+</table>
+<details><summary>원문 보기</summary>
+<p>"Project-root CLAUDE.md survives compaction: after /compact, Claude re-reads it from disk and re-injects it into the session. Nested CLAUDE.md files in subdirectories and rules with paths: frontmatter load again on demand."</p>
+<p>Stop: "Runs when the main Claude Code agent has finished responding. Does not run if the stoppage occurred due to a user interrupt." · "Claude Code applies an 8-consecutive-continuation cap"</p>
+<p>PostToolUse: "To surface a warning to Claude from a PostToolUse or PostToolUseFailure hook, exit 2 instead so Claude sees the stderr even though the tool already ran."</p>
+<p>"Imports help you organize a long file but don't reduce its context cost, because imported files load together with the CLAUDE.md that imports them."</p>
+<p>"Unlike CLAUDE.md content, a skill's body loads only when it's used, so long reference material costs almost nothing until you need it."</p>
+<p>"Size: target under 200 lines per CLAUDE.md file. Longer files consume more context and reduce adherence." · "If one of your instruction files is over the recommended length, you see a warning at startup and when you run /status."</p>
+</details>
+</div>
+
+<h2>우리와 대 봄 — 있음 · 일부 · 없음</h2>
+<div class="card wrap">
+<table>
+<tr><th>영상 갈래</th><th>우리</th><th>판정</th></tr>
+<tr><td>실수 → 구조로 막기(핵심 철학)</td><td>CLAUDE.md 「검사에 걸리게 쓴다」 · 「한 번은 사고, 두 번은 구조다」 · 룰 절마다 「무엇이 검사하나」 칸(룰 원문)</td><td><span class="tag">있음</span></td></tr>
+<tr><td>설명서 — 실수를 한 줄씩</td><td>룰 절마다 「그날 · 막으려는 것」 덩어리(「룰 절은 정해진 덩어리로 쓴다」 원문)</td><td><span class="tag">있음</span></td></tr>
+<tr><td>설명서 — 지도처럼 짧게</td><td>루트 CLAUDE.md 4,592줄(qa 10:5x 잼) · 화면 · 서버 · 코딩 룰은 .claude/rules/ 로 옮김(11-24 · 12-07 · 「이 문서 밖에 있는 룰」 원문) · 머리에 「어디를 보나」 지도 표</td><td><span class="tag">일부</span> — 공식 200줄보다 열 배 넘게 김</td></tr>
+<tr><td>훅으로 자동 강제</td><td>Stop 훅(한국어 · 커밋 번호 · 확인란 · 주소 꼴 · 읽기 쉬움 — 막음) · 메인 가드 · pre-commit check-rules(위반이면 막음)(CLAUDE.md 「총칙 — 보고」 표 · 훅 표 원문)</td><td><span class="tag">있음</span></td></tr>
+<tr><td>저장 직후 린터 → 스스로 고침</td><td>린터 「틀리는 것만」 — 12-08 tools/lint-added.py 가 커밋 전 훅에 알리기만으로 들어감(qa 시뮬 09:37 통과 · qa 알림) · <b>저장 직후(PostToolUse) 훅은 등록 0</b>(.claude/settings.json 셈 · qa 10:5x)</td><td><span class="tag">일부</span></td></tr>
+<tr><td>성공은 조용히</td><td>순서 카드 「통과는 한 줄 · 걸린 것과 못 잰 것만 크게」(「일 종류별 순서 카드」 2번 원문)</td><td><span class="tag">있음</span></td></tr>
+<tr><td>경계(권한 · 범위)</td><td>settings 의 deny · 메인 가드 · 레인 섞임 막기(「개발 · 메인 자리」 · 「절대 쓰지 않는 명령」 원문)</td><td><span class="tag">있음</span></td></tr>
+<tr><td>CI 게이트</td><td>deploy-gate(검수 통과 줄 없으면 메인 안 옮김) · 시험은 「아직 안 하는 것」 ③(원문)</td><td><span class="tag">일부</span> — 시험 자동 돌림은 없음</td></tr>
+<tr><td>정기 청소 에이전트</td><td>도구는 있음 — check-refs · board-stale · rulebook-extract --check · check-all · debugging/check.py · <b>저절로 부르는 자리 0</b>(board-stale 도 작업우선순위가 손으로 돌림 · 훅 · 옮기기 · launchd 셈 · qa 10:5x) · 안 쓰는 코드를 찾는 도구는 못 찾음(원칙 8 「더하기 전에 뺀다」 는 「아직 없음」 원문)</td><td><span class="tag">일부</span> — 도구 있고 저절로 안 돎</td></tr>
+<tr><td>긴 일은 진행 파일로 이어받기(앤트로픽)</td><td>보드 카드 · 밀린 목록 · 압축 뒤 훅이 열린 카드를 넣음(「받은 지시는 끝나거나 …」 원문)</td><td><span class="tag">있음</span></td></tr>
+<tr><td>모델이 좋아지면 규칙을 줄임(서튼)</td><td>규칙을 걷는 길 · 「진짜로 잡은 수」 달마다 셈은 「아직 없다」(순서 카드 절 원문)</td><td><span class="tag">없음</span></td></tr>
+</table>
+</div>
+
+<h2>가져올 만한 것 — 할지는 재권님</h2>
+<div class="card">
+<ol>
+<li><b>저장 직후 검사</b> — 자바스크립트 · 파이썬을 고친 순간 PostToolUse 훅이 「틀리는 것만」 린터를 돌려 종료 2 로 돌려보냄. 근거: 공식 문서 PostToolUse 원문 · 우리 「아직 안 하는 것」 ①. 레인 — 도구라 개념정의(룰 원문 레인 표).</li>
+<li><b>정기 청소</b> — 하루 한 번 「문서가 가리키는데 코드에 없는 것 · 안 불리는 함수 · 룰 위반 새 줄」 을 세어 카드로. 근거: 영상 12:58~13:54 · 우리 표 「일부 — 도구 있고 저절로 안 돎」 줄. qa 셈으로 도구는 다섯이 이미 있고 저절로 부르는 자리만 0 — 새로 만들 것은 「부르는 자리」 하나(짐작).</li>
+<li><b>루트 설명서를 지도로</b> — 루트에는 「어디를 보나」 표와 모든 세션 공통 몇 줄만 · 본문은 paths 룰 · 스킬로. 근거: 공식 문서 200줄 · @ 가져오기는 안 줄임 원문. 덧 — 우리 룰 책 · 총칙 기둥 넷이 이미 그 방향(12-04~07 원문).</li>
+</ol>
+<p class="note">「참고」 갈래에 넣을지는 재권님 말씀 뒤(작업우선순위 배분 글).</p>
+</div>
+
+<h2>확인 못 한 것</h2>
+<div class="card">
+<ul>
+<li>영상 화면(슬라이드) — 자막만 읽음.</li>
+<li>오픈AI · 앤트로픽 · 랭체인 · HumanLayer 글은 검색 결과의 원문 요약 · 인용으로 대 봄 — 글 전체는 안 읽음.</li>
+<li>「성공은 조용히」 첫 출처 · 서튼 말의 출처 · 파울러 원 글 — 못 찾음.</li>
+<li>공식 문서 훅 쪽 「타입 검사 예시」 유무 — 하위 조사가 「없음」 으로 냈으나 긴 쪽 일부는 요약으로 읽었다고 적음.</li>
+</ul>
+</div>
+</main>
+</body>
+</html>

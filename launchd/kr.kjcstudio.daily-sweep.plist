@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>kr.kjcstudio.daily-sweep</string>
+  <!-- 매일 점검 — 룰 점검 도구를 하루 한 번 돌리고 걸린 것만 보드 [미배분] 카드로 (2026-12-08 · 하네스 ①).
+       재권님 「순서대로 다 해」(작업우선순위 창 10:56) · 안 temp/개념정의-하네스1.md(두 세션 검토).
+       07:10 — 장 전 · headless-sweep 04:30 뒤. 결과 원천은 logs/daily-sweep.log · 세션 시작 훅이 그날 걸림을 한 줄로 넣는다.
+       설치는 켜기 전 셈(손으로 한 번 · 카드 수) 뒤:
+           cp launchd/kr.kjcstudio.daily-sweep.plist ~/Library/LaunchAgents/
+           launchctl load ~/Library/LaunchAgents/kr.kjcstudio.daily-sweep.plist -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/python3</string>
+    <string>-u</string>
+    <string>tools/daily-sweep.py</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/kjc/work/KJCStudio</string>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>7</integer><key>Minute</key><integer>10</integer></dict>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>StandardOutPath</key>
+  <string>/Users/kjc/work/KJCStudio/logs/daily-sweep.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/kjc/work/KJCStudio/logs/daily-sweep.out.log</string>
+</dict>
+</plist>

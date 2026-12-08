@@ -10,5 +10,38 @@ NOTE = ("\n앞 글은 재권님 화면에 이미 보입니다 — 통째로 다�
         "끝줄(새 물음이면 ▶ 확인란 전문 · 걸린 물음뿐이면 「걸린 물음 하나(HH:MM · 카드 <제목 일부>) — 새로 답하실 것은 없습니다」 · 없으면 「지금 답하실 것은 없습니다」)은 꼭 붙이고, ▶ 가 가리키는 명령 · 주소 줄도 함께 냅니다. 다른 세션 메시지 · 작업 알림에 답한 턴에는 걸린 ▶ 를 다시 붙이지 않습니다.")
 
 
+def log_block(reason):
+    """막은 것을 logs/hook-blocks.log 에 한 줄(시각 · 훅 파일 · 세션 기록 · 까닭 앞 80자) — 매일 점검이 센다(하네스 ⑤ · 2026-12-08).
+    쓰기 실패는 조용히 — 막는 일을 막지 않는다."""
+    try:
+        import datetime, os, sys
+        import subprocess
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        # 어느 폴더(세션 워크트리)에서 막혀도 개발 폴더 logs/ 한 곳에 — 공용 .git 의 위 폴더(qa 시뮬 12-08 · 다섯 폴더를 못 세던 것)
+        try:
+            common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=here,
+                                    capture_output=True, text=True, timeout=3).stdout.strip()
+            root = os.path.dirname(common) if common.endswith(".git") else here
+        except Exception:
+            root = here
+        hook = os.path.basename(sys.argv[0] or "?")
+        sess = "-"
+        f = sys._getframe(1)
+        while f is not None:                # 훅이 읽은 입력(data · session_id)을 부른 쪽 지역 변수에서 — 환경에는 없다(qa 시뮬 12-08)
+            d = f.f_locals.get("data")
+            if isinstance(d, dict) and d.get("session_id"):
+                sess = str(d["session_id"])[:8]
+                break
+            f = f.f_back
+        line = "%s\t%s\t%s\t%s\n" % (datetime.datetime.now().strftime("%Y-%m-%d %H:%M"), hook, sess,
+                                     " ".join(str(reason).split())[:80])
+        os.makedirs(os.path.join(root, "logs"), exist_ok=True)
+        with open(os.path.join(root, "logs", "hook-blocks.log"), "a", encoding="utf-8") as f:
+            f.write(line)
+    except Exception:
+        pass
+
+
 def add(reason):
+    log_block(reason)
     return reason + NOTE

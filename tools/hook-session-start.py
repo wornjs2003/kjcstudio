@@ -46,7 +46,22 @@ def main():
     print("  · 세션 간 메시지는 보낼 때마다 주소를 센다 — `python3 tools/session-addr.py`(세션 이름 → 지금 주소). 기억한 이름을 쓰지 않는다 · 첫 줄에 내 세션 이름")
     if src in ("compact", "clear"):
         open_work(root)
+    sweep_line(root)
     return 0
+
+
+def sweep_line(root):
+    """매일 점검(tools/daily-sweep.py)의 마지막 요약이 오늘 것이고 걸림 · 못 잼 · 보드 못 봄이 있으면 한 줄 (하네스 ① · 2026-12-08).
+    세션 메시지는 받는 세션이 떠 있어야 닿으므로 로그가 원천이고, 몇 시에 뜨든 여기서 받는다(작업우선순위 검토 ②). 못 읽으면 조용히."""
+    try:
+        import datetime
+        log = os.path.join(root, "logs", "daily-sweep.log")
+        last = [l for l in open(log, encoding="utf-8", errors="replace") if l.startswith("[요약]")][-1].strip()
+        today = datetime.datetime.now().strftime("%Y-%m-%d")
+        if today in last[:20] and ("걸린 것:" in last or "못 봄" in last or " 못 잼 0 " not in last + " "):
+            print("[매일 점검] " + last[5:] + " — 걸린 것은 [미배분] 카드 · 배분은 작업우선순위")
+    except Exception:
+        pass
 
 
 def open_work(root):
