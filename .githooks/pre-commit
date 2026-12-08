@@ -185,7 +185,7 @@ lanes=$(printf '%s\n' "$lane_files" | awk -F/ '
   # 이 줄이 없으면 `holdings/CLAUDE.md` 가 주식페이지_개발로 잡혀서,
   # 룰 문서 둘을 함께 고친 커밋이 「레인이 섞였다」 고 막힌다.
   # `docs/*.md` 는 여기 넣지 않는다 — 그쪽은 각 레인이 직접 쓴다.
-  $NF == "CLAUDE.md"                    { print "개념정의";        next }
+  $NF == "CLAUDE.md"                    { print "룰 · 도구";        next }
 
   # **`theme.css` 는 레인을 정하지 않는다 (2026-09-22).** 한 파일에 여섯 구역
   # 변수가 함께 있어서 **경로로는 못 나눈다.** `--kh-` 만 고쳐도 경로가
@@ -209,7 +209,7 @@ lanes=$(printf '%s\n' "$lane_files" | awk -F/ '
   # projects/ 는 2026-10-03 에 주식 레인으로 왔다 — 보드 화면이 개발3 전담이 됐다(재권님 「옮기고 고쳐」).
   # 작업우선순위는 이제 저장소 파일을 안 고친다.
   $1 == "holdings" || $1 == "projects"  { print "주식";           next }
-  $1 == "debugging"                     { print "개념정의";        next }
+  $1 == "debugging"                     { print "룰 · 도구";        next }
 
   $1 == ".claude" && $2 == "commands"   { print "홈페이지_정리";   next }
 
@@ -226,7 +226,7 @@ lanes=$(printf '%s\n' "$lane_files" | awk -F/ '
 
   $1 == "tools" || $1 == ".claude" ||
   $1 == ".githooks" || $1 == "docs" ||
-  $1 == "launchd"                       { print "개념정의";        next }   # launchd 는 2026-10-01 에
+  $1 == "launchd"                       { print "룰 · 도구";        next }   # launchd 는 2026-10-01 에
 
   { print "(미정) " $1 }                            # 그 밖의 최상위 폴더
 ' | sort -u)
