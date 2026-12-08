@@ -83,23 +83,40 @@ def standing(session):
 
 
 INCLUDE_HEAD = "함께 넣는 업무:"
+FULL_HEAD = "함께 넣는 업무(본문까지):"
+# 2026-12-08 재권님 「저장해서 거기를 바라보게」 · 「응 이거부터 해줘」 — 「함께 넣는 업무」 는 시작 글에 자리만 싣는다(본문은 그 일을 할 때 Read).
+# 본문까지 실어야 하는 업무 파일은 머리를 FULL_HEAD 꼴로 적는다 — 창구 합치기와옮기기(창구 검토 — 늘 하는 업무 본문이 문맥에서 빠지면 안 됨)
+_POINTED = []
 
 
 def expand(items):
-    """업무 파일 머리의 「함께 넣는 업무: a · b」 를 펼친다 — 앞에 적힌 차례 그대로 · 한 번씩."""
+    """업무 파일 머리의 「함께 넣는 업무(본문까지): a · b」 는 본문까지 펼치고 · 「함께 넣는 업무: a · b」 는 자리만(_POINTED)에 모은다."""
     out = []
-    def add(n):
+    del _POINTED[:]
+    def add(n, full=True):
         if n in out:
             return
+        if not full:
+            if n not in _POINTED:
+                _POINTED.append(n)
+            return
+        if n in _POINTED:
+            _POINTED.remove(n)
         out.append(n)
         for ln in (body(n) or "").split("\n")[:8]:
-            if ln.startswith(INCLUDE_HEAD):
-                for m in re.split(r"[·,]", ln[len(INCLUDE_HEAD):]):
-                    if m.strip():
-                        add(m.strip())
+            for head, f in ((FULL_HEAD, True), (INCLUDE_HEAD, False)):
+                if ln.startswith(head):
+                    for m in re.split(r"[·,]", ln[len(head):]):
+                        if m.strip():
+                            add(m.strip(), f)
     for n in items:
         add(n)
     return out
+
+
+def pointed():
+    """바로 앞 expand 가 자리만 남긴 업무들 — 시작 훅이 한 줄로 낸다."""
+    return list(_POINTED)
 
 
 def paged(items, budget=LIMIT, expand_it=True):

@@ -42,25 +42,38 @@ def main():
         wr.log("못 넣음 세션 이름 모름")
         return 0
     items = list(wr.standing(session) or [])
+    cards = []                                      # 진행 카드의 업무 — 시작 때는 이름과 자리만(본문은 그 일을 할 때 읽기 도구로)
     label = bc.label_of(session)
     try:
         doc, _ = bc.read()
         for t in bc.tasks(doc):
             if bc.who_of(t) == label and (t.get("column") or "todo") == "doing" and t.get("work"):
-                if t["work"] not in items:
-                    items.append(t["work"])
+                if t["work"] not in items and t["work"] not in cards:
+                    cards.append(t["work"])
     except Exception:
         if PAGE == 0:
             print("[업무 룰] 보드를 못 봐 진행 카드의 업무는 못 넣었다 — 카드를 진행으로 다시 둘 때 카드 도구가 찍는다")
     if PAGE == 0:
         wr.seen(session, reset=True)
+        if cards:
+            # 2026-12-08 재권님 「니가 들고있는게 아니고 저장해서 거기를 바라보게」 · 「응 이거부터 해줘」 — 늘 하는 업무 본문은 그대로 넣고
+            # 카드 길 업무는 자리만(창구 검토 — 늘 하는 업무까지 빼면 그 세션 문맥에서 본문이 영영 빠진다)
+            print("[업무 룰 · 진행 카드] %s — 본문은 그 일을 할 때 읽기 도구(Read)로 연다(시작 글에는 안 싣는다)"
+                  % " · ".join("%s(`.claude/work/%s.md`)" % (w, w) for w in cards))
+            wr.log("자리만 %s — %s" % (session, " · ".join(cards)))
     if not items:
+        if cards:
+            return 0
         if PAGE:
             return 0
         print("[업무 룰 · %s] 늘 하는 업무 · 업무 칸 있는 진행 카드 없음 — 카드에 `--work <업무>` 를 적으면 그때 넣는다(업무 목록: %s)"
               % (session, " · ".join(wr.names())))
         return 0
     ps = wr.paged(items)
+    pts = [w for w in wr.pointed() if w not in items]
+    if PAGE == 0 and pts:
+        print("[업무 룰 · 함께] %s — 본문은 그 일을 할 때 읽기 도구(Read)로 연다(시작 글에는 안 싣는다)"
+              % " · ".join("%s(`.claude/work/%s.md`)" % (w, w) for w in pts))
     if PAGE >= len(ps):
         return 0                                    # 이 쪽에 넣을 것이 없다
     print(ps[PAGE][0])
