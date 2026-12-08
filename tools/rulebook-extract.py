@@ -48,6 +48,12 @@ OUT = os.path.join(ROOT, "projects", "data", "rulebook-docs.js")
 RULE_FILES = [("", "CLAUDE.md"), ("홀딩스", "holdings/CLAUDE.md"),
               ("화면 룰", ".claude/rules/screen.md"), ("서버 룰", ".claude/rules/server.md"),
               ("코딩 룰", ".claude/rules/code.md")]
+# 그 밖 경로 룰 파일(.claude/rules/*.md)도 읽는다 — 이름을 박지 않고 셈(12-08 rule-docs.md 가 빠져 「못 이음」 이 났다 · qa)
+# 앞에 붙는 말이 없는 파일은 「#파일 이름」 표를 단다 — 칸 글자와 안 겹쳐 「앞에 붙는 말」 로 안 잡히고, 루트 CLAUDE.md 의 "" 를 안 덮는다
+import glob as _glob
+RULE_FILES += [("#" + os.path.basename(f), os.path.relpath(f, ROOT))
+               for f in sorted(_glob.glob(os.path.join(ROOT, ".claude", "rules", "*.md")))
+               if os.path.relpath(f, ROOT) not in {r for _h, r in RULE_FILES}]
 # 근거 줄 — 이 말로 시작하는 굵은 줄을 룰 문서 전부에서 세어 sources 로(절을 박지 않는다 · 12-07)
 SOURCE_HEADS = ("근거로 쓴 원문", "검색 요약만", "확인 못 함", "바깥 원문")
 REF_COL = "그 아래 우리 절"
