@@ -84,6 +84,14 @@ a.rf:hover .rf-t{color:var(--pj-accent)}
 .rb-it>summary:hover{background:var(--pj-accent-faint)}
 .rb-it .rb-it-b{padding:0 8px 6px 2.3em;color:var(--pj-text-muted)}
 .rb-it .rb-it-b .ln-d,.rb-it .rb-it-b .ln-p{margin-top:4px}
+/* 절 본문 안 마크다운 표 — 머리 줄만 옅은 면 · 칸 줄은 한 줄 건너 아주 옅은 면 · 선 없음(흰 카드에 선을 넣지 않는다) (재권님 12-08 14:21 「응 진행해」 · 그림 temp/개발3-rbtbl-1419) */
+.rb-part .ln-tbl{overflow-x:auto}
+.rb-tbl{width:100%;border-collapse:collapse;margin:2px 0;font-size:13px;line-height:1.5;color:var(--pj-text-secondary)}
+.rb-tbl th{background:var(--pj-bg-surface);color:var(--pj-text-primary);font-weight:700;text-align:left;padding:7px 10px}
+.rb-tbl th:first-child{border-radius:var(--pj-radius-md) 0 0 var(--pj-radius-md)}
+.rb-tbl th:last-child{border-radius:0 var(--pj-radius-md) var(--pj-radius-md) 0}
+.rb-tbl td{padding:7px 10px;vertical-align:top}
+.rb-tbl tr:nth-child(even) td{background:var(--pj-bg-subtle)}
 .rb-q{color:var(--pj-text-dim)}
 .rb-hit{background:var(--pj-accent-faint);border-radius:4px}
 .rb-none{background:var(--pj-bg-card);border-radius:var(--pj-radius-md);padding:24px 14px;text-align:center;color:var(--pj-text-dim);font-size:13px;font-weight:500;margin:0 6px}
@@ -211,6 +219,11 @@ function secBody(ref) {
     let bold = false;   /* 굵게(**)가 여러 줄에 걸치면 줄마다 닫고 다음 줄에서 다시 연다 — 안 그러면 「**」 가 글자로 보인다 */
     String(s || "").replace(/\s+$/, "").split("\n").forEach(raw => {
       let t = raw.trim(); if (!t) return;
+      /* 마크다운 표 줄(「| … |」) — 칸으로 갈라 두고 이어진 줄끼리 아래 tables() 가 표 하나로 묶는다 · 「|---|」 칸 줄은 머리 줄 표시만 */
+      if (/^\|.*\|$/.test(t)) {
+        if (/^\|[\s\-:|]+\|$/.test(t)) { const o = out[out.length - 1]; if (o && o.c === "ln-t") o.head = true; return; }
+        out.push({ c: "ln-t", cells: t.slice(1, -1).split("|").map(v => hit(v.trim())[0]), h: hit(t)[1] }); on = on || out[out.length - 1].h; return;
+      }
       const was = bold; if (((t.match(/\*\*/g) || []).length) % 2) bold = !bold;
       if (was) t = t.replace(/^([-·]\s|\d+\.\s)?/, m => m + "**");
       if (bold) t += "**";
@@ -220,7 +233,17 @@ function secBody(ref) {
       else if (/^\s/.test(raw) && out.length) { const o = out[out.length - 1]; o.b += "<br>" + b; o.h = o.h || h; }
       else out.push({ c: "ln-p", b, h });
     });
-    return [out, on]; };
+    return [tables(out), on]; };
+  /* 이어진 표 줄을 표 하나로 — 칸 줄(---) 바로 위 줄이 머리 줄 · 칸 줄이 없으면 전부 칸 줄 */
+  const tables = out => { const res = [];
+    out.forEach(x => {
+      if (x.c !== "ln-t") return res.push(x);
+      const o = res[res.length - 1];
+      if (o && o.c === "ln-tbl") { o.rows.push(x); o.h = o.h || x.h; } else res.push({ c: "ln-tbl", rows: [x], h: x.h });
+    });
+    res.forEach(x => { if (x.c === "ln-tbl") x.b = `<table class="rb-tbl">` +
+      x.rows.map(r => "<tr>" + r.cells.map(v => r.head ? `<th>${v}</th>` : `<td>${v}</td>`).join("") + "</tr>").join("") + `</table>`; });
+    return res; };
   const plain = out => out.map(x => `<div class="${x.c}">${x.b}</div>`).join("");
   /* 말씀 인용 · 시각 괄호 · 「두 세션(…)」 은 한 겹 더 흐리게 — 본문 뜻이 먼저 읽히게 */
   const dim = h => h.replace(/(재권님\s*「[^」]*」[^.。]*?\))|(\((?:\d{1,2}-\d{1,2}|\d{1,2}:\d)[^)]*\))|(두 세션\([^)]*\)[^.。]*)/g, m => `<span class="rb-q">${m}</span>`);
@@ -237,7 +260,7 @@ function secBody(ref) {
         if (m && m[2]) { head = m[1] + m[2]; rest = m[3].replace(/^\s*[—-]\s*/, ""); }
         else { const t = x.b.split(/\s—\s/); head = t[0]; rest = t.slice(1).join(" — "); }
         g = { head, open: firstOpen || x.h, kids: rest ? [`<div class="ln-p">${dim(rest)}</div>`] : [] }; firstOpen = false;
-      } else if (g && x.c !== "ln-n") { g.kids.push(`<div class="${x.c}">${dim(x.b)}</div>`); g.open = g.open || x.h; }
+      } else if (g && x.c !== "ln-n") { g.kids.push(`<div class="${x.c}">${x.c === "ln-tbl" ? x.b : dim(x.b)}</div>`); g.open = g.open || x.h; }   /* 표는 흐리기를 안 건다 — 칸을 넘어 span 이 걸리면 표가 깨진다 */
       else html.push(`<div class="${x.c}">${x.b}</div>`);
     });
     close(); return html.join(""); };
