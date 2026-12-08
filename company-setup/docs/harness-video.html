@@ -145,7 +145,7 @@ details{margin-top:6px;font-size:12.5px;color:var(--pj-text-secondary)}
 <tr><td>성공은 조용히</td><td>순서 카드 「통과는 한 줄 · 걸린 것과 못 잰 것만 크게」(「일 종류별 순서 카드」 2번 원문)</td><td><span class="tag">있음</span></td></tr>
 <tr><td>경계(권한 · 범위)</td><td>settings 의 deny · 메인 가드 · 레인 섞임 막기(「개발 · 메인 자리」 · 「절대 쓰지 않는 명령」 원문)</td><td><span class="tag">있음</span></td></tr>
 <tr><td>CI 게이트</td><td>deploy-gate(검수 통과 줄 없으면 메인 안 옮김) · 시험은 「아직 안 하는 것」 ③(원문)</td><td><span class="tag">일부</span> — 시험 자동 돌림은 없음</td></tr>
-<tr><td>정기 청소 에이전트</td><td>board-stale(멈춘 카드 · 아침 한 번) · check-refs(가리키는 절이 있나) · 「문서와 코드가 갈린 곳 · 안 쓰는 코드」 를 주기로 찾는 일은 못 찾음(룰 문서에서 「청소 · 죽은 코드」 낱말로 셈 — 원칙 8 「더하기 전에 뺀다」 는 「아직 없음」)</td><td><span class="tag">없음</span></td></tr>
+<tr><td>정기 청소 에이전트</td><td>도구는 있음 — check-refs · board-stale · rulebook-extract --check · check-all · debugging/check.py · <b>저절로 부르는 자리 0</b>(board-stale 도 작업우선순위가 손으로 돌림 · 훅 · 옮기기 · launchd 셈 · qa 10:5x) · 안 쓰는 코드를 찾는 도구는 못 찾음(원칙 8 「더하기 전에 뺀다」 는 「아직 없음」 원문)</td><td><span class="tag">일부</span> — 도구 있고 저절로 안 돎</td></tr>
 <tr><td>긴 일은 진행 파일로 이어받기(앤트로픽)</td><td>보드 카드 · 밀린 목록 · 압축 뒤 훅이 열린 카드를 넣음(「받은 지시는 끝나거나 …」 원문)</td><td><span class="tag">있음</span></td></tr>
 <tr><td>모델이 좋아지면 규칙을 줄임(서튼)</td><td>규칙을 걷는 길 · 「진짜로 잡은 수」 달마다 셈은 「아직 없다」(순서 카드 절 원문)</td><td><span class="tag">없음</span></td></tr>
 </table>
@@ -155,7 +155,7 @@ details{margin-top:6px;font-size:12.5px;color:var(--pj-text-secondary)}
 <div class="card">
 <ol>
 <li><b>저장 직후 검사</b> — 자바스크립트 · 파이썬을 고친 순간 PostToolUse 훅이 「틀리는 것만」 린터를 돌려 종료 2 로 돌려보냄. 근거: 공식 문서 PostToolUse 원문 · 우리 「아직 안 하는 것」 ①. 레인 — 도구라 개념정의(룰 원문 레인 표).</li>
-<li><b>정기 청소</b> — 하루 한 번 「문서가 가리키는데 코드에 없는 것 · 안 불리는 함수 · 룰 위반 새 줄」 을 세어 카드로. 근거: 영상 12:58~13:54 · 우리 표 「없음」 줄. qa 셈으로 도구는 다섯이 이미 있고 저절로 부르는 자리만 0 — 새로 만들 것은 「부르는 자리」 하나(짐작).</li>
+<li><b>정기 청소</b> — 하루 한 번 「문서가 가리키는데 코드에 없는 것 · 안 불리는 함수 · 룰 위반 새 줄」 을 세어 카드로. 근거: 영상 12:58~13:54 · 우리 표 「일부 — 도구 있고 저절로 안 돎」 줄. qa 셈으로 도구는 다섯이 이미 있고 저절로 부르는 자리만 0 — 새로 만들 것은 「부르는 자리」 하나(짐작).</li>
 <li><b>루트 설명서를 지도로</b> — 루트에는 「어디를 보나」 표와 모든 세션 공통 몇 줄만 · 본문은 paths 룰 · 스킬로. 근거: 공식 문서 200줄 · @ 가져오기는 안 줄임 원문. 덧 — 우리 룰 책 · 총칙 기둥 넷이 이미 그 방향(12-04~07 원문).</li>
 </ol>
 <p class="note">「참고」 갈래에 넣을지는 재권님 말씀 뒤(작업우선순위 배분 글).</p>
