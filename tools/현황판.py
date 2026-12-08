@@ -389,8 +389,6 @@ def 마지막답(이름):
         끝 = "\n".join(t.strip().splitlines()[-6:])
         if cb.box_lines(끝):
             return ("box", 때)
-        if getattr(cb, "HELD_RE", None) and cb.HELD_RE.search(끝):
-            return ("box", 때)                  # 「걸린 물음 하나 … — 새로 답하실 것은 없습니다」 는 답 기다림 — 「없음」 으로 읽으면 열린 --ask 가 판에서 사라진다(qa 시뮬 12-08)
         if cb.NONE_RE.search(끝):
             return ("none", 때)
         return ("other", 때)
