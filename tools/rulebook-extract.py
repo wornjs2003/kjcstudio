@@ -183,7 +183,44 @@ def resolve(text, hint, heads, files):
             continue
         if not kids:
             body.append(l)
-    return {"file": rel, "title": raw, "body": "\n".join(body).strip("\n"), "children": kids}, line, None
+    text = "\n".join(body).strip("\n")
+    text = follow_work(text, raw, files)
+    return {"file": rel, "title": raw, "body": text, "children": kids}, line, None
+
+
+_WORK_PTR = re.compile(r"본문은 업무 파일 `\.claude/work/([^`]+)\.md`")
+
+
+def follow_work(text, title, files):
+    """절 본문에 「본문은 업무 파일 …」 가리킴이 있으면 그 업무 파일의 같은 절(같은 제목) · 「「<절>」 에서」 덩어리를 이어 붙인다 —
+    룰 책에서 옮긴 본문도 보이게(qa 12-08 17:2x 짚음 · 「고친 그 화면」 9,123 → 549자). 못 찾으면 그대로."""
+    names = list(dict.fromkeys(_WORK_PTR.findall(text)))
+    if not names:
+        return text
+    key = clean(title)
+    add = []
+    for w in names:
+        rel = ".claude/work/%s.md" % w
+        ls = files.get(rel)
+        if ls is None:
+            continue
+        cur, grab = [], False
+        for l in ls:
+            m = re.match(r"^(#{2,4})\s+(.+)$", l)
+            if m:
+                h = clean(m.group(2))
+                if grab and cur:
+                    add.append("\n".join(cur).strip("\n"))
+                    cur = []
+                grab = h.startswith(key) or ("「" in h and key[:20] in h)
+                continue
+            if grab:
+                cur.append(l)
+        if grab and cur:
+            add.append("\n".join(cur).strip("\n"))
+    if add:
+        text += "\n\n— 업무 파일에서 이어 붙임 —\n\n" + "\n\n".join(a for a in add if a)
+    return text
 
 
 def part_kinds(lines):
