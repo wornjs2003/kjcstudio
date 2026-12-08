@@ -1,0 +1,136 @@
+# -*- coding: utf-8 -*-
+# 우리말 이름: 업무 룰 셈
+"""업무 룰 — 룰은 업무 종류별 파일(.claude/work/<업무>.md)에 두고, 그 업무를 시작할 때 넣는다 (2026-12-08 재권님 「응」 ·
+「세션별 라기보다는 업무의 종류별로 여야하고 세션은 업무를 시작할때 해당업무의 룰을 읽고 시작하는 방향은 어때?」).
+
+넣는 길 둘 — ① 늘 하는 업무: 루트 CLAUDE.md 「세션 역할 분담」 표의 「늘 하는 업무」 칸 → 시작 훅(tools/hook-work-rules.py)
+             ② 카드 업무: 카드의 work 칸 → 카드 도구(tools/board-card.py)가 그 카드를 담당 세션이 진행으로 둘 때 찍는다
+업무 목록은 이 폴더의 파일 이름 한 곳이다 — 목록을 따로 두지 않는다(같은 값은 한 곳에만).
+본문은 로컬 main 판을 먼저 읽는다 — 세션 폴더가 뒤처져도 최신(「룰 문서는 폴더가 뒤처져도 최신을 읽는다」).
+"""
+import json
+import os
+import re
+import subprocess
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WORK_DIR = ".claude/work"
+LIMIT = 9700          # 한 번에 넣는 글자 한도 — 훅 글은 1만 자에서 잘린다(공식 hooks) · 머리 줄 몫을 남긴다
+SEEN = os.path.join(ROOT, "logs", "work-rules-seen.json")
+LOG = os.path.join(ROOT, "logs", "work-rules.log")
+
+
+def _git(*a):
+    try:
+        r = subprocess.run(["git", "-C", ROOT] + list(a), capture_output=True, text=True, timeout=3)
+        return r.stdout if r.returncode == 0 else None
+    except Exception:
+        return None
+
+
+def names():
+    """업무 이름 목록 — main 판 폴더와 이 폴더를 합쳐 센다. 못 읽으면 빈 목록."""
+    out = set()
+    ls = _git("ls-tree", "--name-only", "main", WORK_DIR + "/")
+    for p in (ls or "").split():
+        if p.endswith(".md"):
+            out.add(os.path.basename(p)[:-3])
+    try:
+        for f in os.listdir(os.path.join(ROOT, WORK_DIR)):
+            if f.endswith(".md"):
+                out.add(f[:-3])
+    except OSError:
+        pass
+    return sorted(out)
+
+
+def body(name):
+    """업무 파일 본문 — main 판 · 없으면 폴더 판 · 없으면 None."""
+    rel = "%s/%s.md" % (WORK_DIR, name)
+    t = _git("show", "main:" + rel)
+    if t is None:
+        try:
+            t = open(os.path.join(ROOT, rel), encoding="utf-8").read()
+        except OSError:
+            return None
+    return t
+
+
+def standing(session):
+    """세션 이름 → 늘 하는 업무 목록. 레인 표(main 판 CLAUDE.md)의 「늘 하는 업무」 칸에서 읽는다 · 못 읽으면 None."""
+    doc = _git("show", "main:CLAUDE.md")
+    if doc is None:
+        try:
+            doc = open(os.path.join(ROOT, "CLAUDE.md"), encoding="utf-8").read()
+        except OSError:
+            return None
+    col = None
+    for ln in doc.split("\n"):
+        if not ln.startswith("|"):
+            col = None if not ln.strip() else col
+            continue
+        cells = [c.strip() for c in ln.strip().strip("|").split("|")]
+        if "늘 하는 업무" in cells:
+            col = cells.index("늘 하는 업무")
+            continue
+        if col is None or len(cells) <= col:
+            continue
+        who = re.findall(r"`([^`]+)`", cells[0])
+        if session and session in who:
+            return [w.strip() for w in re.split(r"[·,]", cells[col]) if w.strip() and w.strip() not in ("—", "-")]
+    return []
+
+
+def emit(items, budget=LIMIT):
+    """업무 본문을 한도 안에서 이어 붙인 글 · 넘치면 「넘침 — Read」 줄(못 넣음을 0 으로 안 냄)."""
+    out, used = [], 0
+    for n in items:
+        b = body(n)
+        if b is None:
+            out.append("[업무 룰 · %s] 못 넣음 — 파일 없음(%s/%s.md) · 업무 이름을 확인하십시오" % (n, WORK_DIR, n))
+            continue
+        head = "[업무 룰 · %s] %s/%s.md — 이 업무를 하는 동안 따른다" % (n, WORK_DIR, n)
+        if used + len(b) + len(head) > budget:
+            out.append("[업무 룰 · %s] 넘침 — 읽기 도구(Read)로 %s/%s.md 를 여십시오" % (n, WORK_DIR, n))
+            continue
+        out.append(head + "\n" + b.strip())
+        used += len(b) + len(head)
+    return "\n\n".join(out)
+
+
+def seen(session, reset=False):
+    """이 세션이 이번 문맥에 받은 업무 목록(set) — 시작 훅이 비우고, 카드 도구가 한 업무를 한 번만 찍게."""
+    try:
+        d = json.load(open(SEEN, encoding="utf-8"))
+    except Exception:
+        d = {}
+    if reset:
+        d[session] = []
+        _save(d)
+    return set(d.get(session) or [])
+
+
+def mark(session, items):
+    try:
+        d = json.load(open(SEEN, encoding="utf-8"))
+    except Exception:
+        d = {}
+    d[session] = sorted(set(d.get(session) or []) | set(items))
+    _save(d)
+
+
+def _save(d):
+    try:
+        os.makedirs(os.path.dirname(SEEN), exist_ok=True)
+        json.dump(d, open(SEEN, "w", encoding="utf-8"), ensure_ascii=False)
+    except Exception:
+        pass
+
+
+def log(line):
+    try:
+        with open(LOG, "a", encoding="utf-8") as f:
+            f.write("%s %s\n" % (time.strftime("%Y-%m-%d %H:%M"), line))
+    except Exception:
+        pass

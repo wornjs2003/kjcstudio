@@ -363,7 +363,7 @@ def open_question(memo):
     return left
 
 
-def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=None, tag=None, kind=None):
+def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=None, tag=None, kind=None, work=None):
     """assign — 제목의 [담당] 을 바꾼다 (2026-10-02 · 개발2 가 가름). 전에는 [미배분] 카드를 받아 일해도 제목 라벨을 바꿀 길이
     없어 메모에만 담당을 적었고, 그래서 ① post-commit 이 해시를 엉뚱한 카드에 (추정)으로 적고 ② 그 세션에 다른 doing 카드가
     없으면 배정받고도 커밋 게이트에 막혔다. mine() 은 제목만 본다 — 메모의 담당 줄까지 보면 「누구 것인가」 가 두 곳이 된다."""
@@ -433,6 +433,13 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
                 t["kind"] = kind
                 t["memo"] = (t.get("memo") or "").rstrip() + "\n  %s 갈래 칸 %s → (%s)" % (now(), "(%s)" % old_k if old_k else "없음", kind)
                 moved["kind"] = kind
+        if work:
+            # 업무 칸 — 이 카드를 할 때 넣을 업무 룰(.claude/work/<업무>.md · 「업무 룰」 · 12-08)
+            old_w = t.get("work")
+            if old_w != work:
+                t["work"] = work
+                t["memo"] = (t.get("memo") or "").rstrip() + "\n  %s 업무 칸 %s → %s" % (now(), old_w or "없음", work)
+                moved["work"] = work
         if rank is not None:
             # 재권님이 정한 차례 번호 — 높음·보통·낮음(priority)과 따로 둔다. 「-」 면 지운다
             old_r = t.get("rank") or None
@@ -452,6 +459,7 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
             moved["from"], moved["to"] = t.get("column"), to_col
             t["column"] = to_col
             t["memo"] = (t.get("memo") or "").rstrip() + "\n  %s 열 %s → %s" % (now(), moved["from"], to_col)
+        moved["card"] = (t.get("text") or "", who_of(t), t.get("column"), t.get("work"))
         if line and line.startswith(("묻는 중:", "답:", "뒤에 진행:")):
             # 물음 · 답은 그 카드 담당 세션이 적는다 — 남의 카드에 물음을 걸면 그 세션 줄이 「답 기다림」 이 된다(qa 2026-10-14)
             mine_label = label_of(session_name())
@@ -482,6 +490,7 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
           ("· 순번 %s" % (moved["rank"] or "지움")) if "rank" in moved else "")
     if "hint" in moved:
         print("  " + moved["hint"])
+    return moved.get("card")
 
 
 def cmd_new(text, line, todo):
@@ -719,7 +728,7 @@ def cmd_merged(dry):
 
 KNOWN_FLAGS = {"--force", "--label", "--help", "--mine", "--gate", "--measuring-list", "--commit", "--merged", "--dry", "--new",
                "--todo", "--measured", "--ask", "--answer", "--after", "--measuring", "--sub", "--rank", "--tag", "--title",
-               "--assign", "--done", "--doing", "--review", "--done-when", "--kind", "--revert", "--check", "--check-run"}
+               "--assign", "--done", "--doing", "--review", "--done-when", "--kind", "--revert", "--check", "--check-run", "--work"}
 KINDS = ("가", "나", "다")   # 「일은 셋으로 가른다」 — 묻지 않음 · 하고 보인다 · 먼저 묻는다
 
 
@@ -766,7 +775,7 @@ def main(argv):
             sys.exit("--check 는 --ask 와 함께 씁니다 — 재권님 손일 물음에 「됐나 재는 명령」 을 붙이는 자리")
     key = argv[0]
     line = argv[1] if len(argv) > 1 and not argv[1].startswith("--") else ""
-    sub = done = column = assign = title = rank = tag = kind = None
+    sub = done = column = assign = title = rank = tag = kind = work = None
     if "--measured" in argv:
         argv = [a for a in argv if a != "--measured"]
         if line:
@@ -808,6 +817,12 @@ def main(argv):
             kind = (argv[i + 1] if i + 1 < len(argv) else "").strip().strip("()")
             if kind not in KINDS:
                 sys.exit("--kind 는 가 · 나 · 다 중 하나(「일은 셋으로 가른다」)")
+        if x == "--work":
+            work = (argv[i + 1] if i + 1 < len(argv) else "").strip()
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            import work_rules
+            if work not in work_rules.names():
+                sys.exit("--work 는 업무 이름 하나 — %s (.claude/work/<업무>.md)" % " · ".join(work_rules.names()))
         if x == "--title":
             title = argv[i + 1] if i + 1 < len(argv) else ""
         if x == "--assign":
@@ -825,15 +840,34 @@ def main(argv):
         line = ""
     if title and line == title:
         line = ""
-    if (rank is not None and line == argv[argv.index("--rank") + 1]) or (tag and line == tag) or (kind and line.strip("()") == kind):
+    if (rank is not None and line == argv[argv.index("--rank") + 1]) or (tag and line == tag) or (kind and line.strip("()") == kind) or (work and line == work):
         line = ""
     try:
-        cmd_note(key, line, sub, done, column, assign, title, rank, tag, kind)
+        card = cmd_note(key, line, sub, done, column, assign, title, rank, tag, kind, work)
+        work_rules_out(card)
         if check:
             cmd_note(key, CHECK_HEAD + check, None, None)
     except Unseen as e:
         sys.exit("보드를 못 봤다: %s" % e)
     return 0
+
+
+def work_rules_out(card):
+    """카드를 담당 세션이 진행으로 둔 때 그 업무 룰 본문을 찍는다 — 도구 출력이 세션 문맥에 든다(「업무 룰」 · 12-08).
+    남의 카드를 만질 때(작업우선순위 · 창구의 --assign · --doing)는 안 찍는다 · 한 문맥에 업무마다 한 번(시작 훅이 비움)."""
+    if not card:
+        return
+    _text, who, col, work = card
+    me = session_name()
+    if not work or col != "doing" or not me or who != label_of(me):
+        return
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import work_rules
+    if work in work_rules.seen(me):
+        return
+    print(work_rules.emit([work]))
+    work_rules.mark(me, [work])
+    work_rules.log("카드 도구 넣음 %s — %s" % (me, work))
 
 
 CHECK_HEAD = "재는 명령: "

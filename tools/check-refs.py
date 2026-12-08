@@ -28,7 +28,7 @@ if hasattr(sys.stdout, "reconfigure"):
 PATTERNS = ["CLAUDE.md", "*/CLAUDE.md", "*/*/CLAUDE.md",
             ".claude/skills/*/SKILL.md",
             # 2026-11-24 루트에서 옮긴 절 — 경로 조건 룰 파일 · 기록 문서(그쪽 절을 가리켜도 실재로 센다)
-            ".claude/rules/*.md", ".claude/rule-history.md",
+            ".claude/rules/*.md", ".claude/rule-history.md", ".claude/work/*.md",
             # 2026-12-08 창구 절차서 — 루트 절을 「…」 로 많이 가리킨다 · 절을 옮기면 그 가리킴이 낡는다(창구 검토 · 하네스 ②)
             ".claude/commands/*.md"]
 # 워크트리는 같은 파일의 사본이라 두 번 세어진다.
