@@ -73,6 +73,18 @@ def box_lines(t):
     return out
 
 
+def check_run():
+    """이 세션의 열린 손일 물음을 「재는 명령」 으로 재서 닫는다 — tools/board-card.py --check-run 한 곳(2026-12-08 재권님 「응」).
+    닫은 카드 이름 목록 · 못 돌면 빈 목록(막지 않는다)."""
+    import subprocess
+    try:
+        r = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "board-card.py"), "--check-run"],
+                           capture_output=True, text=True, timeout=8)
+        return [l.split("—", 1)[1].strip()[:30] for l in r.stdout.splitlines() if l.strip().startswith("닫음")]
+    except Exception:
+        return []
+
+
 def held_lines(t, boxed=True):
     """「답 기다림(HH:MM …)」 줄들 — boxed 면 위 줄이 「────」 이고 아래 몇 줄 안에 「────」 가 있는 것만."""
     L = [l.strip() for l in FENCE.sub("", t).splitlines() if l.strip()]
@@ -300,6 +312,10 @@ def main():
     text = data.get("last_assistant_message") or last_text(data.get("transcript_path") or "")
     why = judge(text or "")
     notes = []
+    closed = check_run()
+    if closed:
+        notes.append("재권님 손일 물음이 재는 명령으로 닫혔습니다(" + " · ".join(closed) + ") — 다음 답부터 그 물음은 「답 기다림」 에서 뺍니다"
+                     "(「걸린 물음을 그대로 다시 쓰지 않는다」 3번 아래 손일 줄)")
     if REPEAT_MODE != "off":
         try:
             rep = repeated(text or "", data.get("transcript_path") or "")
