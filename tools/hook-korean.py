@@ -137,10 +137,10 @@ def turn_texts(path):
     return texts
 
 
-def _key(t):
-    """hook-korean-early.py 의 key() 와 같은 셈 — 앞뒤 공백 뺀 글의 해시 16자리."""
+def _key(t, path=""):
+    """hook-korean-early.py 의 key() 와 같은 셈 — 세션 기록 경로 + 앞뒤 공백 뺀 글의 해시 16자리."""
     import hashlib
-    return hashlib.sha1(t.strip().encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha1((path + "\n" + t.strip()).encode("utf-8")).hexdigest()[:16]
 
 
 def _early_seen():
@@ -170,7 +170,7 @@ def main():
         texts.append(last)
     early = _early_seen()
     for t in texts:
-        if t.strip() != last and _key(t) in early:
+        if t.strip() != last and _key(t, data.get("transcript_path") or "") in early:
             continue                              # 도구 호출 전 훅(hook-korean-early.py)이 이미 잡은 중간 안내 — 다시 쓰게 하면 두 번 보인다(12-08)
         why = judge(t)
         if why:

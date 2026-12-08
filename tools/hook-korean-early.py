@@ -7,7 +7,7 @@
 재권님 화면에 같은 이야기가 두 번 보였다(12-08 막힌 20번 중 한국어 12 · 거의 다 중간 안내). 글은 이미 화면에 나갔으므로
 보이기 전에 막을 수는 없다 — 대신 **첫 영어 줄에서 바로 알려 뒤 안내를 한국어로 쓰게 하고, 잡은 줄은 답 끝 훅이 다시 안 센다.**
 
-    look(기본)  알리기만(systemMessage) · 잡은 줄을 logs/korean-early.json 에 적음
+    look(기본)  알리기만(additionalContext — 세션에 닿는다 · 도구는 그대로 돈다) · 잡은 줄을 logs/korean-early.json 에 적음
     block      그 도구 호출을 한 번 막고 「다시 쓰지 말고 이 도구를 그대로 다시 부르고 다음 안내부터 한국어」 — 같은 글은 한 번만 막는다
 
 셈은 hook-korean.py 의 judge() 를 가져다 쓴다(두 벌 안 둠). 세는 것은 호출 앞의 세션 글뿐이다 — 도구 입력(세션 간 메시지 본문 · 명령)은 안 센다. 못 읽으면 조용히 지나간다(막지 않는다).
@@ -35,9 +35,9 @@ def _korean():
     return m
 
 
-def key(text):
-    """잡은 줄의 열쇠 — 앞뒤 공백을 뺀 글의 해시(답 끝 훅이 같은 셈으로 찾는다)."""
-    return hashlib.sha1(text.strip().encode("utf-8")).hexdigest()[:16]
+def key(text, path=""):
+    """잡은 줄의 열쇠 — 세션 기록 경로 + 앞뒤 공백을 뺀 글의 해시(답 끝 훅이 같은 셈으로 찾는다 · 세션마다 가름 — qa 12-08)."""
+    return hashlib.sha1((path + "\n" + text.strip()).encode("utf-8")).hexdigest()[:16]
 
 
 def load_seen():
@@ -92,13 +92,14 @@ def main():
         return 0
     try:
         kh = _korean()
-        texts = last_interim(kh, data.get("transcript_path") or "")
+        path = data.get("transcript_path") or ""
+        texts = last_interim(kh, path)
     except Exception:
         return 0
     seen = load_seen()
     hits = []
     for t in texts:
-        k = key(t)
+        k = key(t, path)
         if k in seen:
             continue
         why = kh.judge(t)
@@ -118,7 +119,10 @@ def main():
                                                  "permissionDecisionReason": msg + " 이 도구는 같은 명령 · 같은 인자 그대로 다시 부르십시오 — 다른 명령으로 돌지 않습니다(반쯤 간 일이 굳지 않게 · 창구 검토)."}},
                          ensure_ascii=False))
     else:
-        print(json.dumps({"systemMessage": msg}, ensure_ascii=False))
+        # 알리기만도 세션에 닿게 additionalContext 로 — systemMessage 는 모델에 안 닿는다(qa 헤드리스 잼 12-08).
+        # 안 닿으면 세션은 모르고 답 끝 훅도 이 줄을 건너뛰어 영어가 어디서도 안 걸린다
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": msg}},
+                         ensure_ascii=False))
     return 0
 
 
