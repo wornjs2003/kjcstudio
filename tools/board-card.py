@@ -440,10 +440,15 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
                 t["rank"] = rank or None
                 t["memo"] = (t.get("memo") or "").rstrip() + "\n  %s 순번 %s → %s" % (now(), old_r if old_r else "없음", rank if rank else "없음")
                 moved["rank"] = rank
-        if column and t.get("column") != column:
-            moved["from"], moved["to"] = t.get("column"), column
-            t["column"] = column
-            t["memo"] = (t.get("memo") or "").rstrip() + "\n  %s 열 %s → %s" % (now(), moved["from"], column)
+        # 끝난 카드에 물음을 적으면 doing 으로 되돌린다 (2026-12-08) — 현황판은 done 카드의 물음을 안 본다.
+        # 그날 커밋 훅이 카드를 done 으로 옮긴 바로 뒤 --ask 를 적어 재권님께 물음이 안 보였다(13:41 → 14:2x 재권님이 찾으심)
+        to_col = column
+        if not to_col and line and line.startswith("묻는 중:") and t.get("column") == "done":
+            to_col = "doing"
+        if to_col and t.get("column") != to_col:
+            moved["from"], moved["to"] = t.get("column"), to_col
+            t["column"] = to_col
+            t["memo"] = (t.get("memo") or "").rstrip() + "\n  %s 열 %s → %s" % (now(), moved["from"], to_col)
         if line and line.startswith(("묻는 중:", "답:", "뒤에 진행:")):
             # 물음 · 답은 그 카드 담당 세션이 적는다 — 남의 카드에 물음을 걸면 그 세션 줄이 「답 기다림」 이 된다(qa 2026-10-14)
             mine_label = label_of(session_name())
