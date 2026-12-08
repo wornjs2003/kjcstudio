@@ -136,6 +136,18 @@ def idle_line(root, bc, n, how, sid):
         pass
 
 
+def left_cards(root, bc, doc, label):
+    """이어 갈 카드 — 셈은 이어 가기 훅(tools/hook-keep-going.py)의 left_cards 한 곳(기다림 · 뒤에 진행 · 홀딩은 안 셈). 못 읽으면 빈 목록."""
+    import importlib.util
+    try:
+        spec = importlib.util.spec_from_file_location("keep_going", os.path.join(root, "tools", "hook-keep-going.py"))
+        kg = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(kg)
+        return kg.left_cards(bc, doc, label)
+    except Exception:
+        return []
+
+
 def open_work(root, src="", sid=""):
     """압축 · /clear 뒤 그 세션의 열린 일을 보드에서 넣는다 — 「받은 지시는 끝나거나 재권님이 거두실 때까지 보드에 살아 있다」
     (2026-11-11 지시 「응 만들어」). 압축 요약을 세션이 잘 쓰는 것에 기대지 않는다 — 카드가 원천이다.
@@ -177,9 +189,10 @@ def open_work(root, src="", sid=""):
             ls = [x for x in memo.split("\n") if x.strip()]
             if col == "todo" and ls and "뒤에 진행:" in ls[-1]:
                 after.append("%s — %s" % (title[:50], ls[-1].split("뒤에 진행:", 1)[1].strip()))
-    doing = [r for r in rows if r.startswith("doing")]
-    if src in ("clear", "compact") and doing:
-        idle_line(root, bc, len(doing), src, sid)
+    if src in ("clear", "compact"):
+        left = left_cards(root, bc, doc, label)
+        if left:
+            idle_line(root, bc, len(left), src, sid)
     print("[열린 일 · %s] 보드에서 읽음 — 하던 일과 걸린 물음을 이것으로 잇는다" % label)
     for c in closed:
         print("  · /clear 청함 물음을 닫음(답: 쳤음) — 카드 「%s」" % c)
