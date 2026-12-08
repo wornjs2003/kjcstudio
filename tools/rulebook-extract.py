@@ -32,6 +32,7 @@
     python3 tools/rulebook-extract.py --check    쓰지 않고 견준다 — 0 같음 · 1 낡음(다시 뽑으십시오) · 2 못 셈
 """
 import json
+import subprocess
 import os
 import re
 import sys
@@ -332,11 +333,38 @@ def build():
             if any(bare.startswith(h) for h in SOURCE_HEADS):
                 own = max((h for h in heads if h[0] == rel and h[1] < i), key=lambda h: h[1], default=None)
                 sources.append({"file": rel, "section": own[3] if own else None, "text": t.strip()})
+    refs, w5 = ref_docs()
+    if w5:
+        why["참고"] = w5
     body = json.dumps({"source": "CLAUDE.md", "docs": docs, "sections": sections, "sources": sources,
-                       "cards": {"section": CARD_SECTION, "list": cards} if cards else None}, ensure_ascii=False, indent=1)
+                       "cards": {"section": CARD_SECTION, "list": cards} if cards else None,
+                       "referenceDocs": refs}, ensure_ascii=False, indent=1)   # 이름 — docs[].refs(칸 가리킴)와 갈라 둠(qa 12-08)
     text = ("/* tools/rulebook-extract.py 가 룰 문서(CLAUDE.md)에서 뽑는다 — 손으로 고치지 않는다 · 룰 문서를 고쳤으면 다시 뽑는다 */\n"
             "const RULEBOOK_DOCS = " + body + ";\n")
     return text, docs, why
+
+
+
+REFS = os.path.join(ROOT, "data", "rulebook-refs.json")
+
+
+def ref_docs():
+    """룰 책 맨 아래 「참고」 갈래 — data/rulebook-refs.json 한 곳(2026-12-08 재권님 「룰책 맨 하위에 참고 라고 만들고」).
+    → ({"title": 갈래 이름, "list": [{title, path, what, added, said, exists}]}, 못 읽은 까닭 | None) — 데이터에서는 RULEBOOK_DOCS.referenceDocs.
+    파일이 저장소에 커밋돼 있지 않으면 빼지 않고 exists=false · 목록을 못 읽으면 list=null · why."""
+    try:
+        with open(REFS, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError) as e:
+        why = "참고 목록 못 읽음 — %s" % type(e).__name__
+        return {"title": "참고", "list": None, "why": why}, why      # 「참고 없음」 과 「못 읽음」 을 화면이 가르게(qa 12-08)
+    tracked = set(subprocess.run(["git", "-C", ROOT, "ls-files"], capture_output=True, text=True).stdout.splitlines())
+    out = []
+    for x in d.get("참고") or []:
+        path = (x.get("주소") or "").lstrip("/")
+        out.append({"title": x.get("제목", ""), "path": path, "what": x.get("무엇", ""), "added": x.get("넣은 날", ""),
+                    "said": x.get("말씀", ""), "exists": bool(path) and path in tracked})   # 커밋된 파일만 — 메인에 갈 것(qa 12-08)
+    return {"title": "참고", "list": out}, None
 
 
 def main():

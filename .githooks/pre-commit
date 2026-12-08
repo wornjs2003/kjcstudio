@@ -99,6 +99,32 @@ elif [ -f "$RULES" ]; then
 fi
 
 
+# ── 린터 — 더해진 줄만 · 틀리는 것만 · 막지 않음 (2026-12-08 재권님 「린터설치하자」 · 「총칙 — 코딩 기본」 ①) ──
+# 셈은 tools/lint-added.py 한 곳 — 창구 기계 검사도 같은 도구를 부른다. 린터가 없으면 「못 잼」 으로 알리고 지나간다.
+LINT="$(git rev-parse --show-toplevel 2>/dev/null)/tools/lint-added.py"
+if [ -f "$LINT" ] && [ -n "$PY" ]; then
+  lint_out=$("$PY" "$LINT" 2>&1)
+  lint_code=$?
+  if [ "$lint_code" != "0" ]; then                # 0(걸림 0 · 대상 없음)은 조용히 — 그 글은 창구 기계 검사가 읽는다
+    echo ""
+    echo "  ── 린터 (커밋은 계속합니다) ──"
+    printf '%s\n' "$lint_out" | sed 's/^/  /'
+    echo ""
+  fi
+fi
+
+# ── 룰 문서 문장 대조 — 꼴 고침인가 뜻 고침 후보인가 · 막지 않음 (2026-12-08 「룰 문서에 들어간 글은 「응」 하신 문안과 대 본다」 3번) ──
+SENT="$(git rev-parse --show-toplevel 2>/dev/null)/tools/rule-sentences.py"
+if [ -f "$SENT" ] && [ -n "$PY" ]; then
+  sent_out=$("$PY" "$SENT" 2>&1)
+  if [ "$?" != "0" ]; then
+    echo ""
+    echo "  ── 룰 문서 문장 대조 (커밋은 계속합니다 · 꼴 고침이라 적은 커밋이면 뜻이 바뀌지 않았나 보십시오) ──"
+    printf '%s\n' "$sent_out" | sed 's/^/  /'
+    echo ""
+  fi
+fi
+
 # ── 거는 쪽이 둘 이상인 파일 (2026-10-01 지시 「같이쓴다」) ──────────────
 #
 # 다른 구역 화면이 거는 파일(CSS 링크 · script src · JS import)은 그 구역 전용이 아니다. 그런 파일이 이 커밋에
