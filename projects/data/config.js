@@ -128,5 +128,8 @@ const RULEBOOK_PROJECTS = [
   { id: "dbg",         parent: null,   title: "Debugging" },
   { id: "aiw",         parent: null,   title: "AI Work" },
   { id: "srv",         parent: null,   title: "서버 — 받기 · 알림" },
-  { id: "tool",        parent: null,   title: "도구 · 훅 · 룰" }
+  { id: "tool",        parent: null,   title: "도구 · 훅 · 룰" },
+  /* 맨 아래 — 룰이 아니라 룰을 만들 때 대 본 문서(재권님 12-08 09:40 「룰책 맨 하위에 참고 라고 만들고 거기에 이거 넣어놔」).
+     목록은 data/rulebook-refs.json 한 곳 → RULEBOOK_DOCS.referenceDocs 로 뽑혀 온다. 여기 베끼지 않는다. */
+  { id: "ref",         parent: null,   title: "참고",  refs: true }
 ];
