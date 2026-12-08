@@ -137,6 +137,23 @@ def turn_texts(path):
     return texts
 
 
+def _key(t):
+    """hook-korean-early.py 의 key() 와 같은 셈 — 앞뒤 공백 뺀 글의 해시 16자리."""
+    import hashlib
+    return hashlib.sha1(t.strip().encode("utf-8")).hexdigest()[:16]
+
+
+def _early_seen():
+    """도구 호출 전 훅이 잡은 줄 열쇠들 — 못 읽으면 빈 것(그러면 지금처럼 다 센다)."""
+    try:
+        p = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "logs", "korean-early.json")
+        with open(p, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def main():
     try:
         data = json.load(sys.stdin)
@@ -151,7 +168,10 @@ def main():
     last = (data.get("last_assistant_message") or "").strip()
     if last and last not in [t.strip() for t in texts]:
         texts.append(last)
+    early = _early_seen()
     for t in texts:
+        if t.strip() != last and _key(t) in early:
+            continue                              # 도구 호출 전 훅(hook-korean-early.py)이 이미 잡은 중간 안내 — 다시 쓰게 하면 두 번 보인다(12-08)
         why = judge(t)
         if why:
             hits.append("  · %s — 「%s…」" % (why, t.strip().replace("\n", " ")[:50]))
