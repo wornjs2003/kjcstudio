@@ -52,7 +52,7 @@ RULE_FILES = [("", "CLAUDE.md"), ("홀딩스", "holdings/CLAUDE.md"),
 # 앞에 붙는 말이 없는 파일은 「#파일 이름」 표를 단다 — 칸 글자와 안 겹쳐 「앞에 붙는 말」 로 안 잡히고, 루트 CLAUDE.md 의 "" 를 안 덮는다
 import glob as _glob
 RULE_FILES += [("#" + os.path.basename(f), os.path.relpath(f, ROOT))
-               for f in sorted(_glob.glob(os.path.join(ROOT, ".claude", "rules", "*.md")) + _glob.glob(os.path.join(ROOT, ".claude", "work", "*.md")))
+               for f in sorted(_glob.glob(os.path.join(ROOT, ".claude", "rules", "*.md")) + _glob.glob(os.path.join(ROOT, ".claude", "work", "*.md")) + _glob.glob(os.path.join(ROOT, ".claude", "playbook", "*.md")))
                if os.path.relpath(f, ROOT) not in {r for _h, r in RULE_FILES}]
 # 근거 줄 — 이 말로 시작하는 굵은 줄을 룰 문서 전부에서 세어 sources 로(절을 박지 않는다 · 12-07)
 SOURCE_HEADS = ("근거로 쓴 원문", "검색 요약만", "확인 못 함", "바깥 원문")
@@ -188,7 +188,7 @@ def resolve(text, hint, heads, files):
     return {"file": rel, "title": raw, "body": text, "children": kids}, line, None
 
 
-_WORK_PTR = re.compile(r"본문은 업무 파일 `\.claude/work/([^`]+)\.md`")
+_WORK_PTR = re.compile(r"본문은 (?:업무 파일|플레이북) `\.claude/(work|playbook)/([^`]+)\.md`")   # 플레이북(12-08 루트를 지도로)도 같은 꼴
 
 
 def follow_work(text, title, files):
@@ -199,8 +199,8 @@ def follow_work(text, title, files):
         return text
     key = clean(title)
     add = []
-    for w in names:
-        rel = ".claude/work/%s.md" % w
+    for d, w in names:
+        rel = ".claude/%s/%s.md" % (d, w)
         ls = files.get(rel)
         if ls is None:
             continue
@@ -219,7 +219,7 @@ def follow_work(text, title, files):
         if grab and cur:
             add.append("\n".join(cur).strip("\n"))
     if add:
-        text += "\n\n— 업무 파일에서 이어 붙임 —\n\n" + "\n\n".join(a for a in add if a)
+        text += "\n\n— 업무 파일 · 플레이북에서 이어 붙임 —\n\n" + "\n\n".join(a for a in add if a)
     return text
 
 
