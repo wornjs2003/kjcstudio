@@ -2,7 +2,7 @@
 # 우리말 이름: 규칙 검사 — 룰 문서 「총칙」 표 · 룰 책이 이 이름으로 부른다(이 줄이 대응의 한 곳 · 2026-12-07)
 """저장소 룰 중 **기계가 볼 수 있는 것**을 한 번에 센다.
 
-`CLAUDE.md` 의 「아직 검사가 없는 룰」 표에 적혀 있던 것들이다. 검사 방법은
+`.claude/rules/rule-docs.md` 의 「아직 검사가 없는 룰」 표(12-08 루트에서 옮김)에 적혀 있던 것들이다. 검사 방법은
 적혀 있었는데 **돌리는 사람이 없어서 안 돌았다.** 2026-09-22 에 재권님이
 「룰 안지키는거 감시안함?」 하고 물으셔서 만들었다.
 
@@ -1039,7 +1039,7 @@ def main():
                 print("%s\t%s" % (t, f))
         return 0
     verbose = "--verbose" in sys.argv or "-v" in sys.argv
-    print("룰 검사 — CLAUDE.md 「아직 검사가 없는 룰」 을 한 번에 센다")
+    print("룰 검사 — 「아직 검사가 없는 룰」(.claude/rules/rule-docs.md) 을 한 번에 센다")
     print("=" * 66)
 
     bad_total, look_total, unmeasured = 0, 0, []
