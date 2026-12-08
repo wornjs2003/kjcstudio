@@ -48,17 +48,23 @@ def where(reason):
     try:
         import glob, os, re
         here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        heads = []
+        heads = []      # (찾을 글, 파일, 그 글을 품은 절 제목) — 절 제목과 절 안 굵은 줄(「주소는 백틱으로 감싼다」 같은 · qa 18:11 짚음) 둘 다
+        norm = lambda t: t.strip().replace("`", "").replace("**", "")
         for f in sorted(glob.glob(os.path.join(here, ".claude", "playbook", "*.md"))):
+            rel, sec = os.path.relpath(f, here), ""
             for ln in open(f, encoding="utf-8"):
                 if ln.startswith("#"):
-                    heads.append((ln.lstrip("#").strip().replace("`", "").replace("**", ""), os.path.relpath(f, here)))
+                    sec = norm(ln.lstrip("#"))
+                    heads.append((sec, rel, sec))
+                elif ln.startswith("**") and sec:
+                    heads.append((norm(ln), rel, sec))
         out = []
         for q in re.findall(r"「([^」]{4,})」", reason):
             q = q.replace("`", "").strip()
-            for h, f in heads:
-                if h.startswith(q) and (f, q) not in out:
-                    out.append((f, q))
+            for h, f, sec in heads:
+                name = sec if h != sec else q
+                if h.startswith(q) and (f, name) not in out:
+                    out.append((f, name))
                     break
         return "".join("\n본문 — `%s` 「%s」 를 읽기 도구(Read)로 여십시오." % (f, q) for f, q in out[:2])
     except Exception:
