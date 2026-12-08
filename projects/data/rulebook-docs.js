@@ -1843,7 +1843,7 @@ const RULEBOOK_DOCS = {
    {
     "title": "윤비서 영상 — 우리 구조와 대조",
     "path": "company-setup/docs/yoon-video.html",
-    "what": "영상(하네스 · 다 됐다는 거짓말 · 피스택 · 코드 슬롭) 정리와 우리 룰 · 구조 대조 — 시황분석 12-07",
+    "what": "토스 PO 출신 윤비서 영상 한 편 정리와 우리 구조 대조 — 시황분석 12-07",
     "added": "2026-12-08",
     "said": "문서 — http://localhost:8771/temp/시황분석-윤비서.html - 룰책 맨 하위에 참고 라고 만들고 거기에 이거 넣어놔(12-08 09:40 · 작업우선순위 창)",
     "exists": true
