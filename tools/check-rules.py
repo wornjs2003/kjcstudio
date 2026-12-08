@@ -938,7 +938,7 @@ def c_broad_except():
     if ad is None:
         raise RuntimeError("git 으로 더해진 줄을 못 읽음")
     what, got = ad
-    hits, n = [], len(walk(".py", ".js"))          # 대상은 룰이 걸리는 파일 수 — 더해진 줄이 없는 커밋도 「0 · 못 쟀다」 가 아니게(늦게 여는 날 갈래와 같은 꼴)
+    hits, n = [], sum(1 for _ in walk(".py", ".js"))          # 대상은 룰이 걸리는 파일 수 — 더해진 줄이 없는 커밋도 「0 · 못 쟀다」 가 아니게(늦게 여는 날 갈래와 같은 꼴)
     for p, rows in sorted(got.items()):
         if "/vendor/" in "/" + p:
             continue
@@ -1001,7 +1001,7 @@ def c_long_new_func():
     if ad is None:
         raise RuntimeError("git 으로 더해진 줄을 못 읽음")
     what, got = ad
-    hits, n = [], len(walk(".py", ".js"))
+    hits, n = [], sum(1 for _ in walk(".py", ".js"))
     for p, rows in sorted(got.items()):
         if "/vendor/" in "/" + p or not os.path.isfile(os.path.join(ROOT, p)):
             continue
