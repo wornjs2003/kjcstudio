@@ -237,12 +237,15 @@ def repeated(text, path):
         q = norm(question_of(l))
         if not q:
             continue
-        seen = sum(1 for p in pn if p and (p == q or (len(q) >= 20 and q in p)))
+        seen = sum(1 for p in pn if p and p == q)       # 막는 셈은 문안대로 「공백 · 기호를 뺀 글이 같음」 만(작업우선순위 대조 12-08 — 「안에 듦」 은 문안 밖이었다)
+        inside = sum(1 for p in pn if p and p != q and len(q) >= 20 and q in p)
         if kind == "메시지":
             if SHORT.search(l):
                 return "다른 세션 메시지 · 작업 알림 턴에 짧은 꼴을 냈습니다", l
             if seen:
                 return "다른 세션 메시지 · 작업 알림 턴에 앞서 여쭌 물음을 다시 냈습니다", l
+            if inside:
+                notes_out.append(l)                         # 앞 ▶ 안에 든 글 — 알리기만
         else:
             if not SHORT.search(l) and seen:
                 notes_out.append(l)                         # 말씀 턴 통째는 알리기만 — 「고쳐」 뒤 같은 화면 물음을 다시 내는 것과 못 가른다(qa 시뮬 12-08 ②)
