@@ -420,6 +420,9 @@ Cloudflare 는 origin 의 `Cache-Control` 이 그 설정보다 **짧으면 덮�
 「같은 범위를 두 번 보면 확인이 아니다」 가 된다.
 
     git show --name-only --format= <해시>                                 파일 목록이 검수 요청 · 지시와 맞나 (남의 것 · 미커밋 섞임)
+        구역으로 대 본다(2026-12-08 「개발팀 안에서는 폴더를 가르지 않는다」) — 그 카드가 든 구역(홀딩스+보드 · Insight · 루트 화면 · 엔진) ↔ 파일 구역.
+        보낸 세션이 어느 폴더 담당이었나로 대지 않는다 · 한 커밋에 구역 둘이면 커밋 전 훅이 이미 막았어야 한다(걸렸으면 돌려보냄).
+        따로 둔 자리(서버 코드 holdings/server · launchd · 룰 문서 · 도구 · 훅)를 그 자리 밖 세션 카드가 담았으면 검수 요청에 「봐야 할 자리 — 따로 둔 자리」 한 줄(막지 않음)
     git show <해시> -- '*.js' '*.css' '*.html' | grep '^+' | grep -cE '#[0-9a-fA-F]{3,6}\b|rgb\('   더한 줄 색 박힘 — 0 이어야 한다
     git merge-base --is-ancestor staging <해시> && echo 예                 올리기 직전 staging 을 받았나
     python3 tools/check-rules.py ; echo $?                                 종료 0 — 파이프 뒤에서 읽지 않는다
