@@ -6,7 +6,8 @@
 
 어떻게 견주나 — 고치기 전후 문서의 **낱말 모음**을 견준다. 줄 바꿈 · 줄 차례 · 번호 · 굵게 · 목록 표시 · 들여쓰기 ·
 덩어리 머리 낱말(덩어리 표에서 읽음 — 박지 않음)은 뺀다. 그래서 줄을 옮기거나 문단을 번호 줄로 쪼개도 「같음」 이고,
-낱말 하나라도 빠지거나 새로 생기면 「뜻 고침 후보」 다. 한 줄 안에서 낱말 차례만 바뀐 것은 못 본다(「못 본다」 · 드물다).
+낱말 하나라도 빠지거나 새로 생기면 「뜻 고침 후보」 다. 절마다 따로 세고, 커밋 안 룰 문서끼리 절을 옮긴 것은 꼴 고침이다. 한 절 안에서 낱말을 옮겨 뜻이 뒤집힌 것(「안」 을 한 문장에서 빼 같은 절 다른 문장에)은 못 본다.
+qa 시뮬(12-08 09:39) — 꼴 고침 여섯 · 후보 둘 맞음 · 11-24 뒤 룰 커밋 39 재생에서 띄어쓰기 · 기호만 바뀐 헛걸림 0 · 짚은 넷(머리 낱말 본문 지움 · 문서 사이 옮김 · 문서 통째 셈 둘)은 고침.
 
 범위 — 룰 문서 셈은 `tools/hook-rule-sync.py` 의 NAMES · RULE_DIRS 한 곳(이름이 CLAUDE.md · SKILL.md 인 것 + .claude/rules/*.md).
 
@@ -71,13 +72,43 @@ def heads():
         return []
 
 
+WORD = re.compile(r"[0-9A-Za-z가-힣ㄱ-ㅎ_./:-]+")
+
+
 def words(t, hw):
-    t = re.sub(r"^\s*(?:[-*+]|\d+(?:-\d+)?\.)\s+", " ", t, flags=re.M)       # 목록 · 번호 표시
-    for w in hw:
-        t = t.replace(w, " ")
-    t = re.sub(r"[*#>|`]", " ", t)                                            # 굵게 · 제목 · 인용 · 표 · 백틱
-    ws = (w.strip(".:/-") for w in re.findall(r"[0-9A-Za-z가-힣ㄱ-ㅎ_./:-]+", t))   # 끝 마침표 · 쌍점은 낱말이 아니다
-    return collections.Counter(w for w in ws if w)
+    """낱말 모음. 머리 낱말은 줄 맨 앞(목록 · 굵게 표시 뒤)일 때만 뺀다 — 본문의 「그날」 · 「잰 것」 은 낱말이다 ·
+    쉼표 같은 기호가 끼어도 낱말 차례로 맞춘다(qa 시뮬 12-08)."""
+    heads_w = sorted((tuple(WORD.findall(w)) for w in hw), key=len, reverse=True)
+    c = collections.Counter()
+    for line in t.split("\n"):
+        line = re.sub(r"^\s*(?:[-*+]|\d+(?:-\d+)?\.)\s+", " ", line)        # 목록 · 번호 표시
+        line = re.sub(r"[*#>|`]", " ", line)                                  # 굵게 · 제목 · 인용 · 표 · 백틱
+        ws = [w.strip(".:/-") for w in WORD.findall(line)]                    # 끝 마침표 · 쌍점은 낱말이 아니다
+        ws = [w for w in ws if w]
+        for h in heads_w:
+            if h and tuple(ws[:len(h)]) == h:
+                ws = ws[len(h):]
+                break
+        c.update(ws)
+    return c
+
+
+HEAD_LINE = re.compile(r"^#{1,6}\s+(.+?)\s*$")
+
+
+def sections(t, hw):
+    """{절 제목: 낱말 모음} — 절마다 따로 센다. 문서 통째로 세면 「안」 을 한 문장에서 빼 다른 절에 넣어도 같음이 된다(qa 시뮬 12-08).
+    한 절 안에서 줄 · 덩어리 차례를 바꾸는 것은 그대로 꼴 고침이다."""
+    out, key, buf = {}, "(문서 머리)", []
+    for l in t.split("\n"):
+        m = HEAD_LINE.match(l)
+        if m:
+            out[key] = out.get(key, collections.Counter()) + words("\n".join(buf), hw)
+            key, buf = m.group(1), []
+        else:
+            buf.append(l)
+    out[key] = out.get(key, collections.Counter()) + words("\n".join(buf), hw)
+    return out
 
 
 def main(argv):
@@ -90,22 +121,33 @@ def main(argv):
         print("문장 대조 — 대상 없음(룰 문서 안 바뀜)")
         return 0
     hw = heads()
-    bad = 0
+    # 커밋 안 룰 문서를 한 모음으로 합쳐 절 제목으로 견준다 — 절을 문서끼리 옮긴 것(11-24 나눔 꼴)은 꼴 고침이다(qa 시뮬 12-08)
+    before, after = {}, {}
     for f in files:
-        a, b = words(text_at(rev, f, True), hw), words(text_at(rev, f, False), hw)
+        for d, b in ((before, True), (after, False)):
+            for k, c in sections(text_at(rev, f, b), hw).items():
+                d[k] = d.get(k, collections.Counter()) + c
+    bad = []
+    for k in list(before) + [k for k in after if k not in before]:
+        a, b = before.get(k, collections.Counter()), after.get(k, collections.Counter())
         gone, new = a - b, b - a
-        if not gone and not new:
-            print("문장 대조 — %s 꼴 고침(낱말 그대로)" % f)
-            continue
-        bad += 1
-        print("문장 대조 — %s 뜻 고침 후보 · 빠진 낱말 %d · 새 낱말 %d" % (f, sum(gone.values()), sum(new.values())))
+        if gone or new:
+            bad.append((k, gone, new))
+    if not bad:
+        print("문장 대조 — 꼴 고침(절마다 낱말 그대로 · 문서 %d)" % len(files))
+        return 0
+    print("문장 대조 — 뜻 고침 후보 · 절 %d · 문서 %s" % (len(bad), " · ".join(files)))
+    for k, gone, new in bad[:SHOW]:
+        print("  「%s」 빠진 낱말 %d · 새 낱말 %d" % (k[:50], sum(gone.values()), sum(new.values())))
         for lab, c in (("빠짐", gone), ("새로", new)):
             if c:
-                ks = [k for k, _ in c.most_common()]
+                ks = [x for x, _ in c.most_common()]
                 print("    %s  %s%s" % (lab, " · ".join(ks[:SHOW]), " 외 %d" % (len(ks) - SHOW) if len(ks) > SHOW else ""))
+    if len(bad) > SHOW:
+        print("  … 그 밖 절 %d" % (len(bad) - SHOW))
     if not hw:
         print("문장 대조 — 덩어리 머리 낱말을 못 읽음(머리 낱말을 더한 꼴 고침도 뜻 고침 후보로 나옴)")
-    return 1 if bad else 0
+    return 1
 
 
 if __name__ == "__main__":
