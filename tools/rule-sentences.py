@@ -75,21 +75,26 @@ def heads():
 WORD = re.compile(r"[0-9A-Za-z가-힣ㄱ-ㅎ_./:-]+")
 
 
+def head_re(hw):
+    """머리 낱말 꼴 — 줄 맨 앞(굵게 표시 뒤)에 있고 바로 뒤가 굵게 닫힘 · 「—」 · 「(」 · 쌍점 · 두 칸 넘는 띄움 · 줄 끝일 때만.
+    「그날 세 세션이 …」 같은 이야기 문장의 「그날」 은 낱말이다(qa 시뮬 12-08 09:42)."""
+    if not hw:
+        return None
+    alt = "|".join(r"[\s,]*".join(re.escape(x) for x in WORD.findall(w)) for w in sorted(hw, key=len, reverse=True))
+    return re.compile(r"^(\s*(?:\*\*)?)(?:%s)(?=\*\*|\s*—|\s*\(|\s*:|\s{2,}|\s*$)" % alt)
+
+
 def words(t, hw):
-    """낱말 모음. 머리 낱말은 줄 맨 앞(목록 · 굵게 표시 뒤)일 때만 뺀다 — 본문의 「그날」 · 「잰 것」 은 낱말이다 ·
-    쉼표 같은 기호가 끼어도 낱말 차례로 맞춘다(qa 시뮬 12-08)."""
-    heads_w = sorted((tuple(WORD.findall(w)) for w in hw), key=len, reverse=True)
+    """낱말 모음. 머리 낱말(덩어리 표에서 읽음)은 머리 꼴(head_re)일 때만 뺀다."""
+    hr = head_re(hw)
     c = collections.Counter()
     for line in t.split("\n"):
         line = re.sub(r"^\s*(?:[-*+]|\d+(?:-\d+)?\.)\s+", " ", line)        # 목록 · 번호 표시
+        if hr:
+            line = hr.sub(r"\1 ", line, count=1)
         line = re.sub(r"[*#>|`]", " ", line)                                  # 굵게 · 제목 · 인용 · 표 · 백틱
         ws = [w.strip(".:/-") for w in WORD.findall(line)]                    # 끝 마침표 · 쌍점은 낱말이 아니다
-        ws = [w for w in ws if w]
-        for h in heads_w:
-            if h and tuple(ws[:len(h)]) == h:
-                ws = ws[len(h):]
-                break
-        c.update(ws)
+        c.update(w for w in ws if w)
     return c
 
 
@@ -133,9 +138,21 @@ def main(argv):
         gone, new = a - b, b - a
         if gone or new:
             bad.append((k, gone, new))
+    # 절 제목만 바뀐 것 — 옛 절의 낱말과 새 절의 낱말이 같으면 「제목 바뀜」 한 줄로(qa 시뮬 12-08 — 빠짐 325 · 새로 325 로 크게 남던 것)
+    renamed = []
+    olds = [x for x in bad if x[0] in before and x[0] not in after]
+    news = [x for x in bad if x[0] in after and x[0] not in before]
+    for o in olds:
+        m = next((n for n in news if after[n[0]] == before[o[0]]), None)
+        if m:
+            renamed.append((o[0], m[0]))
+            news.remove(m)
+            bad = [x for x in bad if x[0] not in (o[0], m[0])]
+    for o, n in renamed:
+        print("문장 대조 — 절 제목 바뀜(본문 낱말 그대로) 「%s」 → 「%s」" % (o[:50], n[:50]))
     if not bad:
-        print("문장 대조 — 꼴 고침(절마다 낱말 그대로 · 문서 %d)" % len(files))
-        return 0
+        print("문장 대조 — 꼴 고침(절마다 낱말 그대로 · 문서 %d)%s" % (len(files), " · 제목 바뀜 %d 은 뜻 고침 후보" % len(renamed) if renamed else ""))
+        return 1 if renamed else 0
     print("문장 대조 — 뜻 고침 후보 · 절 %d · 문서 %s" % (len(bad), " · ".join(files)))
     for k, gone, new in bad[:SHOW]:
         print("  「%s」 빠진 낱말 %d · 새 낱말 %d" % (k[:50], sum(gone.values()), sum(new.values())))
