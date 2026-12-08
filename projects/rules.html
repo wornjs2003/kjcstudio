@@ -174,13 +174,16 @@ function docBody(p) {
   const d = RULEBOOK_DOCS.docs[p.doc];
   if (!d || !Array.isArray(d.rows) || !d.rows.length) return empty(`룰 문서에서 「${esc(p.doc)}」 절의 표를 못 뽑았습니다`);
   /* 칸은 번호가 아니라 뜻으로 찾는다 — 데이터의 cols(뜻 → 몇째 칸 · 없는 칸은 null). 표마다 칸 수가 달라도 안 밀린다 */
-  const c = d.cols;
-  if (!c || c.name == null) return empty(`「${esc(p.doc)}」 표의 칸 뜻(cols)을 못 읽었습니다`);
+  if (!d.cols) return empty(`「${esc(p.doc)}」 표의 칸 뜻(cols)을 못 읽었습니다`);
+  /* 이름 칸 뜻이 없는 표(조직도 「자리」 처럼)는 첫 칸을 이름으로 — 뜻을 아는 칸 밖의 칸은 머리줄 차례대로 둘째 카드에 */
+  const c = Object.assign({}, d.cols, { name: d.cols.name == null ? 0 : d.cols.name });
   const head = d.head || [], row = pi != null ? d.rows[pi] : null, list = row ? refsOf(d, pi) : [], ref = si != null ? list[si] : null;
-  const part = k => c[k] == null ? "" : `<div class="rb-h">${esc(head[c[k]] || "")}</div><div class="rb-b">${md(row[c[k]] || "")}</div>`;
+  const known = new Set(Object.values(c).filter(v => v != null)), extra = head.map((_, i) => i).filter(i => !known.has(i));
+  const cell = i => `<div class="rb-h">${esc(head[i] || "")}</div><div class="rb-b">${md(row[i] || "")}</div>`;
+  const part = k => c[k] == null ? "" : cell(c[k]);
   let h = `<div class="rb-cols"><div class="rb-card rb-c1 wheel-stop"><div class="rb-h">${esc(head[c.name] || "")}</div>` +
     d.rows.map((r, i) => `<button type="button" class="rb-i ${i === pi ? "on" : ""}" data-p="${i}">${md(r[c.name])}</button>`).join("") + `</div>`;
-  if (row) h += `<div class="rb-card rb-c2 wheel-stop"><div class="rb-t">${md(row[c.name])}</div>` + part("source") + part("decide") +
+  if (row) h += `<div class="rb-card rb-c2 wheel-stop"><div class="rb-t">${md(row[c.name])}</div>` + part("source") + part("decide") + extra.map(cell).join("") +
     (c.refs == null ? "" : `<div class="rb-h">${esc(head[c.refs] || "")}</div><div class="rb-list">` +
     (list.length ? list.map((x, i) => `<button type="button" class="rb-i sec ${i === si ? "on" : ""}" data-s="${i}">${md(x.t)}</button>`).join("") : `<div class="rb-none">—</div>`) + `</div>`) +
     part("block") + `</div>`;
