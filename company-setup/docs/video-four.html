@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>영상 넷 — 우리 구조와 대조</title>
+<link rel="stylesheet" href="../../assets/css/theme.css">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--pj-bg);color:var(--pj-text-primary);font-family:var(--pj-font-body);line-height:1.65;letter-spacing:-0.01em;padding:28px 20px 60px}
+main{max-width:1180px;margin:0 auto}
+h1{font-size:26px;font-weight:700;letter-spacing:-0.03em;margin-bottom:6px}
+h2{font-size:19px;font-weight:700;letter-spacing:-0.02em;margin:34px 0 10px}
+.lead{font-size:15px;font-weight:600;margin-bottom:6px}
+.sub{font-size:13px;color:var(--pj-text-secondary)}
+.card{background:var(--pj-bg-card);border-radius:var(--pj-radius-lg);padding:20px 22px;margin-top:12px}
+.card h3{font-size:16px;font-weight:700;margin-bottom:2px}
+.say{font-size:14px;font-weight:600;margin:8px 0 12px}
+.row{background:var(--pj-bg);border-radius:var(--pj-radius-md);padding:14px 16px;margin-top:8px;display:grid;gap:10px;font-size:13.5px}
+.row b.k{display:block;font-size:12px;font-weight:600;color:var(--pj-text-muted);margin-bottom:2px}
+.row .t{font-size:14px;font-weight:700}
+.tag{display:inline-block;font-size:12px;font-weight:600;color:var(--pj-accent);background:var(--pj-accent-faint);border-radius:var(--pj-radius-md);padding:1px 8px;margin-right:4px}
+ol,ul{padding-left:20px;font-size:14px}
+li{margin-top:6px}
+.note{font-size:12.5px;color:var(--pj-text-secondary);margin-top:10px}
+@media (min-width:901px){.row{grid-template-columns:1fr 1fr 1.2fr;gap:18px}.row .t{grid-column:1 / -1}}
+</style>
+</head>
+<body>
+<main>
+<h1>영상 넷 — 우리 구조와 대조</h1>
+<p class="lead">네 영상이 같은 말을 합니다 — 「글로 부탁하지 말고 장치로 막아라, 그리고 다 됐다는 말 대신 증거를 받아라」. 우리는 방향은 이미 같고, 무게가 아직 글 쪽에 실려 있습니다.</p>
+<p class="sub">시황분석 · 12-07 · 자막을 받아 읽음(영상 화면은 못 봄) · 꼬리표: <span class="tag">잼</span>제가 센 값 <span class="tag">룰 문서</span>우리 룰 문서에 적힌 것 <span class="tag">짐작</span>제 생각 · 재 보지 않음</p>
+
+<h2>먼저 결론 — 우리가 가져올 만한 것 여섯</h2>
+<div class="card">
+<ol>
+<li><b>되풀이 걸린 룰을 글에서 장치로 올리는 일을 정해 놓고 한다.</b> 영상 1 · 3. 우리 룰 문서는 4,401줄이고 「아직 검사가 없는 룰」 표에 「아직 없다」 줄이 37 개입니다 <span class="tag">잼</span>. 영상의 팀은 고쳐 준 일을 검사로 옮긴 수가 7 → 167 로 늘었다고 합니다.</li>
+<li><b>화면마다 「검증 설명서」 를 둔다.</b> 영상 2. 어떻게 띄우고 · 무엇을 누르고 · 무엇을 찍어 증거로 내는지를 화면마다 한 장. 지금은 그 지식이 세션 머릿속과 기억 파일에 흩어져 있습니다 <span class="tag">짐작</span>.</li>
+<li><b>「됐다」 옆에 잼 · 추론 · 짐작 꼬리표를 붙인다.</b> 영상 2. 우리 훅은 근거 낱말이 있는지 찾는 방식이라 헛걸림이 많았습니다 <span class="tag">룰 문서</span>. 꼬리표는 쓰는 쪽이 스스로 가르게 합니다.</li>
+<li><b>세션 눈이 안 닿는 곳에 눈을 붙인다.</b> 영상 4. 우리에게 그곳은 메인(회사 페이지) 장중 화면 · 재권님 크롬의 확대와 저장값 · 텔레그램에서 실제로 눌리는지입니다 <span class="tag">룰 문서</span>.</li>
+<li><b>룰 문서를 「설명서」 에서 「지도」 로 줄이고, 장치가 막는 룰은 글을 걷는다.</b> 영상 2 · 3. 영상의 도구는 모델이 좋아지자 지침 19 개를 지웠다고 합니다. 우리는 더하기만 합니다 <span class="tag">짐작</span>.</li>
+<li><b>통과는 조용히, 실패만 크게.</b> 영상 3. 오늘 커밋 한 번에 훅 안내가 여러 문단 나왔습니다 <span class="tag">잼</span>. 통과한 검사의 글이 많으면 정작 볼 것이 묻힙니다.</li>
+</ol>
+<p class="note">여섯 다 제안입니다. 코드나 룰을 고치는 일은 재권님이 고르신 것만 따로 카드로 갑니다.</p>
+</div>
+
+<h2>영상 1 — 「AI 코드 슬롭 안 만드는 법」 (AgentOS · 22분)</h2>
+<p class="say">원 제목 「AI 코드 슬롭 안 만드는 법 — SpaceX Grok Bot 팀이 PR 1만 개를 내보내고 0.5%만 되돌린 장치들」 · <a href="https://youtu.be/ueA116hO_ho" target="_blank" rel="noopener">https://youtu.be/ueA116hO_ho</a></p>
+<div class="card">
+<p class="say">한 줄: 한 달에 병합 2만 건 · 되돌림 0.5% 를 낸 팀은 규칙 글을 늘린 것이 아니라, 고쳐 준 일을 그때마다 코드 구조와 검사로 옮겼다.</p>
+<div class="row"><div class="t">① 거꾸로 선 삼각형 — 코드 구조 › 검사 › 돌려 보기 › 글 › 사람 검토</div>
+<div><b class="k">영상이 말하는 것</b>가장 넓은 칸이 코드 구조, 가장 좁은 칸이 글(규칙 파일 · 스킬)입니다. 쓰기 까다로운 기능은 아예 못 쓰게 하고, 섞이면 안 되는 코드는 폴더로 갈랐습니다.</div>
+<div><b class="k">우리 지금</b>원칙은 같습니다 — 「코딩 기본」 10번이 「구조 → 검사 → 시험 → 글 차례로 올린다」 입니다 <span class="tag">룰 문서</span>. 다만 실제 무게는 글입니다. 룰 문서 4,401줄 · 훅 20 개 · 검사 없는 룰 37 줄 <span class="tag">잼</span>.</div>
+<div><b class="k">우리 자리에 쓰면</b>예 — 단타 판. 「화면 코드에 칩 문턱 숫자를 따로 두지 않는다」 는 지금 글 룰이고 검사는 「아직 없다」 입니다. 삼각형대로면 글을 더 쓰는 대신, 화면이 문턱을 받는 길을 칩 룰 표 하나로만 열어 숫자를 박을 자리 자체를 없앱니다. 「장 시각 글자를 박지 않는다」 도 같은 꼴입니다.</div></div>
+<div class="row"><div class="t">② 주석을 6만 5천 개에서 1,200 개로 — 낡은 주석이 다음 일꾼을 속인다</div>
+<div><b class="k">영상이 말하는 것</b>임시 땜질 한 줄에 「왜 괜찮은지」 주석이 붙자, 일꾼들이 그것을 본떠 타이머를 곳곳에 퍼뜨려 앱이 느려졌습니다. 주석은 지켜지는지 기계가 못 봅니다.</div>
+<div><b class="k">우리 지금</b>같은 사고가 있었습니다 — 「멀티 조회가 시가총액을 안 준다」 는 낡은 주석을 믿고 필요 없는 호출을 만든 일(9-22) <span class="tag">룰 문서</span>. 우리 주석에는 경위 · 날짜 · 말씀 인용이 길게 들어갑니다. 「코딩 기본」 ⑥ 주석 줄이기는 재권님 결정을 기다리는 칸입니다 <span class="tag">룰 문서</span>.</div>
+<div><b class="k">우리 자리에 쓰면</b>⑥ 을 정하실 때의 근거가 됩니다. 경위는 커밋 글과 카드로 보내고, 코드에는 「일부러 이렇게 함」 한 줄만. 오늘 제가 룰 책 화면에 단 주석도 경위 글이 섞여 있습니다 <span class="tag">잼</span>.</div></div>
+<div class="row"><div class="t">③ 사람은 코드가 아니라 증거를 본다 — 하루 토큰의 7할이 검증</div>
+<div><b class="k">영상이 말하는 것</b>일꾼이 앱을 직접 띄워 누르고, 화면 그림을 증거 파일로 남깁니다. 어떤 입력이 와도 지켜져야 할 조건을 적고 입력을 마구 넣어 보는 시험도 씁니다.</div>
+<div><b class="k">우리 지금</b>그림 찍기 도구 · 칸 견줌 · qa 검수가 있습니다. 누르는 탐침과 단타 전후 판 견줌 도구는 「아직 없다」 입니다 <span class="tag">룰 문서</span>. 오늘 룰 책 틀도 「누른 뒤 모습은 못 봄」 으로 올렸습니다 <span class="tag">잼</span>.</div>
+<div><b class="k">우리 자리에 쓰면</b>예 — 단타 판 차례. 11-30 에 서버를 다시 띄울 때마다 종목이 바뀐 일은 「같은 기록을 두 번 셈하면 차례가 같다」 는 조건 하나를 시험으로 두었으면 올리기 전에 걸렸을 일입니다 <span class="tag">짐작</span>. 전후 판 견줌 도구를 이 꼴(조건 + 여러 날 판을 넣어 보기)로 만들면 됩니다.</div></div>
+<div class="row"><div class="t">④ 차례 — 새로 생기는 것부터 막고, 일꾼 늘리기는 맨 마지막</div>
+<div><b class="k">영상이 말하는 것</b>안쪽이 나쁜 결과를 내는데 자동으로 돌리면 나쁜 결과만 더 나옵니다. 이 팀도 여섯 달이 걸렸습니다.</div>
+<div><b class="k">우리 지금</b>「새로 쓰는 줄부터 건다」 는 이미 우리 룰입니다 <span class="tag">룰 문서</span>. 한편 세션은 이미 열 남짓이 함께 돕니다.</div>
+<div><b class="k">우리 자리에 쓰면</b>11-02 에 미뤄 두신 「일꾼 늘리기」 를 다시 보실 때의 기준이 됩니다 — 세션 하나의 「됐다」 를 믿을 수 있게 된 뒤에 늘린다.</div></div>
+</div>
+
+<h2>영상 2 — 「피스택(pstack) 제대로 파헤치기」 (김플립 · 24분)</h2>
+<p class="say">원 제목 「요즘 자꾸 뜨는 pstack 어설프게 말고 제대로 파헤쳐 보기」 · <a href="https://youtu.be/u2oDdU6z4Bw" target="_blank" rel="noopener">https://youtu.be/u2oDdU6z4Bw</a></p>
+<div class="card">
+<p class="say">한 줄: 피스택은 일 잘하는 선배 한 사람의 습관을 적은 글 묶음이고, 힘은 「일 종류마다 정해진 순서」 와 「진짜 된다는 증거」 를 요구하는 데서 나온다.</p>
+<div class="row"><div class="t">① 일 종류마다 순서 카드 — 건너뛰려면 까닭을 적는다</div>
+<div><b class="k">영상이 말하는 것</b>버그 · 기능 추가 · 구조 정리마다 순서가 정해져 있습니다. 그 순서를 할 일 목록에 글자 그대로 옮기고, 빼는 단계는 지우지 않고 까닭을 적습니다. 써 본 사람들이 이 장치가 가장 일을 많이 했다고 합니다.</div>
+<div><b class="k">우리 지금</b>우리 룰은 「누가 하나」(세션 · 레인)와 주제별로 짜여 있습니다. 순서 카드에 가까운 것은 차트 · 모달 · 시안 스킬 정도입니다 <span class="tag">룰 문서</span>. 버그 순서(다시 일으킴 → 좁힘 → 고침 → 같은 조건에서 다시 잼)는 11-30 룰에 글로 있습니다.</div>
+<div><b class="k">우리 자리에 쓰면</b>예 — 보드 카드. 버그 카드를 만들 때 그 네 단계를 하위 항목으로 저절로 넣고, 「다시 일으킴」 을 건너뛰면 까닭을 적어야 닫히게 합니다. 「리로드마다 종목이 바뀐다」 같은 일에서 「까닭을 대충 찾고 됐다」 가 카드에서부터 막힙니다 <span class="tag">짐작</span>.</div></div>
+<div class="row"><div class="t">② 모든 주장에 잼 · 추론 · 짐작</div>
+<div><b class="k">영상이 말하는 것</b>「아마 이것이 까닭」 과 「기록으로 본 까닭」 을 가려 말하게 합니다. 맞장구가 기본값이 아니라는 문장도 있습니다.</div>
+<div><b class="k">우리 지금</b>「됐다」 훅이 근거 낱말을 찾습니다. 답 끝에서는 헛걸림이 많아 아직 알리기만 합니다 <span class="tag">룰 문서</span>.</div>
+<div><b class="k">우리 자리에 쓰면</b>예 — 12-03 의 「지금 코드 — 그대로」 표. 칸마다 꼬리표를 달게 했으면 주석만 읽은 칸은 「짐작」 으로 적혔을 것입니다. 훅은 「꼬리표가 있나」 만 보면 되어 셈이 쉬워집니다 <span class="tag">짐작</span>. 이 문서가 그 꼴로 쓴 것입니다.</div></div>
+<div class="row"><div class="t">③ 검증 설명서를 만드는 스킬 — 영상이 꼽은 하나</div>
+<div><b class="k">영상이 말하는 것</b>새로 온 검사 담당에게 주는 인수인계 글입니다. 앱을 어떻게 켜나 · 어디를 누르나 · 무엇을 찍어 내나. 실제 단추 이름으로 쓰고, 넘기기 전에 한 바퀴 돌려 봅니다. 기능 지도도 함께 둡니다.</div>
+<div><b class="k">우리 지금</b>찍는 도구는 한 곳인데, 「단타 판 룰 탭을 어떻게 열고 어느 칸을 찍나」 는 세션마다 다시 찾습니다. 풍선(마우스 1초)은 도구로 띄워 찍는 길을 아직 못 쟀습니다 <span class="tag">룰 문서</span>.</div>
+<div><b class="k">우리 자리에 쓰면</b>예 — 홈 큰 차트와 차트 모달. 「홈을 연다 → 종목을 누른다 → 모달 차트를 찍는다 → 세로선이 둘 다 있나」 를 한 장으로 두면, 11-06 에 모달에만 빠졌던 장 시각 세로선 같은 일을 어느 세션이든 같은 길로 봅니다. 만들기로 한 누름 탐침과 한 몸으로 만들면 됩니다 <span class="tag">짐작</span>.</div></div>
+<div class="row"><div class="t">④ 모델이 좋아지면 지침을 지운다 · 값은 시간</div>
+<div><b class="k">영상이 말하는 것</b>만든 사람이 「필요 없는 지침 19 개 삭제」 를 했습니다. 30분 일이 한 시간이 된 사례도 있습니다 — 덜 틀리는 대신 더 듭니다. 단추 색 하나에는 쓰지 말라고 합니다.</div>
+<div><b class="k">우리 지금</b>「일은 셋으로 가른다」 가 같은 생각입니다(작은 일은 묻지 않음) <span class="tag">룰 문서</span>. 지우는 차례는 없습니다. 11-24 에 문맥을 너무 먹어 화면 · 서버 룰을 따로 떼었습니다 <span class="tag">룰 문서</span>.</div>
+<div><b class="k">우리 자리에 쓰면</b>룰마다 「훅이 막나」 를 보고, 막는 룰은 본문을 결정 한 줄로 줄입니다. 총칙 표 넷이 이미 그 꼴이라, 본문을 표 밑으로 접는 일입니다 <span class="tag">짐작</span>.</div></div>
+</div>
+
+<h2>영상 3 — 「하네스 공식문서 100번 읽은 것처럼」 (아는개발자 · 17분)</h2>
+<p class="say">원 제목 「하네스 공식문서 100번 읽은 것처럼 만들어드림」 · <a href="https://youtu.be/DrekqeDlO1w" target="_blank" rel="noopener">https://youtu.be/DrekqeDlO1w</a></p>
+<div class="card">
+<p class="say">한 줄: 하네스는 모델 둘레의 모든 것(규칙 파일 · 훅 · 스킬)이고, 요점은 「실수할 때마다 그 실수가 다시 못 일어나게 구조를 고친다」 이다. 글은 부탁이고 장치는 강제다.</p>
+<div class="row"><div class="t">① 천 쪽 설명서 말고 지도 — 늘 읽는 글은 예순 줄 아래</div>
+<div><b class="k">영상이 말하는 것</b>늘 걸리는 것만 첫 파일에 두고, 나머지는 필요할 때 읽는 파일로 나눕니다.</div>
+<div><b class="k">우리 지금</b>세션이 시작할 때 4,401줄을 읽습니다 <span class="tag">잼</span>. 맨 앞에 지도 절이 있고, 화면 · 서버 룰 1,206줄은 그 파일을 만질 때만 읽히게 떼었습니다 <span class="tag">잼</span>.</div>
+<div><b class="k">우리 자리에 쓰면</b>예 — 룰 책. 지금 만드는 룰 책 화면과 총칙 표가 바로 「지도」 입니다. 시작할 때는 총칙 표 넷과 내 레인만 읽고, 본문은 일할 때 읽히게 하는 쪽으로 이어 갈 수 있습니다 <span class="tag">짐작</span>.</div></div>
+<div class="row"><div class="t">② 통과는 조용히, 실패만 시끄럽게</div>
+<div><b class="k">영상이 말하는 것</b>통과한 시험 결과 수천 줄을 보여 주면 일꾼이 그것을 읽다 할 일을 놓칩니다.</div>
+<div><b class="k">우리 지금</b>커밋 뒤 훅이 보드 · 푸시 · 알림 안내를 매번 냅니다. 오늘 제 커밋에서도 여러 문단이 나왔습니다 <span class="tag">잼</span>.</div>
+<div><b class="k">우리 자리에 쓰면</b>커밋 뒤 안내를 「할 일이 남았을 때만」 으로 줄입니다. 예 — 이미 올렸으면 「올리셨습니까」 를 안 냅니다 <span class="tag">짐작</span>.</div></div>
+<div class="row"><div class="t">③ 쓰레기 청소 일꾼 — 나쁜 본보기를 주기로 치운다</div>
+<div><b class="k">영상이 말하는 것</b>글과 코드가 어긋난 곳 · 안 쓰는 코드 · 룰을 어긴 코드를 주기로 찾아 고칩니다. 일꾼은 보이는 코드를 따라 하기 때문입니다.</div>
+<div><b class="k">우리 지금</b>카드는 아침 셈이 있고(멈춘 카드), 룰 문서는 가리키는 절이 있는지 보는 검사가 있습니다 <span class="tag">룰 문서</span>. 코드 쪽 청소는 정해진 차례가 없습니다. 칩 이름 바꾸기 다리 표처럼 「걷을 것」 이 룰에 적힌 채 남아 있습니다 <span class="tag">룰 문서</span>.</div>
+<div><b class="k">우리 자리에 쓰면</b>예 — 서버의 지우기 · 덮어쓰기 줄 목록(11-30 에 31 · 86 줄로 셈). 주마다 한 번 목록을 다시 세어 늘었는지만 알리는 일을 qa 에 두면, 옛 본보기가 새 코드로 번지는지 보입니다 <span class="tag">짐작</span>.</div></div>
+</div>
+
+<h2>영상 4 — 「다 됐다는 거짓말 못 하게 만든 방법」 (AI 시스메이커 · 12분)</h2>
+<p class="say">원 제목 「하네스 엔지니어링으로 '다 됐다'는 거짓말 못 하게 만든 방법 | 제 회사 실물 공개」 · <a href="https://youtu.be/ttyCerNZAdU" target="_blank" rel="noopener">https://youtu.be/ttyCerNZAdU</a></p>
+<div class="card">
+<p class="say">한 줄: AI 가 「다 됐다」 고 하는 것은 거짓말이 아니라 결과가 나가는 곳을 볼 눈이 없어서다. 그래서 눈이 안 닿는 곳에 눈을 붙이고, 데인 곳에만 장치를 단다.</p>
+<p class="note">이 영상은 받은 자막이 많이 깨져 있어, 영상 설명 글과 목차를 바탕으로 읽었습니다. 세부 숫자는 틀릴 수 있습니다.</p>
+<div class="row"><div class="t">① 눈이 안 닿는 곳에 눈을 붙인다</div>
+<div><b class="k">영상이 말하는 것</b>올리기는 성공했는데 실제 공개 화면에서는 그림이 비어 있었습니다(21편). 만든 화면은 AI 가 잘 봅니다. 못 보는 곳은 실제 공개 화면 · 남의 기기입니다. 지금은 올린 뒤 공개 화면을 직접 열어 봅니다.</div>
+<div><b class="k">우리 지금</b>같은 일이 있었습니다 — 11-18 메인에서 예상가가 갈린 것을 재권님이 찾으셨고, 메인이 그때 본 값은 어디에도 안 남았습니다. 11-10 에는 재권님 크롬의 확대와 저장값 때문에 도구는 「같음」 인데 화면이 잘렸습니다 <span class="tag">룰 문서</span>.</div>
+<div><b class="k">우리 자리에 쓰면</b>예 — 메인 옮기기. 옮긴 직후 메인 화면을 도구가 찍어 개발 서버와 칸을 견주고, 장중에는 메인이 받은 예상가를 기록으로 남깁니다. 「올렸다」 가 아니라 「메인에서 이렇게 보인다」 가 창구 알림에 붙습니다 <span class="tag">짐작</span>.</div></div>
+<div class="row"><div class="t">② 되풀이 고리는 셋만 정한다 — 통과 기준 · 누가 검사 · 언제 멈춤</div>
+<div><b class="k">영상이 말하는 것</b>검사는 프로그램이 먼저 합니다(값이 싸고 확실). 세 번 해도 안 되면 사람에게 넘깁니다. 데인 일은 목록에 한 줄씩 쌓아(두 달에 36 줄) 만들 때마다 먼저 돌립니다.</div>
+<div><b class="k">우리 지금</b>「두 번 해서 안 되면 말한다」 · 값만 바꿔 세 번 고치면 알리는 훅이 있습니다 <span class="tag">룰 문서</span>. 통과 기준은 12-04 에 정한 「끝의 정의 세 문장」 인데 카드 칸은 아직 없습니다 <span class="tag">룰 문서</span>.</div>
+<div><b class="k">우리 자리에 쓰면</b>예 — 시황분석 아침 글. 「30 개 · 말투 · 수치 출처」 를 프로그램 검사로 먼저 돌리고, 세 번 고쳐도 걸리면 재권님께 그 문장만 올립니다. 이 꼴은 이미 아침 글 검사 도구가 있어 가장 쉽게 맞출 수 있습니다 <span class="tag">짐작</span>.</div></div>
+<div class="row"><div class="t">③ 다른 창에 말을 거는 창은 하나</div>
+<div><b class="k">영상이 말하는 것</b>창이 서른 개쯤인데 서로 말을 걸면 엉킵니다. 관제 창 하나만 말을 걸고, 나머지는 자기 일만 하고 관제 창에 보고합니다. 되돌리기 어려운 일은 사람이 문을 지킵니다.</div>
+<div><b class="k">우리 지금</b>어느 세션이든 서로 메시지를 보냅니다. 오늘 룰 책 틀 하나에 창 다섯(저 · 창구 · 작업우선순위 · 개념정의 · 검수)이 메시지를 주고받았습니다 <span class="tag">잼</span>. 룰 하나를 고칠 때마다 두 세션 검토가 붙습니다 <span class="tag">룰 문서</span>.</div>
+<div><b class="k">우리 자리에 쓰면</b>보드가 이미 관제 자리입니다. 「합쳐 달라 · 받아 달라」 같은 알림을 메시지 대신 카드 상태로 창구가 읽게 하면 오가는 말이 줍니다. 다만 검수 둘이 서로 다른 것을 보는 지금 구조는 영상보다 촘촘해서, 줄일지는 재권님이 보실 일입니다 <span class="tag">짐작</span>.</div></div>
+<div class="row"><div class="t">④ 장치도 지나치면 독 — 데인 곳에만</div>
+<div><b class="k">영상이 말하는 것</b>AI 직원 11 명을 두었다가 실제로 쓰는 것은 넷입니다. 겁나서 미리 다는 장치는 대개 안 쓰입니다. 일의 무게에 따라 검사 양을 달리합니다.</div>
+<div><b class="k">우리 지금</b>우리 룰은 거의 다 사고 날짜가 붙어 있어 「데인 곳에만」 은 지켜집니다 <span class="tag">룰 문서</span>. 다만 답 끝 훅 다섯이 턴을 다시 쓰게 하고(읽기 쉬움 훅이 스무 턴에 하나꼴), 걷어낸 장치는 드뭅니다 <span class="tag">룰 문서</span>.</div>
+<div><b class="k">우리 자리에 쓰면</b>훅마다 「한 달에 몇 번 진짜를 잡았나」 를 세어, 0 에 가까운 것은 끕니다. 기록이 이미 있는 훅(읽기 쉬움 · 됐다 · 옮겨 적기)부터 셀 수 있습니다 <span class="tag">짐작</span>.</div></div>
+</div>
+
+<h2>우리가 이미 영상보다 앞선 것</h2>
+<div class="card">
+<ul>
+<li>되돌릴 수 없는 일만 묻는다 — 「일은 셋으로 가른다」 가 피스택의 그 줄과 같습니다.</li>
+<li>룰마다 「무엇이 검사하나 · 아직 안 잰 것」 을 적는다 — 네 영상 어디에도 없는 습관입니다.</li>
+<li>되돌릴 수 없는 자리(개발 서버 · 메인 데이터)를 훅 · 설정 · 검사 · 룰 넷으로 겹쳐 막는다 — 영상 4 의 「카드키」 보다 겹이 많습니다.</li>
+<li>고친 세션과 검수하는 세션이 다르고, 검수 둘이 서로 다른 것을 본다 — 영상 2 가 「같은 모델끼리 보면 뜻이 없다」 고 한 자리를 범위로 갈랐습니다.</li>
+</ul>
+</div>
+
+<h2>못 본 것</h2>
+<div class="card">
+<ul>
+<li>영상 화면(그림 · 표 · 데모)은 못 봤습니다. 자막 글만 읽었습니다.</li>
+<li>영상 1 은 발표 원문이 영어로 섞여 나온 대목을 제가 옮겨 읽었습니다.</li>
+<li>영상 4 는 자막이 깨져 설명 글 · 목차에 기댔습니다.</li>
+<li>「우리 자리에 쓰면」 칸은 모두 제안이고, 해 본 것은 없습니다.</li>
+</ul>
+</div>
+</main>
+</body>
+</html>
