@@ -82,6 +82,47 @@ def standing(session):
     return []
 
 
+INCLUDE_HEAD = "함께 넣는 업무:"
+
+
+def expand(items):
+    """업무 파일 머리의 「함께 넣는 업무: a · b」 를 펼친다 — 앞에 적힌 차례 그대로 · 한 번씩."""
+    out = []
+    def add(n):
+        if n in out:
+            return
+        out.append(n)
+        for ln in (body(n) or "").split("\n")[:8]:
+            if ln.startswith(INCLUDE_HEAD):
+                for m in re.split(r"[·,]", ln[len(INCLUDE_HEAD):]):
+                    if m.strip():
+                        add(m.strip())
+    for n in items:
+        add(n)
+    return out
+
+
+def pages(items, budget=LIMIT):
+    """업무 본문을 한 쪽 한도 안으로 나눈 글 목록 — 시작 훅은 쪽마다 따로 등록돼 쪽마다 1만 자 몫을 받는다."""
+    out, cur, used = [], [], 0
+    for n in expand(items):
+        b = body(n)
+        if b is None:
+            cur.append("[업무 룰 · %s] 못 넣음 — 파일 없음(%s/%s.md) · 업무 이름을 확인하십시오" % (n, WORK_DIR, n))
+            continue
+        piece = "[업무 룰 · %s] %s/%s.md — 이 업무를 하는 동안 따른다\n%s" % (n, WORK_DIR, n, b.strip())
+        if len(piece) > budget:
+            piece = "[업무 룰 · %s] 넘침 — 한 파일이 한도를 넘는다 · 읽기 도구(Read)로 %s/%s.md 를 여십시오" % (n, WORK_DIR, n)
+        if used + len(piece) > budget and cur:
+            out.append("\n\n".join(cur))
+            cur, used = [], 0
+        cur.append(piece)
+        used += len(piece)
+    if cur:
+        out.append("\n\n".join(cur))
+    return out
+
+
 def emit(items, budget=LIMIT):
     """업무 본문을 한도 안에서 이어 붙인 글 · 넘치면 「넘침 — Read」 줄(못 넣음을 0 으로 안 냄)."""
     out, used = [], 0
