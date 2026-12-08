@@ -50,7 +50,7 @@ def where(reason):
         here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         heads = []      # (찾을 글, 파일, 그 글을 품은 절 제목) — 절 제목과 절 안 굵은 줄(「주소는 백틱으로 감싼다」 같은 · qa 18:11 짚음) 둘 다
         norm = lambda t: t.strip().replace("`", "").replace("**", "")
-        for f in sorted(glob.glob(os.path.join(here, ".claude", "playbook", "*.md"))):
+        for f in sorted(glob.glob(os.path.join(here, ".claude", "playbook", "*.md"))) + sorted(glob.glob(os.path.join(here, ".claude", "rules", "*.md"))):   # 총칙 표 둘이 경로 룰로 감(12-08 18:15)
             rel, sec = os.path.relpath(f, here), ""
             for ln in open(f, encoding="utf-8"):
                 if ln.startswith("#"):

@@ -25,6 +25,10 @@ if hasattr(sys.stdout, "reconfigure"):
 # `holdings/engine/CLAUDE.md` 가 **범위 밖이었다.** 룰이 스킬로 옮겨가면서
 # `.claude/skills/*/SKILL.md` 도 룰 문서가 되어 같은 일이 또 날 자리였다.
 # 「검사 도구에 대상 값을 박지 않는다」 를 이 도구가 어기고 있었다.
+import importlib.util as _ilu
+_rm_spec = _ilu.spec_from_file_location("rule_map", os.path.join(os.path.dirname(os.path.abspath(__file__)), "rule_map.py"))
+rule_map = _ilu.module_from_spec(_rm_spec); _rm_spec.loader.exec_module(rule_map)   # 지도 덩어리는 본문이 아니다 — strip_map 으로 건너뜀(12-08 작업우선순위 의견 2)
+
 PATTERNS = ["CLAUDE.md", "*/CLAUDE.md", "*/*/CLAUDE.md",
             ".claude/skills/*/SKILL.md",
             # 2026-11-24 루트에서 옮긴 절 — 경로 조건 룰 파일 · 기록 문서(그쪽 절을 가리켜도 실재로 센다)
@@ -56,7 +60,7 @@ def main():
     heads, texts = [], {}
     for p in docs:
         try:
-            t = io.open(p, encoding="utf-8").read()
+            t = "\n".join(rule_map.strip_map(io.open(p, encoding="utf-8").read().split("\n"))[0])
         except OSError:
             continue
         texts[p] = t

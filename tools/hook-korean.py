@@ -93,7 +93,7 @@ def tail_lines(path):
             lines = f.read().decode("utf-8", "ignore").splitlines()
             if start:
                 lines = lines[1:]                     # 잘린 첫 줄
-            if start == 0 or any(_human(l) for l in lines):
+            if start == 0 or any(turn_start(l) for l in lines):
                 return lines
             chunk *= 4
 
@@ -116,13 +116,31 @@ def _human(line):
         isinstance(b, dict) and b.get("type") == "text" for b in c))
 
 
+PEER_MARKS = ("<cross-session-message", "<task-notification", "Another Claude session sent a message")
+
+
+def _text(r):
+    c = (r.get("message") or {}).get("content")
+    return c if isinstance(c, str) else " ".join(b.get("text") or "" for b in (c or []) if isinstance(b, dict) and b.get("type") == "text")
+
+
+def turn_start(line):
+    """턴을 여는 줄인가 — 재권님 말씀 · 세션 메시지 · 작업 알림만. 그림 읽기([Image …]) · 스킬 읽음 · system-reminder ·
+    스스로 건 알림 같은 isMeta 줄은 턴을 안 연다(qa 12-08 18:3x 재생 — 기록 60 · 그 줄이 턴을 열어 이 훅이 65곳에서 그 앞 글을 못 봤고,
+    초안 검사 훅은 세션 턴을 재권님 턴으로 잘못 셌다). tail_lines 도 이 줄까지 읽는다 — 아니면 그림 줄에서 멈춰 턴 시작이 꼬리 밖에 남는다."""
+    if not _human(line):
+        return False
+    r = _row(line) or {}
+    return not r.get("isMeta") or any(m in _text(r) for m in PEER_MARKS)
+
+
 def turn_texts(path):
     """마지막 사람 말 뒤에 세션이 쓴 글 덩어리들. 도구 결과는 사람 말이 아니다.
     **시스템이 넣은 글은 뺀다** — 한도 · API 오류 문구가 assistant 줄(model "<synthetic>" · isApiErrorMessage)로 남아
     세션 글로 잡혔다(qa 재생 48턴). 안 빼면 한도에 걸린 턴마다 막고 → 다시 부르고 → 또 한도가 된다."""
     texts = []
     for line in tail_lines(path):
-        if _human(line):
+        if turn_start(line):
             texts = []
             continue
         r = _row(line)

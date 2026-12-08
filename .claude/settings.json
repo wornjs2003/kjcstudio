@@ -202,7 +202,7 @@
           },
           {
             "type": "command",
-            "command": "KJC_DRAFT_HOOK=look sh \"$(git rev-parse --show-toplevel)/.claude/run-py.sh\" \"$(git rev-parse --show-toplevel)/tools/hook-draft-check.py\"",
+            "command": "KJC_DRAFT_HOOK=block sh \"$(git rev-parse --show-toplevel)/.claude/run-py.sh\" \"$(git rev-parse --show-toplevel)/tools/hook-draft-check.py\"",
             "timeout": 10
           },
           {
