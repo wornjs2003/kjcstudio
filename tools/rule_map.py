@@ -3,7 +3,7 @@
 """룰 · 플레이북 md 파일 머리에 절 목록(지도)을 뽑아 넣는다 — 재권님 「플레이북이나 md 파일은 지도화 해야해」 · (가) 「가로 하고」(2026-12-08 18:1x).
 
     python3 tools/rule_map.py <파일> …              지도를 뽑아 넣는다(있으면 바꾼다)
-    python3 tools/rule_map.py --check <파일> …      지도가 본문과 같은가 — 0 같음 · 1 낡음 · 2 못 읽음(처음엔 알리기만 · 막기는 qa 시뮬 뒤)
+    python3 tools/rule_map.py --check <파일> …      지도가 본문과 같은가 — 0 같음 · 1 낡음 · 2 못 읽음 · 지도 없음(처음엔 알리기만 · 막기는 qa 시뮬 뒤)
     python3 tools/rule_map.py --section "<절 제목 일부>" <파일>   그 절의 offset · limit — 읽기 도구(Read)에 그대로 넣는다
     python3 tools/rule_map.py --list <파일>         뽑힌 절 목록과 쉬운 말 줄 · 「쉬운 말로」 가 없어 굵은 줄로 대신한 절 수
 
@@ -36,8 +36,13 @@ def strip_map(lines):
     return lines[:a] + lines[b + 1:], (a, b - a + 1)
 
 
+PLAIN_SCAN = 12  # 쉬운 말 줄은 절 머리(첫 번호 줄 앞 · 이 줄 수 안)에서만 찾는다 — 더 아래 것은 그 절 안 다른 룰 것이다(qa 18:4x)
+
+
 def _plain(body):
-    for x in body:
+    for k, x in enumerate(body):
+        if k >= PLAIN_SCAN or re.match(r"^\d+(?:-\d+)?\.\s", x):
+            break
         if x.startswith(PLAIN_MARK):
             return x.replace("**", "").split("—", 1)[-1].strip(), True
     return "", False  # 「쉬운 말로」 줄이 없으면 제목만 — 다른 굵은 줄로 대신하면 뜻 없는 줄이 뽑힌다(12-08 재권님 물음 뒤)
@@ -151,7 +156,8 @@ def main(argv):
             print(f"— 절 {len(secs)} · 「쉬운 말로」 없이 대신한 절 {len(weak)}")
         elif mode == "--check":
             if MAP_START not in lines:
-                print(f"지도 없음 {path}")
+                print(f"지도 없음 {path} — 「같음」 이 아니다(못 잼)")
+                rc = 2
             elif render(lines) != lines:
                 print(f"지도 낡음 {path} — " + REGEN_HINT.format(path=path))
                 rc = max(rc, 1)
