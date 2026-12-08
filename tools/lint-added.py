@@ -122,6 +122,7 @@ def main(argv):
         print("린터 검사 — 못 잼(git diff 못 읽음)")
         return 2
     if not add:
+        print("린터 검사 — 대상 없음(더해진 .py · .js 0)")   # 「대상 0개」 를 말없이 0 으로 내지 않는다(창구 12-08)
         return 0
     py = [f for f in add if f.endswith(".py")]
     js = [f for f in add if f.endswith((".js", ".mjs"))]
@@ -171,6 +172,7 @@ def main(argv):
         return 1
     if miss or cant:
         return 2
+    print("린터 검사 — 걸림 0 · 대상 파일 %d" % len(add))
     return 0
 
 

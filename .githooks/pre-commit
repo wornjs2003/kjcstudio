@@ -104,7 +104,8 @@ fi
 LINT="$(git rev-parse --show-toplevel 2>/dev/null)/tools/lint-added.py"
 if [ -f "$LINT" ] && [ -n "$PY" ]; then
   lint_out=$("$PY" "$LINT" 2>&1)
-  if [ -n "$lint_out" ]; then
+  lint_code=$?
+  if [ "$lint_code" != "0" ]; then                # 0(걸림 0 · 대상 없음)은 조용히 — 그 글은 창구 기계 검사가 읽는다
     echo ""
     echo "  ── 린터 (커밋은 계속합니다) ──"
     printf '%s\n' "$lint_out" | sed 's/^/  /'
