@@ -126,6 +126,9 @@ def sections(t, hw):
 
 def main(argv):
     rev = argv[1] if len(argv) > 1 else None
+    if rev and (".." in rev or rev.startswith("-")):
+        print("문장 대조 — 못 잼(커밋 하나만 받는다 · 범위 「%s」 는 커밋마다 따로 돌리십시오)" % rev)
+        return 2
     files = rule_files(rev)
     if files is None:
         print("문장 대조 — 못 잼(git 못 읽음)")
