@@ -132,6 +132,10 @@
             "type": "command",
             "command": "KJC_IDLE_HOOK=look sh \"$(git rev-parse --show-toplevel)/.claude/run-py.sh\" \"$(git rev-parse --show-toplevel)/tools/hook-idle-notify.py\"",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "KJC_KOREAN_EARLY=look sh \"$(git rev-parse --show-toplevel)/.claude/run-py.sh\" \"$(git rev-parse --show-toplevel)/tools/hook-korean-early.py\""
           }
         ]
       },
@@ -210,6 +214,10 @@
             "type": "command",
             "command": "KJC_MEASURED_HOOK=look sh \"$(git rev-parse --show-toplevel)/.claude/run-py.sh\" \"$(git rev-parse --show-toplevel)/tools/hook-measured.py\"",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "KJC_KEEPGO_HOOK=block sh \"$(git rev-parse --show-toplevel)/.claude/run-py.sh\" \"$(git rev-parse --show-toplevel)/tools/hook-keep-going.py\""
           }
         ]
       }
@@ -225,6 +233,17 @@
             "type": "command",
             "command": "KJC_IDLE_HOOK=look sh \"$(git rev-parse --show-toplevel)/.claude/run-py.sh\" \"$(git rev-parse --show-toplevel)/tools/hook-idle-notify.py\"",
             "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "KJC_LINTSAVE_HOOK=look sh \"$(git rev-parse --show-toplevel)/.claude/run-py.sh\" \"$(git rev-parse --show-toplevel)/tools/hook-lint-on-save.py\""
           }
         ]
       }

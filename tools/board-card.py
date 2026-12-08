@@ -719,7 +719,7 @@ def cmd_merged(dry):
 
 KNOWN_FLAGS = {"--force", "--label", "--help", "--mine", "--gate", "--measuring-list", "--commit", "--merged", "--dry", "--new",
                "--todo", "--measured", "--ask", "--answer", "--after", "--measuring", "--sub", "--rank", "--tag", "--title",
-               "--assign", "--done", "--doing", "--review", "--done-when", "--kind", "--revert"}
+               "--assign", "--done", "--doing", "--review", "--done-when", "--kind", "--revert", "--check", "--check-run"}
 KINDS = ("가", "나", "다")   # 「일은 셋으로 가른다」 — 묻지 않음 · 하고 보인다 · 먼저 묻는다
 
 
@@ -749,10 +749,21 @@ def main(argv):
         return cmd_commit("--dry" in argv)
     if argv[0] == "--merged":
         return cmd_merged("--dry" in argv)
+    if argv[0] == "--check-run":
+        return cmd_check_run()
     if argv[0] == "--new":
         text = argv[1] if len(argv) > 1 else ""
         rest = [a for a in argv[2:] if not a.startswith("--")]
         return cmd_new(text, rest[0] if rest else "", "--todo" in argv) or 0
+    check = None
+    if "--check" in argv:
+        i = argv.index("--check")
+        check = (argv[i + 1] if i + 1 < len(argv) else "").strip()
+        if not check or check.startswith("--"):
+            sys.exit("--check 에 재는 명령을 주십시오(읽기만 · 됐으면 종료 0)")
+        argv = argv[:i] + argv[i + 2:]
+        if "--ask" not in argv:
+            sys.exit("--check 는 --ask 와 함께 씁니다 — 재권님 손일 물음에 「됐나 재는 명령」 을 붙이는 자리")
     key = argv[0]
     line = argv[1] if len(argv) > 1 and not argv[1].startswith("--") else ""
     sub = done = column = assign = title = rank = tag = kind = None
@@ -818,8 +829,64 @@ def main(argv):
         line = ""
     try:
         cmd_note(key, line, sub, done, column, assign, title, rank, tag, kind)
+        if check:
+            cmd_note(key, CHECK_HEAD + check, None, None)
     except Unseen as e:
         sys.exit("보드를 못 봤다: %s" % e)
+    return 0
+
+
+CHECK_HEAD = "재는 명령: "
+CHECK_TIMEOUT = 5            # 재는 명령 한 번의 한도(초) — 넘으면 「못 잼」 으로 두고 물음을 그대로 둔다
+
+
+def open_check(memo):
+    """답이 안 붙은 마지막 「묻는 중:」 뒤의 「재는 명령:」 — 없으면 None."""
+    cmd = None
+    for ln in memo.split("\n"):
+        m = ASK_HEAD.match(ln)
+        if m:
+            cmd = None                       # 새 물음 · 답이 오면 앞 명령은 버린다
+            continue
+        t = re.sub(r"^\s*(\d{1,2}:\d{2}\s+)?", "", ln)
+        if t.startswith(CHECK_HEAD):
+            cmd = t[len(CHECK_HEAD):].strip()
+    return cmd if open_question(memo) else None
+
+
+def cmd_check_run():
+    """이 세션의 열린 손일 물음마다 「재는 명령」 을 돌려 종료 0 이면 「답: 됨(HH:MM 잼)」 으로 닫는다 (2026-12-08 재권님 「응」 ·
+    「재권님께 보고하기 전에 확인을 정확히」 · 「이부분도 항상 공유가 바로 되도록」). 명령은 묻는 세션이 적은 읽기 명령이다.
+    닫은 수를 찍고 종료 0 · 못 보면 2."""
+    import subprocess
+    label = label_of(session_name())
+    if not label:
+        print("세션 이름을 못 얻었다 — --label <담당>")
+        return 2
+    try:
+        doc, _ = read()
+    except Unseen as e:
+        print("보드를 못 봤다(%s)" % e)
+        return 2
+    closed = []
+    for t in tasks(doc):
+        if who_of(t) != label or (t.get("column") or "todo") == "done":
+            continue
+        cmd = open_check(t.get("memo") or "")
+        if not cmd:
+            continue
+        try:
+            r = subprocess.run(cmd, shell=True, capture_output=True, timeout=CHECK_TIMEOUT)
+        except Exception:
+            continue                         # 못 잼 — 물음은 그대로
+        if r.returncode == 0:
+            try:
+                cmd_note(t.get("text") or "", "답: 됨(%s 잼 — 재는 명령)" % time.strftime("%H:%M"), None, None)
+                closed.append((t.get("text") or "")[:50])
+            except (SystemExit, Unseen):
+                pass
+    for c in closed:
+        print("  닫음(재는 명령 종료 0) — %s" % c)
     return 0
 
 
