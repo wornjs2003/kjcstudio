@@ -13,6 +13,7 @@
 쓰는 법
     python3 tools/lint-added.py              담은 것(장바구니) — 커밋 전 훅이 부른다
     python3 tools/lint-added.py <커밋>        그 커밋이 더한 줄
+    python3 tools/lint-added.py --work <파일…>  고치는 중인 파일 — HEAD 와 작업 트리 사이에 더해진 줄(저장 직후 훅이 부른다 · 하네스 ③)
 잰 것(12-08 09:4x · 12-01 뒤 .py · .js 커밋 137 재생) — 걸림 5 · 그중 진짜 1(kis_proxy 정의 안 된 이름 — 뒤에 고쳐짐) · 헛걸림 넷(맨 바깥 이름 · addEventListener)은 고침 · 그날 check-layout ping 버그(18dab95)도 잡음
 qa 시뮬(12-08 09:37) — 꾸민 경우 14 다 맞음 · 11-20~12-01 커밋 1297 재생 걸림 19 다 진짜(단타 판 화면 정의 안 된 이름 — 지금 코드는 고쳐져 있음) · 커밋 하나 0.2초 안팎
 못 본다 — .html 안 <script> · window. 없이 쓴 바깥 전역(지금 0) · node 로 도는 셈 파일의 require · process(그 파일이 생기면 node 환경을 따로)
@@ -51,10 +52,16 @@ def git(*a):
     return subprocess.run(["git", *a], capture_output=True, text=True, encoding="utf-8", errors="replace")
 
 
-def added_lines(rev):
-    """{파일: {더해진 줄 번호}} · 못 읽으면 None."""
-    args = ["diff", "--cached", "-U0", "--no-color"] if rev is None else ["diff", "-U0", "--no-color", rev + "~1", rev]
-    r = git(*args, "--", "*.py", "*.js", "*.mjs")
+WORK = "--work"      # 고치는 중인 파일 — HEAD 와 작업 트리를 견줌(저장 직후 훅 · 하네스 ③)
+
+
+def added_lines(rev, only=None):
+    """{파일: {더해진 줄 번호}} · 못 읽으면 None. only — 그 파일만(작업 트리 견줌 때)."""
+    if rev == WORK:
+        args = ["diff", "-U0", "--no-color", "HEAD"]
+    else:
+        args = ["diff", "--cached", "-U0", "--no-color"] if rev is None else ["diff", "-U0", "--no-color", rev + "~1", rev]
+    r = git(*args, "--", *(only or ["*.py", "*.js", "*.mjs"]))
     if r.returncode != 0:
         return None
     out, cur = {}, None
@@ -68,10 +75,21 @@ def added_lines(rev):
             m = re.search(r"\+(\d+)(?:,(\d+))?", l)
             n0, k = int(m.group(1)), int(m.group(2) or 1)
             out.setdefault(cur, set()).update(range(n0, n0 + k))
+    if rev == WORK:
+        for f in only or []:                       # 아직 안 담긴 새 파일은 diff 에 안 나온다 — 줄 전부를 더해진 줄로
+            if f not in out and git("ls-files", "--error-unmatch", f).returncode != 0 and os.path.isfile(f):
+                with open(f, encoding="utf-8", errors="replace") as fh:
+                    out[f] = set(range(1, sum(1 for _ in fh) + 1))
     return {f: s for f, s in out.items() if s}
 
 
 def content(rev, f):
+    if rev == WORK:
+        try:
+            with open(f, encoding="utf-8", errors="replace") as fh:
+                return fh.read()
+        except OSError:
+            return None
     r = git("show", (":" if rev is None else rev + ":") + f)
     return r.stdout if r.returncode == 0 else None
 
@@ -119,7 +137,14 @@ def run_eslint(files, tmp):
 
 def main(argv):
     rev = argv[1] if len(argv) > 1 else None
-    add = added_lines(rev)
+    only = [os.path.relpath(os.path.abspath(x), git("rev-parse", "--show-toplevel").stdout.strip()) for x in argv[2:]] if rev == WORK else None
+    if only is not None:
+        os.chdir(git("rev-parse", "--show-toplevel").stdout.strip())
+        only = [f for f in only if f.endswith((".py", ".js", ".mjs"))]
+        if not only:
+            print("린터 검사 — 대상 없음(.py · .js 아님)")
+            return 0
+    add = added_lines(rev, only)
     if add is None:
         print("린터 검사 — 못 잼(git diff 못 읽음)")
         return 2
