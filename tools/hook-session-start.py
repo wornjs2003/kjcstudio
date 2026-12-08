@@ -45,7 +45,7 @@ def main():
     # 재시작마다 SendMessage 이름이 바뀌어 세션끼리 주소를 잃었다(2026-10-02 지시 「재발 안하게 룰 만들어줘」)
     print("  · 세션 간 메시지는 보낼 때마다 주소를 센다 — `python3 tools/session-addr.py`(세션 이름 → 지금 주소). 기억한 이름을 쓰지 않는다 · 첫 줄에 내 세션 이름")
     if src in ("compact", "clear"):
-        open_work(root)
+        open_work(root, src)
     sweep_line(root)
     return 0
 
@@ -64,7 +64,33 @@ def sweep_line(root):
         pass
 
 
-def open_work(root):
+CLEAR_ASK = re.compile(r"/clear|대화를\s*비워")
+
+
+def close_clear_asks(bc, doc, label):
+    """/clear 뒤 그 세션의 「/clear 청함」 물음을 닫는다 (2026-12-08 재권님 「응 맞아」) — 재권님이 /clear 를 치신 것이 곧 그 답이다.
+    안 닫으면 현황판이 끝난 물음을 「답 기다림」 으로 그려 진짜 물음을 가렸다(그날 14:05 물음 · 14:2x 재권님이 찾으심).
+    닫은 카드 제목 목록을 돌려준다 · 못 쓰면 빈 목록(막지 않는다)."""
+    import contextlib
+    import io
+    done = []
+    for t in bc.tasks(doc):
+        if bc.who_of(t) != label or (t.get("column") or "todo") == "done":
+            continue
+        q = bc.open_question(t.get("memo") or "")
+        if not (q and CLEAR_ASK.search(q)):
+            continue
+        title = t.get("text") or ""
+        try:
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                bc.cmd_note(title, "답: 쳤음 — /clear(새로 시작 · 시작 훅이 닫음)", None, None)
+            done.append(title[:40])
+        except (SystemExit, Exception):
+            pass
+    return done
+
+
+def open_work(root, src=""):
     """압축 · /clear 뒤 그 세션의 열린 일을 보드에서 넣는다 — 「받은 지시는 끝나거나 재권님이 거두실 때까지 보드에 살아 있다」
     (2026-11-11 지시 「응 만들어」). 압축 요약을 세션이 잘 쓰는 것에 기대지 않는다 — 카드가 원천이다.
     11-10 1분봉 — 답 없는 물음이 압축 뒤 짧은 꼴로도 안 떠 다음날 재권님이 찾으셨다."""
@@ -78,6 +104,9 @@ def open_work(root):
             print("[열린 일] 못 읽음 — 세션 이름을 못 얻었다. `python3 tools/board-card.py --mine --label <담당>` 으로 보십시오")
             return
         doc, _ = bc.read()                      # 못 보면 Unseen — 「못 볼 때는 막지 않는다」 와 같은 셈(1.5초 · 503 · 5xx)
+        closed = close_clear_asks(bc, doc, label) if src == "clear" else []
+        if closed:
+            doc, _ = bc.read()
     except Exception as e:
         print("[열린 일] 못 읽음(%s) — 보드(8765)가 돌아오면 `python3 tools/board-card.py --mine` 으로 보십시오" % type(e).__name__)
         return
@@ -103,6 +132,8 @@ def open_work(root):
             if col == "todo" and ls and "뒤에 진행:" in ls[-1]:
                 after.append("%s — %s" % (title[:50], ls[-1].split("뒤에 진행:", 1)[1].strip()))
     print("[열린 일 · %s] 보드에서 읽음 — 하던 일과 걸린 물음을 이것으로 잇는다" % label)
+    for c in closed:
+        print("  · /clear 청함 물음을 닫음(답: 쳤음) — 카드 「%s」" % c)
     if not (rows or asks or after):
         print("  · 열린 카드 · 걸린 물음 없음")
         return
@@ -115,7 +146,7 @@ def open_work(root):
     if asks:
         print("  답 없는 물음(앞 시각은 날짜 없이 시각만 — 메모에 날짜가 없다 · 오늘인지 며칠 전인지는 `python3 tools/board-stale.py` 로 본다)")
         print("  — **자기 기록에서 답이 있었는지 먼저 본다.** 있었으면 `--answer` 로 닫고 안 올린다 ·"
-              " 없으면 ▶ 로 다시 내지 않고 끝줄을 「걸린 물음 하나(HH:MM · 카드 <제목 일부>) — 새로 답하실 것은 없습니다」 로 둔다(짧은 꼴은 재권님이 다른 이야기를 하신 뒤 첫 턴 한 번만 · 다시 내면 답 끝 훅이 막는다) ·"
+              " 없으면 ▶ 로 다시 내지 않고 끝줄을 「걸린 물음(HH:MM · 카드 <제목 일부>) — <물음 한 줄> · 새로 답하실 것은 없습니다」 로 둔다(짧은 꼴은 재권님이 다른 이야기를 하신 뒤 첫 턴 한 번만 · 다시 내면 답 끝 훅이 막는다) ·"
               " 물음 안의 커밋 번호는 일 이름으로 바꿔 옮긴다(Stop 훅 hook-hash 가 막는다)")
         for a in asks[:5]:
             print("  · " + a)
