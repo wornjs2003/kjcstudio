@@ -724,7 +724,8 @@ const usHtml = (day) => {
     return `<span class="dt-usi" data-tip="${esc(tip || `${x.name || k} · 현지 마감 · 07:00 텔레그램과 같은 값`)}">${esc(lb)} <b>${num(val, 2)}</b> ${pct(v == null ? null : Number(v))}</span>`; };
   const ov = Array.isArray(D.overnight) ? D.overnight : [];   // 밤사이 미국 지표 발표 — 저장본 글 그대로(풍선)
   const ovH = ov.length ? `<span class="dt-usi" data-tip="${esc(ov.join('\n\n'))}">밤 지표 발표 <b>${ov.length}</b></span>` : '<span class="dt-usi" data-tip="그 밤 미국 지표 발표 없음(저장본 기준)">밤 지표 발표 <b>0</b></span>';
-  return `<span class="dt-hd">어제 미국장</span>${US_NAMES.map(one).join('')}${ovH}${wxHtml(day)}`;
+  const from = D.fromDay ? `<span class="dt-usi" data-tip="${esc(`이 날 아침 저장본이 없어 ${D.fromDay.slice(4, 6)}/${D.fromDay.slice(6, 8)} 아침 저장본(그 전날 미국장) 값을 보임`)}">(${+D.fromDay.slice(4, 6)}/${+D.fromDay.slice(6, 8)} 저장본)</span>` : '';
+  return `<span class="dt-hd">어제 미국장</span>${from}${US_NAMES.map(one).join('')}${ovH}${wxHtml(day)}`;
 };
 // 지금 바깥 값 — 바이낸스 한국 종목 무기한선물 · 하이닉스 나스닥(SKHY) · 원/유로 (11-19 재권님 「응 해줘. 이거 단타에도 전날미국장 옆에도 넣어주고」 · 홈 「국외」 끝 칸과 같은 값)
 //   값은 서버 /api/market/world-extra 한 곳 · 지금 값이라 오늘 판(맨 앞 날)에만 붙임(지난 날 판에 지금 값을 붙이지 않음) · 다시 받는 간격은 서버 meta.ttlSec(화면에 숫자 안 둠 · 없으면 다시 안 받음)
@@ -750,10 +751,17 @@ async function wxLoad() {
   const el = $('dt-us'); if (el && st.data) el.innerHTML = usHtml(el.dataset.day);
   if (ttl > 0 && root) wx.timer = setTimeout(wxLoad, ttl * 1000);
 }
+// 그날 저장본이 없으면(월요일 · 쉬는 날 다음 날) 앞날 저장본으로 거슬러 찾아 그 날짜를 붙여 보임(12-08 재권님 「가」 — 월요일 「어제 미국장」 이 「—」 였음 · 토요일 아침 저장본 = 금요일 미국장)
+const US_BACK_DAYS = 4;   // 거슬러 볼 날 수 — 주말 둘 + 쉬는 날 둘
+const usDocOf = async (day) => { const r = await fetch(`/api/board/doc/usdaily-${day}`, { cache: 'no-store' }); const j = r.ok ? await r.json() : null; return (j && j.data && (j.data.indices || j.data.night)) ? j.data : null; };
+const dayBefore = (day, n) => { const t = new Date(Date.UTC(+day.slice(0, 4), +day.slice(4, 6) - 1, +day.slice(6, 8) - n)); return t.toISOString().slice(0, 10).replace(/-/g, ''); };
 async function usLoad(day) {
   if (!day || usCache[day] !== undefined) return;
-  try { const r = await fetch(`/api/board/doc/usdaily-${day}`, { cache: 'no-store' }); const j = r.ok ? await r.json() : null; usCache[day] = (j && j.data && (j.data.indices || j.data.night)) ? j.data : null; }
-  catch (e) { usCache[day] = null; }
+  try {
+    let D = await usDocOf(day);
+    for (let n = 1; !D && n <= US_BACK_DAYS; n += 1) { const prev = dayBefore(day, n); D = await usDocOf(prev); if (D) D = { ...D, fromDay: prev }; }
+    usCache[day] = D;
+  } catch (e) { usCache[day] = null; }
   const el = $('dt-us'); if (el && el.dataset.day === day) el.innerHTML = usHtml(day);
 }
 
