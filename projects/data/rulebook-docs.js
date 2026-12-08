@@ -1837,7 +1837,7 @@ const RULEBOOK_DOCS = {
    }
   ]
  },
- "refs": {
+ "referenceDocs": {
   "title": "참고",
   "list": [
    {
