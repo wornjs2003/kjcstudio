@@ -43,6 +43,14 @@ h1{font-size:clamp(24px,3.5vw,30px);font-weight:700;letter-spacing:-0.035em;line
 .p-path{font-size:12.5px;font-weight:600;color:var(--pj-text-muted);margin-bottom:2px}
 .p-name{font-size:21px;font-weight:700;letter-spacing:-0.03em;margin-bottom:14px}
 .p-empty{background:var(--pj-bg);border-radius:var(--pj-radius-md);padding:28px 16px;text-align:center;color:var(--pj-text-dim);font-size:13px;font-weight:500}
+/* 「참고」 갈래 — 룰이 아니라 룰을 만들 때 대 본 문서 목록(재권님 12-08 「룰책 맨 하위에 참고 라고 만들고」). 누르면 그 문서를 새 탭으로 */
+.rf-list{display:grid;gap:8px}
+.rf{display:block;background:var(--pj-bg);border-radius:var(--pj-radius-md);padding:14px 16px;color:inherit;text-decoration:none}
+a.rf:hover .rf-t{color:var(--pj-accent)}
+.rf-t{font-size:14.5px;font-weight:700;color:var(--pj-text-primary)}
+.rf-w{font-size:13px;font-weight:500;color:var(--pj-text-secondary);margin-top:4px}
+.rf-m{font-size:12px;font-weight:500;color:var(--pj-text-muted);margin-top:6px}
+.rf.off .rf-t{color:var(--pj-text-dim)}
 
 /* 원칙 카드 (2026-12-07 재권님 「한카드로 제목이 있고 그걸 세로로 길게 … 클릭하면 우측으로 세로로긴 카드 … 3단계까지」 · 「칸별로 넓이를 지정해서 그안에서 만 보여지도록 · 모바일고려」)
    좁은 폭은 카드가 아래로 쌓이고, 넓은 폭은 왼쪽 → 오른쪽으로 폭이 정해진 카드 셋(원칙 목록 → 원칙 세부 → 절 본문) · 남는 오른쪽은 비운다 */
@@ -120,8 +128,21 @@ function panel() {
 /* 총칙 기둥의 원칙 표 — 글은 룰 문서(CLAUDE.md)가 원천이고 tools/rulebook-extract.py 가 data/rulebook-docs.js 로 뽑는다. 여기 베끼지 않는다.
    칸 글은 룰 문서의 마크다운 그대로라 굵게(**) · 백틱만 풀어 그린다. 못 읽음 · 못 뽑음은 빈 표가 아니라 그 말로 낸다. */
 const md = s => esc(s).replace(/\*\*([\s\S]+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>");
+/* 「참고」 목록 — 원천은 data/rulebook-refs.json 한 곳(뽑기 도구가 RULEBOOK_DOCS.referenceDocs 로). list 가 null 이면 못 읽음(why) ·
+   exists 가 거짓인 항목은 파일이 아직 저장소에 없다 — 빼지 않고 「아직 파일 없음」 으로 보이고 누를 수 없게 둔다 */
+function refsBody(empty) {
+  const r = typeof RULEBOOK_DOCS !== "undefined" ? RULEBOOK_DOCS.referenceDocs : null;
+  if (!r || !Array.isArray(r.list)) return empty("참고 목록을 못 읽었습니다" + (r && r.why ? " — " + esc(r.why) : ""));
+  if (!r.list.length) return empty("아직 넣은 문서 없음");
+  return `<div class="rf-list">` + r.list.map(x => {
+    const body = `<div class="rf-t">${esc(x.title)}</div><div class="rf-w">${esc(x.what)}</div>` +
+      `<div class="rf-m">넣은 날 ${esc(x.added)}${x.exists ? "" : " · 아직 파일 없음"}</div>`;
+    return x.exists ? `<a class="rf" href="/${esc(x.path)}" target="_blank" rel="noopener">${body}</a>` : `<div class="rf off">${body}</div>`;
+  }).join("") + `</div>`;
+}
 function docBody(p) {
   const empty = t => `<div class="p-empty">${t}</div>`;
+  if (p.refs) return refsBody(empty);
   if (!("doc" in p)) return empty("이 프로젝트의 업무 · 룰은 아직 잇지 않았습니다");
   if (!p.doc) return empty("아직 문안 없음");
   if (typeof RULEBOOK_DOCS === "undefined" || !RULEBOOK_DOCS.docs) return empty("룰 문서 표를 못 읽었습니다");
