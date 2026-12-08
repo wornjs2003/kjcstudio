@@ -5688,7 +5688,9 @@ def _buy_combo(proxy, bb, o, R, now_m, on, tmin):
         bb.setdefault("meta", {})["buyPxErr"] = "사는 시각 1분봉 못 읽음(%s) — 산 값 못 잼" % m1_err
     import dart
     cap_of = {u["stock_code"]: u["market_cap"] for u in dart.universe_rows_on(bb["day"])}   # 시가총액은 그날 전일 종가 기준 기록(판 줄 값 · 지금 목록 아님)
-    cut = buy_cut(proxy, bb, o)                        # 차례가 굳는 순간 — 그 뒤 판에 든 종목(rows[].buyAt 처음 든 분)은 사지 않음(재권님 「응」 12-02 11:3x)
+    cut = buy_cut(proxy, bb, o)                        # 차례가 굳는 순간 — 그 순간 판에 없던 종목은 사지 않음(재권님 「응」 12-02 11:3x)
+    blog = board_log_get(proxy, bb["day"])[0] if cut else {}   # 그 순간 판에 있었나는 판 들고 빠짐 기록(받은 정보)으로 — rows[].buyAt 은 빠졌다 다시 들면 다시 든 분으로 덮여 굳기 전에 든 종목이 빠졌음(12-07 올릭스 · 재권님 「응 만들어」 12-08)
+    codes_now = {x["code"] for x in bb.get("rows") or []}
     for r in rows:
         if r["code"] in seen:
             continue                                   # 판 줄과 빠진 줄(outRows) 둘 다에 있는 종목 — 판 줄 하나만(두 번 들면 상위 ( )종목 한 자리를 같은 종목이 먹음 · qa 11-26 코스메카코리아 · 코스맥스)
@@ -5705,7 +5707,11 @@ def _buy_combo(proxy, bb, o, R, now_m, on, tmin):
                 at = int(c[:2]) * 60 + int(c[2:])
         bm = at + am if arr else se                     # 사는 분 — 들어온 때 + N분 · 확정은 여는 시각 + sendMin
         buy = (bm <= a_last) if arr else (at <= se)    # 사는 분까지 조합 됨 — 사는 분 1분봉 종가에 삼(들어온 때는 사는 분이 마감 동시호가 앞이면 · 9시 30분 뒤 조합도 · 재권님 「뒤에 들어온 종목도 산다」 12-02)
-        late_in = bool(cut and (str(r.get("buyAt") or "") > cut[:5] or (str(r.get("buyAt") or "") == cut[:5] and len(str(r.get("buyTs") or "")) == 8 and str(r["buyTs"]) > cut)))   # 굳는 순간 뒤에 판에 든 종목 — 같은 분이면 든 바퀴의 초(buyTs · 그 바퀴에 값을 받은 때)로(개념정의 덧 12-02)
+        on_ = board_on(blog, codes_now, r["code"], cut) if cut else None
+        if on_ is not None:
+            late_in = not on_                          # 굳는 순간 판에 없었음
+        else:                                          # 판 기록이 없는 날(12-03 전) · 기록 시작 전 순간 — 처음 든 분으로(옛 셈 그대로)
+            late_in = bool(cut and (str(r.get("buyAt") or "") > cut[:5] or (str(r.get("buyAt") or "") == cut[:5] and len(str(r.get("buyTs") or "")) == 8 and str(r["buyTs"]) > cut)))   # 같은 분이면 든 바퀴의 초(buyTs · 그 바퀴에 값을 받은 때)로(개념정의 덧 12-02)
         if now_m < ((bm + (0 if arr else 1)) if buy else at) + 1:
             continue                                   # 아직 그 분이 안 끝남(확정은 산 값 봉 se + 1 까지)(사는 분 1분봉이 굳은 뒤에 정함)
         op = open_px.get(r["code"])
@@ -5753,7 +5759,7 @@ def _buy_combo(proxy, bb, o, R, now_m, on, tmin):
         if not buy:
             rest.append((key, r, dict(info, below=True, why=("사는 분이 마감 동시호가(%s) 뒤 — 아래 칸" % _hhmm(a_last)) if arr else ("사는 분(%s) 뒤에 조합 됨 — 아래 칸" % _hhmm(se)))))
         elif late_in:
-            rest.append((key, r, dict(info, below=True, why="차례가 굳은 뒤(%s) 판에 듦 — 아래 칸" % cut)))
+            rest.append((key, r, dict(info, below=True, why=("차례가 굳는 순간(%s) 판에 없었음 — 아래 칸" if on_ is False else "차례가 굳은 뒤(%s) 판에 듦 — 아래 칸") % cut)))
         elif not px:
             rest.append((key, r, dict(info, below=True, why="1분봉 못 읽어 못 잼" if m1_err else "사는 시각 1분봉 값이 없어 안 삼")))
         else:
