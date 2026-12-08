@@ -908,9 +908,26 @@ def c_secret_in_repo():
     return name, n, hits, BAD, (지시, "2026-11-04 재권님 「깃허브에서 백업」 — 설정만 · 열쇠 · 비밀번호는 두지 않는다(공개 저장소)")
 
 
+def c_rule_sentences():
+    """룰 문서 문장 대조 — 담은 것(없으면 마지막 커밋)이 고친 룰 문서마다 꼴 고침인가 뜻 고침 후보인가.
+    셈은 tools/rule-sentences.py 한 곳(커밋 전 훅도 같은 도구) — 여기서는 그 결과를 「봐야 할 자리」 로 옮긴다.
+    뜻 고침은 「응」 받은 문안이 있으면 맞는 것이라 위반이 아니다 — 꼴 고침이라 적은 커밋인데 걸리면 그것을 본다."""
+    rel = "tools/rule-sentences.py"
+    staged = subprocess.run(["git", "-C", ROOT, "diff", "--cached", "--name-only"], capture_output=True, text=True).stdout.strip()
+    args = [sys.executable, os.path.join(ROOT, rel)] + ([] if staged else ["HEAD"])
+    r = subprocess.run(args, capture_output=True, text=True, cwd=ROOT)
+    if r.returncode == 2:
+        raise RuntimeError("문장 대조 못 잼 — " + (r.stdout.strip() or r.stderr.strip())[:80])
+    n = len(subprocess.run(["git", "-C", ROOT, "ls-files", "*CLAUDE.md", "*SKILL.md", ".claude/rules/*.md"],
+                           capture_output=True, text=True).stdout.split())
+    hits = [l[len("문장 대조 — "):] for l in r.stdout.splitlines() if "뜻 고침 후보" in l]
+    return ("룰 문서 문장 대조(%s)" % ("담은 것" if staged else "마지막 커밋"), n, hits, LOOK,
+            (지시, "「룰 문서에 들어간 글은 「응」 하신 문안과 대 본다」 3번 (2026-12-08) — 꼴 고침은 낱말이 안 바뀌어야 한다"))
+
+
 CHECKS = [c_bat_nonascii, c_py_encoding, c_send_error_korean,
           c_scrollbar, c_common_css_link, c_bat_timeout, c_modal_links, c_hook_exec, c_nav_gutter, c_shared_css, c_main_guard, c_rule_sync, c_rule_text, c_main_ok_log, c_screen_timers,
-          c_glossary, c_glossary_copy, c_same_source, c_alert_links, c_old_place_names, c_secret_in_repo, c_late_open_hours]
+          c_glossary, c_glossary_copy, c_same_source, c_alert_links, c_old_place_names, c_secret_in_repo, c_late_open_hours, c_rule_sentences]
 
 
 def main():
