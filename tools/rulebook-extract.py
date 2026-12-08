@@ -193,6 +193,8 @@ def resolve(text, hint, heads, files):
 
 _WORK_PTR = re.compile(r"본문은 (?:업무 파일|플레이북) `\.claude/(work|playbook)/([^`]+)\.md`")   # 플레이북(12-08 루트를 지도로)도 같은 꼴
 
+_CORE_BLOCK = re.compile(r"<!-- 핵심 줄: .*?<!-- /핵심 줄 -->\n?", re.S)
+
 
 def follow_work(text, title, files):
     """절 본문에 「본문은 업무 파일 …」 가리킴이 있으면 그 업무 파일의 같은 절(같은 제목) · 「「<절>」 에서」 덩어리를 이어 붙인다 —
@@ -222,6 +224,8 @@ def follow_work(text, title, files):
         if grab and cur:
             add.append("\n".join(cur).strip("\n"))
     if add:
+        # 루트 핵심 줄 덩어리(<!-- 핵심 줄: … --> … <!-- /핵심 줄 -->)는 이어 붙일 본문에 글자 그대로 있으니 빼서 두 번 안 보이게(12-08 · 작업우선순위 검토)
+        text = _CORE_BLOCK.sub("", text).strip("\n")
         text += "\n\n— 업무 파일 · 플레이북에서 이어 붙임 —\n\n" + "\n\n".join(a for a in add if a)
     return text
 

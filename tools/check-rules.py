@@ -927,6 +927,39 @@ def c_rule_sentences():
             (지시, "「룰 문서에 들어간 글은 「응」 하신 문안과 대 본다」 3번 (2026-12-08) — 꼴 고침은 낱말이 안 바뀌어야 한다"))
 
 
+_CORE = re.compile(r"<!-- 핵심 줄: (\S+) ")
+def c_core_copy():
+    """루트 핵심 줄 두 자리 대조 (2026-12-08 · 보고 글 꼴 되돌림) — 루트 CLAUDE.md 의 `<!-- 핵심 줄: <파일> -->` … `<!-- /핵심 줄 -->` 사이 줄은
+    그 파일에 글자 그대로 있어야 한다. 못 합치는 복제라 대조 도구를 함께 둔다(「같은 값은 한 곳에만 둔다」) — 한쪽만 고치면 막는다.
+    구조 맞추기(핵심 줄은 루트 · 상세는 참고)에서 한 자리로 정리될 때까지의 임시 꼴이다."""
+    hits, n, src, body = [], 0, None, []
+    for i, l in enumerate(rd(os.path.join(ROOT, "CLAUDE.md")).splitlines(), 1):
+        m = _CORE.match(l)
+        if m:
+            if src:
+                hits.append("CLAUDE.md:%d 핵심 줄 덩어리가 안 닫힌 채 새 덩어리가 열림 — 닫는 표지를 고치십시오" % i)
+            src, body, opened = m.group(1), [], i
+            continue
+        if l.startswith("<!-- /핵심 줄"):
+            if not src:
+                hits.append("CLAUDE.md:%d 여는 표지 없이 닫는 표지만 있음 — 여는 표지를 고치십시오" % i)
+                continue
+            n += 1
+            ref = rd(os.path.join(ROOT, src)) if src else ""
+            if not ref:
+                hits.append("CLAUDE.md:%d 핵심 줄 원본 %s 를 못 읽음" % (i, src))
+            else:
+                have = set(ref.splitlines())
+                hits += ["CLAUDE.md:%d 이 줄이 %s 에 없다 — 두 자리를 같이 고치십시오: %s" % (j, src, s[:40]) for j, s in body if s.strip() and s not in have]
+            src = None
+            continue
+        if src:
+            body.append((i, l))
+    if src:
+        hits.append("CLAUDE.md:%d 핵심 줄 덩어리가 끝까지 안 닫힘 — 닫는 표지를 고치십시오" % opened)
+    return "루트 핵심 줄이 원본과 갈림", n, hits, BAD, (지시, "「뜻이 바뀌지않게 잘 검토해서 수정해서 올린다」 (2026-12-08) · 두 세션 검토 — 복제는 대조 도구와 함께")
+
+
 _BROAD_PY = re.compile(r"^\s*except\s*(?:\(?[^:]*\b(?:Exception|BaseException)\b[^:]*)?:")
 _HANDLED = re.compile(r"\b(?:raise|log|logger|logging|print|note|warn|console\.(?:error|warn|log))\b")
 _EMPTY_JS = re.compile(r"catch\s*(?:\([^)]*\))?\s*\{\s*(?:/\*.*?\*/\s*)?\}")
@@ -1063,7 +1096,7 @@ def c_long_new_func():
 
 CHECKS = [c_bat_nonascii, c_py_encoding, c_send_error_korean,
           c_scrollbar, c_common_css_link, c_bat_timeout, c_modal_links, c_hook_exec, c_nav_gutter, c_shared_css, c_main_guard, c_rule_sync, c_rule_text, c_main_ok_log, c_screen_timers,
-          c_glossary, c_glossary_copy, c_same_source, c_alert_links, c_old_place_names, c_secret_in_repo, c_late_open_hours, c_rule_sentences, c_broad_except, c_long_new_func, c_comment_history]
+          c_glossary, c_glossary_copy, c_same_source, c_alert_links, c_old_place_names, c_secret_in_repo, c_late_open_hours, c_rule_sentences, c_core_copy, c_broad_except, c_long_new_func, c_comment_history]
 
 
 def main():
