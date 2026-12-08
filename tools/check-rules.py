@@ -948,7 +948,8 @@ def c_broad_except():
                 if cur is None:
                     cur = rd(os.path.join(ROOT, p)).split("\n") if os.path.isfile(os.path.join(ROOT, p)) else []
                 nxt = " ".join(cur[ln:ln + 2]) if p.endswith(".py") else ""
-                tag = "(다음 줄에 기록 · 다시 던짐) " if _HANDLED.search(nxt) else ""
+                tag = ("(다음 줄에 기록 · 다시 던짐) " if _HANDLED.search(nxt)
+                       else "(저장소 감쌈) " if re.search(r"localStorage|sessionStorage", t) else "")   # 브라우저 저장소는 try/catch 로 감싸라는 자리(qa 시뮬 12-08)
                 hits.append("%s:%d — %s%s" % (p, ln, tag, t.strip()[:100]))
     return ("넓은 예외 삼킴 — 새 줄(%s)" % what, n, hits, LOOK,
             (지시, "「총칙 — 코딩 기본」 ④ (2026-12-04 「응 해줘」) — 잡으면 기록하거나 다시 던진다 · 새로 더한 줄만"))
