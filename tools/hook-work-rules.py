@@ -18,7 +18,7 @@ import work_rules as wr  # noqa: E402
 
 
 PAGE = int(sys.argv[1]) - 1 if len(sys.argv) > 1 and sys.argv[1].isdigit() else 0   # 몇째 쪽(1부터) — 설정에 쪽마다 한 줄
-PAGES = 3                                            # 설정에 등록한 쪽 수 — .claude/settings.json 과 맞춘다
+PAGES = 4                                            # 설정에 등록한 쪽 수 — .claude/settings.json 과 맞춘다
 
 
 def main():
@@ -60,15 +60,17 @@ def main():
         print("[업무 룰 · %s] 늘 하는 업무 · 업무 칸 있는 진행 카드 없음 — 카드에 `--work <업무>` 를 적으면 그때 넣는다(업무 목록: %s)"
               % (session, " · ".join(wr.names())))
         return 0
-    ps = wr.pages(items)
+    ps = wr.paged(items)
     if PAGE >= len(ps):
         return 0                                    # 이 쪽에 넣을 것이 없다
-    print(ps[PAGE])
+    print(ps[PAGE][0])
     if PAGE == 0:
-        wr.mark(session, wr.expand(items))
-        wr.log("넣음 %s — %s · %d쪽" % (session, " · ".join(wr.expand(items)), len(ps)))
+        got = [n for t, ns in ps[:PAGES] for n in ns]          # 넣는 쪽에 실제로 든 업무만 「받음」 — 넘친 업무는 카드 도구가 뒤에 찍게(qa 시뮬)
+        wr.mark(session, got)
+        wr.log("넣음 %s — %s · %d쪽" % (session, " · ".join(got), len(ps)))
     if PAGE == PAGES - 1 and len(ps) > PAGES:
-        print("[업무 룰] 쪽이 모자란다 — 남은 업무는 읽기 도구(Read)로 .claude/work/ 에서 여십시오")
+        left = [n for t, ns in ps[PAGES:] for n in ns]
+        print("[업무 룰] 쪽이 모자란다 — 못 넣은 업무: %s · 읽기 도구(Read)로 .claude/work/<업무>.md 를 여십시오" % " · ".join(left))
     return 0
 
 

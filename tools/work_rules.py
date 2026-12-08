@@ -102,25 +102,34 @@ def expand(items):
     return out
 
 
-def pages(items, budget=LIMIT):
-    """업무 본문을 한 쪽 한도 안으로 나눈 글 목록 — 시작 훅은 쪽마다 따로 등록돼 쪽마다 1만 자 몫을 받는다."""
-    out, cur, used = [], [], 0
-    for n in expand(items):
+def paged(items, budget=LIMIT, expand_it=True):
+    """[(쪽 글, [그 쪽에 든 업무])] — 시작 훅은 쪽마다 따로 등록돼 쪽마다 1만 자 몫을 받는다.
+    expand_it=False 면 펼치지 않는다(카드 도구가 이미 받은 것을 빼고 부를 때 — 빠진 것이 되살아나지 않게)."""
+    out, cur, names, used = [], [], [], 0
+    for n in (expand(items) if expand_it else list(items)):
         b = body(n)
         if b is None:
             cur.append("[업무 룰 · %s] 못 넣음 — 파일 없음(%s/%s.md) · 업무 이름을 확인하십시오" % (n, WORK_DIR, n))
             continue
         piece = "[업무 룰 · %s] %s/%s.md — 이 업무를 하는 동안 따른다\n%s" % (n, WORK_DIR, n, b.strip())
+        full = True
         if len(piece) > budget:
             piece = "[업무 룰 · %s] 넘침 — 한 파일이 한도를 넘는다 · 읽기 도구(Read)로 %s/%s.md 를 여십시오" % (n, WORK_DIR, n)
+            full = False
         if used + len(piece) > budget and cur:
-            out.append("\n\n".join(cur))
-            cur, used = [], 0
+            out.append(("\n\n".join(cur), names))
+            cur, names, used = [], [], 0
         cur.append(piece)
+        if full:
+            names.append(n)
         used += len(piece)
     if cur:
-        out.append("\n\n".join(cur))
+        out.append(("\n\n".join(cur), names))
     return out
+
+
+def pages(items, budget=LIMIT, expand_it=True):
+    return [t for t, _ in paged(items, budget, expand_it)]
 
 
 def emit(items, budget=LIMIT):
@@ -140,25 +149,37 @@ def emit(items, budget=LIMIT):
     return "\n\n".join(out)
 
 
+def _locked(fn):
+    """기록 파일을 잠그고 읽고-고치고-쓰기 — 재부팅 뒤 여러 창이 한꺼번에 뜰 때 서로 덮지 않게(qa 시뮬 · 20 중 4 만 남음)."""
+    import fcntl
+    try:
+        os.makedirs(os.path.dirname(SEEN), exist_ok=True)
+        with open(SEEN + ".lock", "w") as lk:
+            fcntl.flock(lk, fcntl.LOCK_EX)
+            try:
+                d = json.load(open(SEEN, encoding="utf-8"))
+            except Exception:
+                d = {}
+            r = fn(d)
+            _save(d)
+            return r
+    except Exception:
+        return None
+
+
 def seen(session, reset=False):
     """이 세션이 이번 문맥에 받은 업무 목록(set) — 시작 훅이 비우고, 카드 도구가 한 업무를 한 번만 찍게."""
-    try:
-        d = json.load(open(SEEN, encoding="utf-8"))
-    except Exception:
-        d = {}
-    if reset:
-        d[session] = []
-        _save(d)
-    return set(d.get(session) or [])
+    def f(d):
+        if reset:
+            d[session] = []
+        return set(d.get(session) or [])
+    return _locked(f) or set()
 
 
 def mark(session, items):
-    try:
-        d = json.load(open(SEEN, encoding="utf-8"))
-    except Exception:
-        d = {}
-    d[session] = sorted(set(d.get(session) or []) | set(items))
-    _save(d)
+    def f(d):
+        d[session] = sorted(set(d.get(session) or []) | set(items))
+    _locked(f)
 
 
 def _save(d):

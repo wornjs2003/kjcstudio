@@ -866,7 +866,7 @@ def work_rules_out(card):
     new = [w for w in work_rules.expand([work]) if w not in work_rules.seen(me)]
     if not new:
         return
-    print("\n\n".join(work_rules.pages(new, budget=10 ** 9)))   # 도구 출력은 훅 글 1만 자 한도가 없다
+    print("\n\n".join(work_rules.pages(new, budget=10 ** 9, expand_it=False)))   # 도구 출력은 훅 글 1만 자 한도가 없다
     work_rules.mark(me, new)
     work_rules.log("카드 도구 넣음 %s — %s" % (me, work))
 
