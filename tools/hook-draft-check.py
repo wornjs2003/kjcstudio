@@ -31,6 +31,7 @@ except Exception:
     _retry = None
 
 MODE = os.environ.get("KJC_DRAFT_HOOK", "look")
+SAME = 0.4        # 낸 글과 초안이 이만큼 겹쳐야 「잰 글을 냈다」 — 이 세션 재생: 다듬어 낸 한국어 0.61~0.87 · 영어로 옮겨 낸 글 0.09 · qa 재생으로 다듬는다
 MIN_CHARS = 200     # 이보다 짧은 답(끝줄 · 한두 줄 알림)은 안 센다 — 짐작 값 · qa 재생으로 다듬는다
 RUN = re.compile(r"(?:^|[;&|(\s])python3?\s+(?:\S*/)?tools/answer-check\.py")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -42,6 +43,36 @@ def _korean():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def drafts(lines, k):
+    """이번 턴에 answer-check.py 로 잰 초안 글들(heredoc 몸) — 없으면 빈 목록."""
+    out = []
+    start = 0
+    for i, line in enumerate(lines):
+        if k._human(line):
+            start = i + 1
+    for line in lines[start:]:
+        if "answer-check.py" not in line:
+            continue
+        r = k._row(line)
+        if not r or r.get("type") != "assistant" or r.get("isSidechain"):
+            continue
+        for b in (r.get("message") or {}).get("content") or []:
+            cmd = (b.get("input") or {}).get("command") or "" if isinstance(b, dict) and b.get("type") == "tool_use" else ""
+            if not RUN.search(cmd):
+                continue
+            m = re.search(r"<<\s*'?(\w+)'?\n(.*)\n\1\s*$", cmd, re.S)
+            if m:
+                out.append(m.group(2))
+    return out
+
+
+def same_as_draft(last, ds):
+    """낸 글이 잰 초안 중 하나와 거의 같나 — 초안을 재고 다른 글(다른 말)로 낸 것을 잡는다(12-08 17:49 영어로 옮겨 낸 일)."""
+    import difflib
+    norm = lambda t: re.sub(r"\s+", "", t)
+    return any(difflib.SequenceMatcher(None, norm(last), norm(d)).ratio() >= SAME for d in ds)
 
 
 def ran_check(lines, k):
@@ -94,6 +125,16 @@ def main():
     except Exception:
         return 0                                  # 못 읽으면 막지 않는다
     if ran_check(lines, k):
+        ds = drafts(lines, k)
+        if not ds or same_as_draft(last, ds):
+            return 0                              # 초안을 못 뽑았으면(파일로 넘김 등) 지나간다
+        log(path, -len(last.strip()))
+        reason = ("초안 검사를 돌린 글과 실제로 낸 글이 다릅니다 — 잰 초안을 그대로 내십시오(다른 말로 옮겨 쓰면 검사가 빈다 · 12-08 17:49 한국어 초안을 재고 영어로 낸 일). "
+                  "방금 글은 다시 쓰지 말고, 걸린 것이 있으면 그 줄만 고쳐 끝줄과 함께 냅니다.")
+        if MODE == "block":
+            print(json.dumps({"decision": "block", "reason": _retry.add(reason) if _retry else reason}, ensure_ascii=False))
+        else:
+            print(json.dumps({"systemMessage": reason}, ensure_ascii=False))
         return 0
     log(path, len(last.strip()))
     reason = ("초안 검사 없이 재권님께 가는 긴 답을 냈습니다 — CLAUDE.md 「재권님께 여쭙는 글은 읽기 쉽게」 6번(내기 전에 초안을 잰다). "
