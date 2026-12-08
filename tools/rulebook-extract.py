@@ -51,6 +51,9 @@ RULE_FILES = [("", "CLAUDE.md"), ("홀딩스", "holdings/CLAUDE.md"),
 # 그 밖 경로 룰 파일(.claude/rules/*.md) · 업무 룰 파일(.claude/work/*.md)도 읽는다 — 이름을 박지 않고 셈(12-08 rule-docs.md 가 빠져 「못 이음」 이 났다 · qa)
 # 앞에 붙는 말이 없는 파일은 「#파일 이름」 표를 단다 — 칸 글자와 안 겹쳐 「앞에 붙는 말」 로 안 잡히고, 루트 CLAUDE.md 의 "" 를 안 덮는다
 import glob as _glob
+import importlib.util as _ilu
+_rm_spec = _ilu.spec_from_file_location("rule_map", os.path.join(os.path.dirname(os.path.abspath(__file__)), "rule_map.py"))
+rule_map = _ilu.module_from_spec(_rm_spec); _rm_spec.loader.exec_module(rule_map)   # 지도 덩어리는 본문이 아니다 — strip_map 으로 건너뜀(12-08 작업우선순위 의견 2)
 RULE_FILES += [("#" + os.path.basename(f), os.path.relpath(f, ROOT))
                for f in sorted(_glob.glob(os.path.join(ROOT, ".claude", "rules", "*.md")) + _glob.glob(os.path.join(ROOT, ".claude", "work", "*.md")) + _glob.glob(os.path.join(ROOT, ".claude", "playbook", "*.md")))
                if os.path.relpath(f, ROOT) not in {r for _h, r in RULE_FILES}]
@@ -109,7 +112,7 @@ def pull(lines, name):
             break                                   # 첫 표만
     if len(rows) < 3:
         return None, "그 절에 표가 없음"
-    cells = [[c.strip() for c in r.strip().strip("|").split("|")] for r in rows]
+    cells = [split_row(r) for r in rows]
     plain = next((l.strip() for l in body if l.startswith("**쉬운 말로")), None)
     head = cells[0]
     # 칸 뜻 → 몇째 칸 — 화면이 번호를 박지 않고 이름으로 찾게(12-07 · 코딩 기본 표에 「어디서 왔나」 칸이 앞에 들어 번호가 밀림)
@@ -243,7 +246,7 @@ def part_kinds(lines):
     rows = [l for l in body if l.startswith("|")]
     if len(rows) < 3:
         return None
-    cells = [[c.strip() for c in r.strip().strip("|").split("|")] for r in rows]
+    cells = [split_row(r) for r in rows]
     head = cells[0]
     try:
         ci = next(i for i, h in enumerate(head) if h.startswith("머리 낱말"))
@@ -258,6 +261,11 @@ def part_kinds(lines):
         words = [] if w.startswith("(") else [x.strip(" —-").strip() for x in w.split("·") if x.strip(" —-").strip()]
         out.append((r[co], words, r[cn].startswith("꼭"), r[cv].startswith("펼")))
     return out
+
+
+def split_row(r):
+    """표 한 줄 → 칸들. 「\\|」 는 칸 가름이 아니라 글자 | 다(마크다운 표 꼴 · 12-08 작업우선순위 짚음 — 전각 ｜ 로 바꿔 넣었던 것을 되돌림)."""
+    return [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", r.strip().strip("|"))]
 
 
 NUM_LINE = re.compile(r"^\d+(?:-\d+)?\.\s")
@@ -331,7 +339,7 @@ def build():
     files = {}
     for _h, rel in RULE_FILES:
         try:
-            files[rel] = open(os.path.join(ROOT, rel), encoding="utf-8").read().splitlines()
+            files[rel] = rule_map.strip_map(open(os.path.join(ROOT, rel), encoding="utf-8").read().splitlines())[0]
         except OSError:
             pass
     heads = headings(files)
@@ -340,6 +348,13 @@ def build():
         if name is None:
             continue
         docs[name], w = pull(lines, name)
+        if w:                                       # 루트에 제목 · 요지만 남고 표는 경로 룰로 간 총칙(12-08 재권님 「나」 18:15) — 다른 룰 파일에서 찾는다
+            for _h, rel in RULE_FILES:
+                if rel != "CLAUDE.md" and rel in files:
+                    d2, w2 = pull(files[rel], name)
+                    if not w2:
+                        docs[name], w = d2, None
+                        break
         if w:
             why[name] = w
             continue
