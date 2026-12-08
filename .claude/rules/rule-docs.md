@@ -6,8 +6,6 @@ paths:
   - ".claude/rule-history.md"
   - ".claude/skills/*/SKILL.md"
   - ".claude/commands/*.md"
-  - "temp/*문안*"
-  - "temp/개념정의-*.md"
 ---
 
 # 룰 문서 쓰는 법 — 룰 문서를 읽거나 고칠 때 읽힌다 (2026-12-08 루트 CLAUDE.md 에서 옮김)

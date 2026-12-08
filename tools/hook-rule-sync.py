@@ -37,7 +37,7 @@ if hasattr(sys.stdout, "reconfigure"):
 
 MAX_CHARS = 12000          # 넣는 본문의 한도 — 넘으면 절 제목 목록 + 읽는 명령만
 NAMES = ("CLAUDE.md", "SKILL.md")
-RULE_DIRS = (":(glob).claude/rules/**/*.md", ":(glob).claude/work/**/*.md")   # 업무 룰 파일(2026-12-08)도 자리로 센다   # 경로 조건 룰 파일(2026-11-24 루트에서 옮김) — 이름이 아니라 자리로 센다
+RULE_DIRS = (":(glob).claude/rules/**/*.md", ":(glob).claude/work/**/*.md", ":(glob).claude/playbook/**/*.md")   # 플레이북(2026-12-08 루트 본문을 옮긴 자리)   # 업무 룰 파일(2026-12-08)도 자리로 센다   # 경로 조건 룰 파일(2026-11-24 루트에서 옮김) — 이름이 아니라 자리로 센다
 SELF = "tools/hook-rule-sync.py"
 STATE_DIR = os.path.join(tempfile.gettempdir(), "claude-rule-sync")
 HEAD_RE = re.compile(r"^(#{1,4}) +(.+?) *$")
