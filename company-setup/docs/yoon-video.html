@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>윤비서 영상 — 우리 구조와 대조</title>
+<link rel="stylesheet" href="../../assets/css/theme.css">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--pj-bg);color:var(--pj-text-primary);font-family:var(--pj-font-body);line-height:1.65;letter-spacing:-0.01em;padding:28px 20px 60px}
+main{max-width:1180px;margin:0 auto}
+h1{font-size:26px;font-weight:700;letter-spacing:-0.03em;margin-bottom:6px}
+h2{font-size:19px;font-weight:700;letter-spacing:-0.02em;margin:34px 0 10px}
+.lead{font-size:15px;font-weight:600;margin-bottom:6px}
+.sub{font-size:13px;color:var(--pj-text-secondary)}
+.card{background:var(--pj-bg-card);border-radius:var(--pj-radius-lg);padding:20px 22px;margin-top:12px}
+.card h3{font-size:16px;font-weight:700;margin-bottom:2px}
+.say{font-size:14px;font-weight:600;margin:8px 0 12px}
+.row{background:var(--pj-bg);border-radius:var(--pj-radius-md);padding:14px 16px;margin-top:8px;display:grid;gap:10px;font-size:13.5px}
+.row b.k{display:block;font-size:12px;font-weight:600;color:var(--pj-text-muted);margin-bottom:2px}
+.row .t{font-size:14px;font-weight:700}
+.tag{display:inline-block;font-size:12px;font-weight:600;color:var(--pj-accent);background:var(--pj-accent-faint);border-radius:var(--pj-radius-md);padding:1px 8px;margin-right:4px}
+ol,ul{padding-left:20px;font-size:14px}
+li{margin-top:6px}
+.note{font-size:12.5px;color:var(--pj-text-secondary);margin-top:10px}
+@media (min-width:901px){.row{grid-template-columns:1fr 1fr 1.2fr;gap:18px}.row .t{grid-column:1 / -1}}
+</style>
+</head>
+<body>
+<main>
+<h1>윤비서 영상 — 우리 구조와 대조</h1>
+<p class="lead">한 줄로 — 「회사 데이터를 한 곳에 모으고, 사람이 기억해야 하는 일을 하나씩 장치로 바꾸면, AI 가 그 데이터를 꺼내 일을 돕는다」 는 이야기입니다 <span class="tag">영상 32:00 · 37:31</span>.</p>
+<p class="sub">시황분석 · 12-07 · 영상 「토스 PO 출신 대표가 사내 ERP 와 AI 에이전트를 직접 만들고 AI 네이티브 컴퍼니로 거듭난 방법」(윤용승 대표 · 빌더 조쉬 · 41분 36초) · 자막을 받아 읽음(영상 화면은 못 봄) · 꼬리표: <span class="tag">영상 분:초</span>영상 그 자리 말 <span class="tag">잼</span>제가 센 값 <span class="tag">룰 문서</span>우리 룰 문서에 적힌 것 <span class="tag">짐작</span>제 생각 · 재 보지 않음</p>
+
+<h2>먼저 결론 — 우리가 가져올 만한 것 셋</h2>
+<div class="card">
+<ol>
+<li><b>저녁 하루 정리를 사람이 아니라 기록에서 뽑는다.</b> 그 회사는 개발팀 하루 보고를 사람이 쓰지 않고, 깃허브에 올린 기록으로 저녁 6시에 저절로 만든다고 합니다 <span class="tag">영상 35:30 · 36:01</span>. 우리도 오늘 0시 뒤 개발 서버 가지에 커밋 24건이 들어왔고 <span class="tag">잼 22:5x</span>, 보드 카드에 커밋 · 검수 · 메인 옮김 줄이 이미 다 쌓입니다 <span class="tag">룰 문서 「일은 보드에서 시작한다」</span>. 예 — 저녁에 「오늘 메인까지 간 일 · 검수 기다리는 일 · 재권님 답을 기다리는 물음」 세 덩어리를 텔레그램 한 통으로. 손으로 쓰는 현황 표보다 빠뜨림이 줄 것입니다 <span class="tag">짐작</span>.</li>
+<li><b>「안 하면 계속 알려 주는」 장치를 물음과 할 일에 붙인다.</b> 그 회사는 답장한 메일에 후속이 필요하면 일주일 뒤 할 일이 저절로 생기고, 마감까지 안 끝나면 끝날 때까지 알림이 간다고 합니다 <span class="tag">영상 37:31</span>. 우리는 멈춘 카드를 아침에 한 번 세는 도구가 있고, 그 목록을 작업우선순위가 사람 손으로 돌립니다 <span class="tag">룰 문서 「받은 지시는 끝나거나 재권님이 거두실 때까지 보드에 살아 있다」</span>. 예 — 답 없는 물음이 하루를 넘기면 그 담당 세션 창에 저절로 한 줄. 재권님께 가는 알림은 늘리지 않습니다(승인이 필요할 때만이라는 재권님 선호).</li>
+<li><b>지울 때는 한 번 더 묻는 장치를 AI 비서 쪽에도 똑같이 둔다.</b> 그 회사 비서는 일정 지우기를 바로 하지 않고 허락을 받게 해 두었다고 합니다 <span class="tag">영상 26:01</span>. 우리 개발 · 메인 자리 가드와 「서버는 받은 정보를 더하기만 한다」 가 같은 생각입니다 <span class="tag">룰 문서</span>. 새로 들일 것은 없고, 나중에 텔레그램으로 무언가를 시키는 길을 만들면 그때 같은 장치를 붙이면 됩니다 <span class="tag">짐작</span>.</li>
+</ol>
+<p class="note">셋 다 코드를 고치는 일이라, 하실지 정하시면 작업우선순위가 카드로 나눕니다. 지금은 「룰정리부터」 차례라 문서로만 둡니다.</p>
+</div>
+
+<h2>영상 요점 — 구간별</h2>
+<div class="card">
+<ul>
+<li><b>노션의 불편에서 시작</b> — 데이터가 많아지면 느리고, 휴대폰에서 쓰기 어렵고, 관계 데이터가 복잡해 직접 만들었다 <span class="tag">영상 7:30</span>.</li>
+<li><b>처음엔 메뉴 둘, 하루 만에</b> — 프로젝트 관리 · 고객 관리 둘만 만들어 다음 날 직원에게 돌렸다. 지금 메뉴는 스무 개쯤, 한 시간에 하나꼴로 만든다 <span class="tag">영상 9:30 · 10:32 · 11:01</span>.</li>
+<li><b>「불편한 것만 자동화한다」</b> — 대표의 원칙. 명함 · 메일 · 재직증명서 모두 불편이 생긴 그때 만들었다 <span class="tag">영상 16:30 · 18:00 · 23:30</span>.</li>
+<li><b>알림은 메신저로, 데이터는 시스템으로, 파일은 구글 드라이브로</b> — 사이트에 알림을 만들면 휴대폰에서 못 받으니 알림과 대화는 슬랙에 맡겼다 <span class="tag">영상 12:00 · 12:30</span>.</li>
+<li><b>사이트는 API, 클로드 코드는 MCP · CLI</b> — 사이트는 늘 정확해야 해서 API 로만 잇는다 <span class="tag">영상 14:00</span>.</li>
+<li><b>녹음 → 회의록 → 견적 → 프로젝트 → 할 일</b> — 녹음기가 끝나면 노코드 도구를 거쳐 사내 시스템에 저절로 쌓인다 <span class="tag">영상 8:30 · 9:01</span>.</li>
+<li><b>돈 흐름</b> — 결제 동기화 · 은행 앱 푸시를 잡아 입금 기록 · 홈택스 세금계산서 발행까지 <span class="tag">영상 19:30 · 20:02 · 21:30</span>.</li>
+<li><b>슬랙 안의 비서</b> — 채널에 비서를 초대해 「월수금 오후 3시 일정 잡아 줘」 처럼 말로 시킨다. 지우기는 허락을 받는다 · 볼 수 있는 데이터를 사람 · 채널별로 나눌 수 있다 <span class="tag">영상 25:30 · 26:01 · 27:31</span>.</li>
+<li><b>일은 둘로 나눈다</b> — 정해진 흐름은 사이트(빠르고 정확), 글쓰기 · 분석 같은 일은 클로드 코드(느려도 에이전트답게) <span class="tag">영상 28:32 · 29:00</span>.</li>
+<li><b>메일 분류와 답장</b> — 답이 필요한지 가르고, 사람 결정이 필요하면 묻고, 정하면 대표 말투로 답장까지 <span class="tag">영상 29:30 · 30:00</span>.</li>
+<li><b>데이터가 한 곳에 있어야 AI 가 돕는다</b> — 말로 매번 옮기면 맥락이 빠진다 <span class="tag">영상 32:00 · 33:00</span>.</li>
+<li><b>기억하지 않아도 시스템이 나를 일하게</b> — 후속 할 일 저절로 생성 · 30분 전 알림 · 마감까지 되풀이 알림 <span class="tag">영상 37:31 · 38:01</span>.</li>
+</ul>
+</div>
+
+<h2>우리 구조와 대조</h2>
+<div class="card">
+<div class="row"><span class="t">데이터를 한 곳에</span>
+<div><b class="k">영상</b>모든 메뉴 데이터를 한 DB 에 모으고 클로드 코드가 꺼내 쓴다 <span class="tag">영상 15:00</span></div>
+<div><b class="k">우리</b>일은 보드(8765) 한 곳 · 시세 · 공시는 개발 DB 한 곳 · 세션이 둘 다 읽는다 <span class="tag">룰 문서</span></div>
+<div><b class="k">더 나은 방법</b>방향은 같습니다. 다만 재권님 말씀 원문이 세션 창 · 기록에 흩어져 있다가 카드로 옮겨질 때 빠지는 일이 룰 문서에 여러 번 적혀 있습니다 <span class="tag">룰 문서 「다른 창의 물음 · 상태는 그 자리에서 읽고 올린다」</span>.</div></div>
+
+<div class="row"><span class="t">하루 보고</span>
+<div><b class="k">영상</b>깃허브 기록으로 저녁 6시에 저절로 <span class="tag">영상 36:01</span></div>
+<div><b class="k">우리</b>작업우선순위가 보드를 읽어 표를 만든다 · 현황판은 실시간 <span class="tag">룰 문서 「현황 보고는 표로만 한다」</span></div>
+<div><b class="k">더 나은 방법</b>결론 1번 — 기록에서 뽑은 저녁 정리 한 통 <span class="tag">짐작</span></div></div>
+
+<div class="row"><span class="t">잊지 않게 하는 장치</span>
+<div><b class="k">영상</b>후속 할 일 저절로 · 마감까지 되풀이 알림 <span class="tag">영상 37:31</span></div>
+<div><b class="k">우리</b>「기억해야 지켜지는 룰은 지켜지지 않는다」 가 룰 문서의 바탕 · 멈춘 카드는 아침에 한 번 셈 <span class="tag">룰 문서</span></div>
+<div><b class="k">더 나은 방법</b>결론 2번 — 센 다음 사람이 돌리는 자리를 저절로 <span class="tag">짐작</span></div></div>
+
+<div class="row"><span class="t">알림 자리</span>
+<div><b class="k">영상</b>사이트에 알림을 안 두고 메신저(슬랙)로 <span class="tag">영상 12:30</span></div>
+<div><b class="k">우리</b>텔레그램 한 길 · 메인 주소 상수 한 곳 · 개발 서버에서만 나감 <span class="tag">룰 문서 「알림은 개발 서버에서만 나간다」</span></div>
+<div><b class="k">더 나은 방법</b>같은 생각이라 바꿀 것이 없습니다. 영상은 메신저에서 비서에게 일을 시키는 쪽(양방향)까지 갔고 우리 텔레그램은 보내기만 합니다 <span class="tag">짐작 — 코드 안 읽음</span>.</div></div>
+
+<div class="row"><span class="t">작게 시작해 불편할 때 더함</span>
+<div><b class="k">영상</b>메뉴 둘로 하루 → 스무 개 <span class="tag">영상 10:32</span></div>
+<div><b class="k">우리</b>Insight · 홀딩스도 재권님 말씀마다 칸이 늘었다 · 룰 문서는 4,516줄 <span class="tag">잼 22:5x</span></div>
+<div><b class="k">더 나은 방법</b>영상은 기능을 늘렸고 우리는 기능과 함께 룰을 늘렸습니다. 지금 「룰정리부터」 가 그 무게를 줄이는 일이라 영상과 다른 길이 아니라 그 다음 단계로 봅니다 <span class="tag">짐작</span>.</div></div>
+
+<div class="row"><span class="t">사이트와 에이전트의 몫 나누기</span>
+<div><b class="k">영상</b>정해진 흐름은 사이트, 생각할 일은 클로드 코드 <span class="tag">영상 29:00</span></div>
+<div><b class="k">우리</b>셈 · 알림은 서버, 분석 글(시황 글 · 종목 리포트)은 세션 <span class="tag">룰 문서 · 스킬 market-brief</span></div>
+<div><b class="k">더 나은 방법</b>같은 나눔이라 바꿀 것이 없습니다.</div></div>
+
+<div class="row"><span class="t">지우기 · 볼 권한</span>
+<div><b class="k">영상</b>지우기는 허락 · 사람 · 채널별로 보는 데이터 가름 <span class="tag">영상 26:01 · 27:31</span></div>
+<div><b class="k">우리</b>개발 · 메인 자리 가드 · 받은 정보는 더하기만 · 사이트 전체는 Cloudflare Access 로 막음 <span class="tag">룰 문서</span></div>
+<div><b class="k">더 나은 방법</b>결론 3번 — 새로 들일 것 없음 · 텔레그램으로 시키는 길이 생기면 그때 붙임</div></div>
+</div>
+
+<h2>우리와 안 맞는 것</h2>
+<div class="card">
+<ul>
+<li><b>녹음 · 명함 · 세금계산서 · 입금</b> — 회사 운영 일이라 지금 우리 화면(주식 · Insight · 보드)과 닿는 데가 없습니다 <span class="tag">짐작</span>. 주식 회고를 운영 일지로 넓히는 안은 재권님이 「나중에 하자」 로 미뤄 두셨습니다(11-24).</li>
+<li><b>노코드 도구로 잇기</b> — 우리는 맥미니 서버가 직접 받고 보내서 사이에 낄 자리가 없습니다 <span class="tag">룰 문서 「외부접속은 맥미니가 받는다」</span>.</li>
+</ul>
+</div>
+</main>
+</body>
+</html>
