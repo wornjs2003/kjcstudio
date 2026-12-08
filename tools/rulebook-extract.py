@@ -185,6 +185,17 @@ def part_kinds(lines):
     머리 칸이 「(번호 줄 …)」 이면 낱말 대신 번호 줄로 가른다(낱말 목록이 빈 줄). 표를 못 읽으면 None."""
     body = section(lines, PART_SECTION)
     if body is None:
+        # 덩어리 표 절은 2026-12-08 루트에서 .claude/rules/rule-docs.md 로 옮겼다 — 파일 이름을 박지 않고 룰 파일들에서 찾는다
+        import glob
+        for f in sorted(glob.glob(os.path.join(ROOT, ".claude", "rules", "*.md"))):
+            try:
+                with open(f, encoding="utf-8") as fh:
+                    body = section(fh.read().splitlines(), PART_SECTION)
+            except OSError:
+                body = None
+            if body is not None:
+                break
+    if body is None:
         return None
     rows = [l for l in body if l.startswith("|")]
     if len(rows) < 3:
