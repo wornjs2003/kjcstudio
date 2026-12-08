@@ -45,7 +45,7 @@ def main():
     # 재시작마다 SendMessage 이름이 바뀌어 세션끼리 주소를 잃었다(2026-10-02 지시 「재발 안하게 룰 만들어줘」)
     print("  · 세션 간 메시지는 보낼 때마다 주소를 센다 — `python3 tools/session-addr.py`(세션 이름 → 지금 주소). 기억한 이름을 쓰지 않는다 · 첫 줄에 내 세션 이름")
     if src in ("compact", "clear"):
-        open_work(root, src)
+        open_work(root, src, data.get("session_id") or "")
     memory_index(root)
     sweep_line(root)
     return 0
@@ -122,21 +122,21 @@ def close_clear_asks(bc, doc, label):
     return done
 
 
-def idle_line(root, bc, n):
-    """/clear 뒤 열린 카드가 있으면 logs/idle.log 에 한 줄 — 작업우선순위의 빈 창 알림 읽기(tools/hook-idle-notify.py)가 집어 그 세션을 깨운다
-    (2026-12-08 재권님 「가」 · 「이어 갈 카드가 남았으면 「없습니다」 로 끝내지 않는다」 4번). /clear 직후 말씀 · 메시지가 없으면 턴이 안 열려서다.
-    못 쓰면 조용히 지나간다."""
+def idle_line(root, bc, n, how, sid):
+    """/clear · 압축 뒤 진행 중 카드가 있으면 logs/idle.log 에 깨우기 줄 — 세션 밖 주기 작업(tools/wake-sessions.py)이 그 창을 깨우고,
+    그 작업이 안 돌면 작업우선순위의 빈 창 알림 읽기(tools/hook-idle-notify.py)가 집는다 — 「이어 갈 카드가 남았으면 「없습니다」 로 끝내지 않는다」 4번.
+    검수만 기다리는 카드(review)는 이어 갈 일이 없어 세지 않는다. 못 쓰면 조용히 지나간다."""
     import time
     try:
         name = bc.session_name() or "?"
         with open(os.path.join(root, "logs", "idle.log"), "a", encoding="utf-8") as f:
-            f.write("%s %s 새로 시작(/clear) · 열린 카드 %d — 깨워 주십시오(이어 갈 카드가 있음 · 후보 여쭐 일 아님)\n"
-                    % (time.strftime("%Y-%m-%d %H:%M"), name, n))
+            f.write("%s %s 새로 시작(%s) · 열린 카드 %d — 깨워 주십시오(이어 갈 카드가 있음 · 후보 여쭐 일 아님) [세션 %s]\n"
+                    % (time.strftime("%Y-%m-%d %H:%M"), name, "/clear" if how == "clear" else "압축", n, sid or "?"))
     except Exception:
         pass
 
 
-def open_work(root, src=""):
+def open_work(root, src="", sid=""):
     """압축 · /clear 뒤 그 세션의 열린 일을 보드에서 넣는다 — 「받은 지시는 끝나거나 재권님이 거두실 때까지 보드에 살아 있다」
     (2026-11-11 지시 「응 만들어」). 압축 요약을 세션이 잘 쓰는 것에 기대지 않는다 — 카드가 원천이다.
     11-10 1분봉 — 답 없는 물음이 압축 뒤 짧은 꼴로도 안 떠 다음날 재권님이 찾으셨다."""
@@ -177,8 +177,9 @@ def open_work(root, src=""):
             ls = [x for x in memo.split("\n") if x.strip()]
             if col == "todo" and ls and "뒤에 진행:" in ls[-1]:
                 after.append("%s — %s" % (title[:50], ls[-1].split("뒤에 진행:", 1)[1].strip()))
-    if src == "clear" and rows:
-        idle_line(root, bc, len(rows))
+    doing = [r for r in rows if r.startswith("doing")]
+    if src in ("clear", "compact") and doing:
+        idle_line(root, bc, len(doing), src, sid)
     print("[열린 일 · %s] 보드에서 읽음 — 하던 일과 걸린 물음을 이것으로 잇는다" % label)
     for c in closed:
         print("  · /clear 청함 물음을 닫음(답: 쳤음) — 카드 「%s」" % c)
