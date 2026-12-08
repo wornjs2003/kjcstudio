@@ -77,7 +77,8 @@ def added_lines(rev, only=None):
             out.setdefault(cur, set()).update(range(n0, n0 + k))
     if rev == WORK:
         for f in only or []:                       # 아직 안 담긴 새 파일은 diff 에 안 나온다 — 줄 전부를 더해진 줄로
-            if f not in out and git("ls-files", "--error-unmatch", f).returncode != 0 and os.path.isfile(f):
+            if (f not in out and git("ls-files", "--error-unmatch", f).returncode != 0 and os.path.isfile(f)
+                    and git("check-ignore", "-q", f).returncode != 0):   # 무시 폴더(temp/ 등) 시안 · 일회 셈은 안 센다(qa 시뮬 12-08 덧 ①)
                 with open(f, encoding="utf-8", errors="replace") as fh:
                     out[f] = set(range(1, sum(1 for _ in fh) + 1))
     return {f: s for f, s in out.items() if s}
