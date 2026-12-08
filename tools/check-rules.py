@@ -793,9 +793,9 @@ _BCRYPT_B64 = re.compile(r"JDJ[hi5]JD[A-Za-z0-9+/]{74,}={0,2}")                 
 _LATE_SCOPE = re.compile(r"\blate_min\b|\bopenAt\b|\bmarket_hours\b|\bimport dt30\b|\bfrom dt30\b|\bdt30\.")
 # 장 시각 글자 — "0900" · "09:30" · '1030' · (9, 30). 프리장 · 애프터까지(07~20시)
 _LATE_HM = re.compile(r"""["'](?:0[7-9]|1\d|20):?[0-5]\d["']|\(\s*(?:0?[7-9]|1\d|20)\s*,\s*[0-5]?\d\s*\)""")
-# 검사가 읽는 주석 표시 — 이 목록 한 곳(「주석 · 설명」 · 2026-12-08 「주석 보완」) · 걷지 않는다 · 새 주석 경위 셈에서도 뺀다
+# 검사가 읽는 주석 표시 — 이 목록 한 곳(code.md 「주석 · 설명」) · 걷지 않는다 · 새 주석 경위 셈에서도 뺀다
 COMMENT_MARKS = ("늦게 여는 날 안 옮김", "빼냄", "서버가 주면 안 씀", "우리말 이름:")
-_LATE_KEEP = COMMENT_MARKS[0]                  # 재권님이 정하신 「안 옮기는 시각」 줄의 주석 — 따로 낸다
+_LATE_KEEP = COMMENT_MARKS[0]                  # 정해진 안 옮기는 시각 줄의 주석 — 따로 낸다
 _LATE_OUT = ("tools/", ".claude/", ".githooks/", "debugging/", "launchd/", "kjcEngine/")   # 서버 · 화면 코드 밖
 _HOURS_FILE = "holdings/server/market_hours.py"
 
@@ -957,8 +957,9 @@ def c_broad_except():
             (지시, "「총칙 — 코딩 기본」 ④ (2026-12-04 「응 해줘」) — 잡으면 기록하거나 다시 던진다 · 새로 더한 줄만"))
 
 
-# 주석 안 경위 꼴 — 날짜 · 시각(HH:MM · HH:Mx) · 「재권님」 · 「 」 인용
-_HIST = re.compile(r"\b20\d\d-\d\d|\b\d{1,2}-\d{2}\b(?=\s*[·)\s「])|\b[0-2]?\d:[0-5][\dx]\b|재권님|「[^」]+」")
+# 주석 안 경위 꼴 — 날짜 · 잰 시각 · 말씀(재권님) — 괄호 인용만으로는 안 센다(화면 글 · 단추 이름이 많다) ·
+# 맨 시각은 끝자리 x 꼴이거나 뒤에 잼 · ) 가 붙을 때만(장 시각 · 일정 설명은 빼려고 — qa 재생 532 커밋)
+_HIST = re.compile(r"\b20\d\d-\d\d|\b\d{1,2}-\d{2}\b(?=\s*[·)\s「])|\b[0-2]?\d:[0-5]x\b|\b[0-2]?\d:[0-5]\d(?=\s*(?:잼|\)))|재권님")
 
 
 def _comment_part(path, t):
