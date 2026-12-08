@@ -46,8 +46,37 @@ def main():
     print("  · 세션 간 메시지는 보낼 때마다 주소를 센다 — `python3 tools/session-addr.py`(세션 이름 → 지금 주소). 기억한 이름을 쓰지 않는다 · 첫 줄에 내 세션 이름")
     if src in ("compact", "clear"):
         open_work(root, src)
+    memory_index(root)
     sweep_line(root)
     return 0
+
+
+def memory_index(root):
+    """그 세션 몫 기억 색인(기억 폴더 MEMORY-<세션>.md)을 넣는다 — 공통 색인(MEMORY.md)에는 모든 세션 몫만 둔다
+    (2026-12-08 재권님 「가 로 하자」 · 카드 「메모리 색인 가르기」). 기억 폴더는 개발 폴더 것 한 곳(세션 폴더 · 다른 계정은 링크).
+    못 읽으면 조용히 — 세션 색인이 없는 세션도 있다."""
+    import subprocess
+    try:
+        common = subprocess.run(["git", "-C", root, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                                capture_output=True, text=True, timeout=3).stdout.strip()
+        main_root = os.path.dirname(common)
+        mem = os.path.join(os.path.expanduser("~"), ".claude", "projects", main_root.replace("/", "-"), "memory")
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("board_card", os.path.join(root, "tools", "board-card.py"))
+        bc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bc)
+        name = bc.session_name()
+        if not name:
+            return
+        path = os.path.join(mem, "MEMORY-%s.md" % name)
+        if not os.path.exists(path):
+            return
+        body = open(path, encoding="utf-8").read().strip()
+        if body:
+            print("[기억 · %s] 이 세션 몫 색인(%s) — 밀린 목록 · 홀딩은 여기 · 새 줄도 여기에 적는다" % (name, path))
+            print(body[:6000])
+    except Exception:
+        pass
 
 
 def sweep_line(root):
