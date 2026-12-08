@@ -82,7 +82,7 @@ def writer(data, me):
     cb = load("confirm_box", "hook-confirm-box.py")
     text = data.get("last_assistant_message") or cb.last_text(data.get("transcript_path") or "") or ""
     tail = text[-400:]
-    idle_end = bool(cb.NONE_RE.search(tail)) and not cb.box_lines(text) and not cb.HELD_RE.search(tail)   # 「걸린 물음 하나 — 새로 답하실 것은 없습니다」 는 답 기다림이라 빈 창이 아니다(12-08)
+    idle_end = bool(cb.NONE_RE.search(tail)) and not cb.box_lines(text) and not cb.HELD_RE.search(tail)   # 줄로 감싼 「답 기다림(…)」 은 답 기다림이라 빈 창이 아니다(12-08)
     state = jload(STATE, {})
     if not idle_end:
         return                                  # 물음 · 진행 중 답 — 상태는 그대로(물을 때마다 다시 알리지 않게 · qa 재생 11-20)

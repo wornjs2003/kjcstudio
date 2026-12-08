@@ -443,6 +443,9 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
         # 끝난 카드에 물음을 적으면 doing 으로 되돌린다 (2026-12-08) — 현황판은 done 카드의 물음을 안 본다.
         # 그날 커밋 훅이 카드를 done 으로 옮긴 바로 뒤 --ask 를 적어 재권님께 물음이 안 보였다(13:41 → 14:2x 재권님이 찾으심)
         to_col = column
+        if to_col == "done" and (open_question(t.get("memo") or "") or (line or "").startswith("묻는 중:")):
+            print("알림: 답 없는 물음을 든 채 카드를 done 으로 옮깁니다 — 현황판은 끝난 카드의 물음을 안 봅니다. 답을 먼저 --answer 로 적거나 열을 두십시오",
+                  file=sys.stderr)          # 알리기만(qa 12-08 덧)
         if not to_col and line and line.startswith("묻는 중:") and t.get("column") == "done":
             to_col = "doing"
         if to_col and t.get("column") != to_col:

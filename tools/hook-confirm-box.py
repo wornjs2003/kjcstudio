@@ -59,7 +59,8 @@ def body(t):
     t = re.sub(r"`[^`\n]*`", "", t)
     t = re.sub(r"「[^」]*」", "", t)
     t = re.sub(r"[\"“][^\"”\n]*[\"”]", "", t)     # 큰따옴표 인용도 남의 말(qa 재생 9건)
-    return "\n".join(l for l in t.splitlines() if not l.lstrip().startswith("|") and ARROW not in l)
+    return "\n".join(l for l in t.splitlines()
+                     if not l.lstrip().startswith("|") and ARROW not in l and not HELD_HEAD.match(l.strip()))
 
 
 def box_lines(t):
@@ -70,6 +71,13 @@ def box_lines(t):
         if ARROW in l and i and RULE.fullmatch(L[i - 1]) and any(RULE.fullmatch(x) for x in L[i + 1:i + 4]):
             out.append(l)
     return out
+
+
+def held_lines(t, boxed=True):
+    """「답 기다림(HH:MM …)」 줄들 — boxed 면 위 줄이 「────」 이고 아래 몇 줄 안에 「────」 가 있는 것만."""
+    L = [l.strip() for l in FENCE.sub("", t).splitlines() if l.strip()]
+    return [l for i, l in enumerate(L) if HELD_HEAD.match(l) and (not boxed or (
+        i and RULE.fullmatch(L[i - 1]) and any(RULE.fullmatch(x) for x in L[i + 1:i + 4])))]
 
 
 def judge(t):
@@ -84,6 +92,8 @@ def judge(t):
         if re.search(r"https?://", re.sub(r"`[^`\n]*`", "", l)):
             why.append("확인란의 주소가 백틱으로 안 감싸였습니다 — `http://…` 꼴로")
             break
+    if held_lines(t, boxed=False) and not held_lines(t):
+        why.append("「답 기다림(…)」 줄은 위아래를 「────」 줄로 감쌉니다 — 재권님께 묻는 말이라 줄이 있어야 합니다")
     if not boxes and not NONE_RE.search(t):
         b = body(t)
         m = ASK.search(b) or LATER.search(b)
@@ -120,9 +130,12 @@ REPEAT_MODE = os.environ.get("KJC_REPEAT_HOOK", "look")
 SHORT = re.compile(r"앞서.{0,40}그대로입니다")
 PEER = re.compile(r"<cross-session-message|<task-notification|Another Claude session sent a message")
 PEER_BLOCK = re.compile(r"<(cross-session-message|task-notification|system-reminder)\b.*?</\1>", re.S)
-HELD_RE = re.compile(r"걸린\s*물음.{0,400}새로\s*답하실\s*(것|일)\s*[은이]?\s*없")   # 「걸린 물음(HH:MM · 카드 …) — <물음 한 줄> · 새로 답하실 것은 없습니다」(12-08) · 한 줄 안만(. 은 줄바꿈 안 넘음)
-# 물음 내용이 빠진 옛 꼴 — 「걸린 물음 하나(…) — 새로 답하실 것은 없습니다」 (2026-12-08 재권님 「응 맞아」 — 답 기다림이면 물음이 늘 맨 아래 보여야)
-HELD_EMPTY_RE = re.compile(r"걸린\s*물음\s*(하나|둘|셋)?\s*(\([^()\n]*\))?\s*[—–-]+\s*새로\s*답하실")
+# 걸린 물음 끝 — 줄(────) 둘로 감싸고 ▶ 대신 「답 기다림(HH:MM · 카드 …) — <물음 한 줄>」 (2026-12-08 14:3x 재권님 「응」 — 묻는 말이면 줄이 있어야 ·
+# 그 전 꼴 「걸린 물음(…) — … · 새로 답하실 것은 없습니다」 는 묻는지 알리는지 안 갈렸다). ▶ 가 없어 확인란 · 되풀이 셈에는 안 든다
+HELD_HEAD = re.compile(r"^답\s*기다림\s*\(\s*\d{1,2}:\d{2}")
+HELD_RE = re.compile(r"(?m)^\s*답\s*기다림\s*\(\s*\d{1,2}:\d{2}")       # 현황판 · 빈 창 알림 · 이어 가기 훅이 함께 쓴다
+# 옛 꼴 둘 — 「걸린 물음 하나(…) — 새로 답하실 …」 · 「걸린 물음(…) — <물음> · 새로 답하실 …」 → 새 꼴로 고치게 막는다
+HELD_OLD_RE = re.compile(r"걸린\s*물음.{0,400}새로\s*답하실")
 POINT = re.compile(r"(?<!맨)(?<!맨\s)위\s*(?:[가-힣0-9]+\s*)?(?:줄|명령|문안)")
 
 
@@ -251,7 +264,7 @@ def repeated(text, path):
         else:
             if not SHORT.search(l) and seen:
                 # 말씀 턴 통째도 막는다(재권님 「나」 12-08 12:4x) — 「고쳐」 뒤 새 그림은 물음 글에 무엇을 고쳤는지 적어 글이 달라진다
-                return ("말씀 턴에 앞서 여쭌 물음을 통째로 다시 냈습니다 — 걸린 물음이면 끝줄을 「걸린 물음(HH:MM · 카드 <제목 일부>) — <물음 한 줄> · 새로 답하실 것은 없습니다」 로, "
+                return ("말씀 턴에 앞서 여쭌 물음을 통째로 다시 냈습니다 — 걸린 물음이면 끝줄을 줄로 감싼 「답 기다림(HH:MM · 카드 <제목 일부>) — <물음 한 줄>」 로, "
                         "「고쳐」 뒤 새 그림이면 물음 글에 「<앞 그림>에서 <무엇>을 고침 · 그림 <새 주소>」 를 적어 주십시오"), l
             if SHORT.search(l) and seen >= 2:
                 return "같은 물음이 앞 확인란에 이미 두 번 있습니다(짧은 꼴은 다른 이야기 뒤 첫 턴 한 번만)", l
@@ -294,7 +307,7 @@ def main():
             rep = None
         if rep:
             msg = ("CLAUDE.md 「걸린 물음을 그대로 다시 쓰지 않는다 — 짧은 꼴 한 줄」 — %s.\n"
-                   "  걸린 물음은 ▶ 로 다시 내지 않습니다. 확인란 대신 끝줄을 「걸린 물음(HH:MM · 카드 <제목 일부>) — <물음 한 줄> · 새로 답하실 것은 없습니다」 로 바꿉니다"
+                   "  걸린 물음은 ▶ 로 다시 내지 않습니다. 확인란 대신 끝줄을 줄로 감싼 「답 기다림(HH:MM · 카드 <제목 일부>) — <물음 한 줄>」 로 바꿉니다"
                    "(그 줄 하나만 고칩니다).\n  · %s" % (rep[0], rep[1][:80]))
             if REPEAT_MODE == "block" and not why:
                 print(json.dumps({"decision": "block", "reason": _retry.add(msg) if _retry else msg}, ensure_ascii=False))
@@ -305,17 +318,17 @@ def main():
                 why.append("같은 물음 되풀이 — " + rep[1][:60])
     if SPEECH_SAME and not why:
         notes.append("앞서 여쭌 물음과 같은 ▶ 를 다시 냈습니다 — 재권님이 고치라 하신 뒤 다시 보여 드리는 물음이면 그대로 둡니다 · 그저 걸린 물음이면 "
-                     "▶ 대신 끝줄 「걸린 물음(HH:MM · 카드 <제목 일부>) — <물음 한 줄> · 새로 답하실 것은 없습니다」(룰 「걸린 물음을 그대로 다시 쓰지 않는다」)\n  · " + SPEECH_SAME[0][:80])
+                     "▶ 대신 끝줄 줄로 감싼 「답 기다림(HH:MM · 카드 <제목 일부>) — <물음 한 줄>」(룰 「걸린 물음을 그대로 다시 쓰지 않는다」)\n  · " + SPEECH_SAME[0][:80])
     tail_line = next((l.strip() for l in reversed((text or "").splitlines()) if l.strip()), "")   # 끝줄만 — 본문에서 옛 꼴을 「 」 로 든 것은 안 센다
-    if not why and HELD_EMPTY_RE.match(tail_line):
-        msg = ("CLAUDE.md 「걸린 물음을 그대로 다시 쓰지 않는다」 — 걸린 물음 끝줄에 물음 내용이 없습니다. 끝줄을 "
-               "「걸린 물음(HH:MM · 카드 <제목 일부>) — <물음 한 줄> · 새로 답하실 것은 없습니다」 로 고칩니다(그 줄 하나만)")
+    if not why and HELD_OLD_RE.search(tail_line) and not tail_line.startswith("「"):
+        msg = ("CLAUDE.md 「걸린 물음을 그대로 다시 쓰지 않는다」 — 걸린 물음 끝줄이 옛 꼴입니다. 「새로 답하실 것은 없습니다」 를 빼고 "
+               "위아래를 「────」 줄로 감싼 「답 기다림(HH:MM · 카드 <제목 일부>) — <물음 한 줄>」 로 고칩니다(그 줄만)")
         if REPEAT_MODE == "block":
             print(json.dumps({"decision": "block", "reason": _retry.add(msg) if _retry else msg}, ensure_ascii=False))
             return 0
         notes.append(msg)
-    if not why and HELD_RE.search((text or "")[-800:]) and held_without_ask():
-        notes.append("「걸린 물음」 끝줄인데 보드에 이 세션의 열린 물음(--ask)이 없습니다 — 처음 여쭐 때 "
+    if not why and HELD_RE.search((text or "")[-1500:]) and held_without_ask():
+        notes.append("「답 기다림」 줄인데 보드에 이 세션의 열린 물음(--ask)이 없습니다 — 처음 여쭐 때 "
                      "`python3 tools/board-card.py \"<카드>\" --ask \"<물음>\"` 로 적어야 현황판이 「답 기다림」 으로 그립니다")
     if not why:
         for l in box_lines(text or ""):

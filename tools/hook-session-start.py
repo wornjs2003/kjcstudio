@@ -64,7 +64,8 @@ def sweep_line(root):
         pass
 
 
-CLEAR_ASK = re.compile(r"/clear|대화를\s*비워")
+CLEAR_ASK = re.compile(r"(/clear|대화를\s*비워).{0,40}(청합니다|해\s*주십시오|해\s*주시면|쳐\s*주십시오|쳐\s*주시면)")   # 청하는 꼴만 — /clear 를 말하기만 한 물음은 안 닫는다(qa 12-08)
+OTHER_WIN = re.compile(r"([가-힣A-Za-z0-9_]+)\s*창")
 
 
 def close_clear_asks(bc, doc, label):
@@ -80,6 +81,8 @@ def close_clear_asks(bc, doc, label):
         q = bc.open_question(t.get("memo") or "")
         if not (q and CLEAR_ASK.search(q)):
             continue
+        if any(w != label and not w.endswith(label) for w in OTHER_WIN.findall(q)):
+            continue                              # 다른 창의 /clear 를 청한 물음(「qa 창 /clear 해 주시면」) — 이 세션 /clear 가 답이 아니다
         title = t.get("text") or ""
         try:
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
@@ -146,7 +149,7 @@ def open_work(root, src=""):
     if asks:
         print("  답 없는 물음(앞 시각은 날짜 없이 시각만 — 메모에 날짜가 없다 · 오늘인지 며칠 전인지는 `python3 tools/board-stale.py` 로 본다)")
         print("  — **자기 기록에서 답이 있었는지 먼저 본다.** 있었으면 `--answer` 로 닫고 안 올린다 ·"
-              " 없으면 ▶ 로 다시 내지 않고 끝줄을 「걸린 물음(HH:MM · 카드 <제목 일부>) — <물음 한 줄> · 새로 답하실 것은 없습니다」 로 둔다(짧은 꼴은 재권님이 다른 이야기를 하신 뒤 첫 턴 한 번만 · 다시 내면 답 끝 훅이 막는다) ·"
+              " 없으면 ▶ 로 다시 내지 않고 끝을 위아래 「────」 줄 사이 「답 기다림(HH:MM · 카드 <제목 일부>) — <물음 한 줄>」(▶ 없이)로 둔다(짧은 꼴은 재권님이 다른 이야기를 하신 뒤 첫 턴 한 번만 · 다시 내면 답 끝 훅이 막는다) ·"
               " 물음 안의 커밋 번호는 일 이름으로 바꿔 옮긴다(Stop 훅 hook-hash 가 막는다)")
         for a in asks[:5]:
             print("  · " + a)
