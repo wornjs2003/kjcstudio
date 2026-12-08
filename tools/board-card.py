@@ -602,6 +602,8 @@ def cmd_commit(dry):
         tail = ""
         if left:
             tail = " · 남은 항목 %d" % len(left)
+        elif sure and best.get("column") == "doing" and open_question(best.get("memo") or ""):
+            tail = " · 열린 물음이 있어 열 그대로"      # done 으로 가면 현황판 「재권님이 하실 것」 에서 숨는다(12-08 되풀이 막기 카드 12:11 물음)
         elif sure and best.get("column") == "doing":
             to = "done" if branch == "main" else "review"
             best["column"] = to
@@ -664,6 +666,8 @@ def cmd_merged(dry):
             hit = [h for h in hashes if h in memo]
             if hit:
                 seen.update(hit)
+                if t.get("column") == "review" and open_question(memo):
+                    continue                    # 열린 물음이 있으면 done 으로 안 옮긴다 — 현황판에서 숨는다(12-08)
                 if t.get("column") == "review":
                     t["column"] = "done"
                     t["memo"] = memo.rstrip() + "\n  %s main 에 합쳐짐(%s) · 열 review → done" % (now(), ",".join(hit))
@@ -682,7 +686,7 @@ def cmd_merged(dry):
             last = max((i for i, x in enumerate(ls) if re.search(r"커밋 [0-9a-f]{7,40}\b", x)), default=None)
             if last is not None and not all(re.search(r"검수 (통과|걸림)|확인\(작업우선순위\)|열 \w+ → \w+|^\s*(\d{1,2}:\d{2}\s+)?답:", x) for x in ls[last + 1:]):
                 continue
-            if own and all(in_main(h) for h in own):
+            if own and all(in_main(h) for h in own) and not open_question(memo):
                 t["column"] = "done"
                 t["memo"] = memo.rstrip() + "\n  %s 적힌 커밋이 다 main 에 있음(%s) · 쓸기 · 열 review → done" % (now(), ",".join(own))
                 touch(t)

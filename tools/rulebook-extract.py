@@ -321,6 +321,34 @@ def build():
             else:
                 sec["partsWhy"] = w3
                 build.parts[1] += 1
+    # 기록으로 옮긴 경위(하네스 ② 차례 1 · 12-08) — .claude/rule-history.md 의 「### 경위 — <절 제목>」 을 그 절의 「그날」 덩어리로 잇는다.
+    # 세션 문맥에서만 빠지고 룰 책 접힘에는 그대로 보이게(작업우선순위 검토 11:3x). 못 읽으면 잇지 않고 그 까닭을 why 에.
+    build.history = 0
+    if kinds:
+        day = next((k for k in kinds if "그날" in k[1]), None)
+        try:
+            hist = open(os.path.join(ROOT, ".claude", "rule-history.md"), encoding="utf-8").read().splitlines()
+        except OSError:
+            hist = None
+            why["기록 이음"] = "rule-history.md 못 읽음"
+        if hist and day:
+            moved, cur = {}, None
+            for l in hist:
+                m = re.match(r"^#{1,4}\s+경위 — (.+?)\s*$", l)
+                if m:
+                    cur = m.group(1)
+                    moved[cur] = []
+                    continue
+                if re.match(r"^#{1,4}\s", l):
+                    cur = None
+                elif cur is not None:
+                    moved[cur].append(l)
+            for sec in sections.values():
+                body = "\n".join(moved.get(sec["title"], [])).strip("\n")
+                if body and sec.get("parts") is not None:
+                    sec["parts"].append({"n": day[0], "kind": "그날", "open": day[3],
+                                         "text": body + "\n(기록 .claude/rule-history.md 「경위 — " + sec["title"] + "」 에서)"})
+                    build.history += 1
     # 순서 카드(12-07 「일 종류별 순서 카드」) — 룰 책 「일 종류」 갈래가 읽는다
     cards, w4 = order_cards(lines)
     if w4:

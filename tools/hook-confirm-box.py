@@ -215,7 +215,7 @@ def question_of(l):
     return l
 
 
-SPEECH_SAME = []      # 말씀 턴에 앞 ▶ 를 통째로 다시 낸 줄 — 알리기만(main 이 읽는다)
+SPEECH_SAME = []      # (12-08 「나」 뒤 말씀 턴 통째는 막음 · 이 목록은 쓰지 않으나 main 이 읽어 둠)
 
 
 def repeated(text, path):
@@ -248,7 +248,9 @@ def repeated(text, path):
                 notes_out.append(l)                         # 앞 ▶ 안에 든 글 — 알리기만
         else:
             if not SHORT.search(l) and seen:
-                notes_out.append(l)                         # 말씀 턴 통째는 알리기만 — 「고쳐」 뒤 같은 화면 물음을 다시 내는 것과 못 가른다(qa 시뮬 12-08 ②)
+                # 말씀 턴 통째도 막는다(재권님 「나」 12-08 12:4x) — 「고쳐」 뒤 새 그림은 물음 글에 무엇을 고쳤는지 적어 글이 달라진다
+                return ("말씀 턴에 앞서 여쭌 물음을 통째로 다시 냈습니다 — 걸린 물음이면 끝줄을 「걸린 물음 하나(HH:MM · 카드 <제목 일부>) — 새로 답하실 것은 없습니다」 로, "
+                        "「고쳐」 뒤 새 그림이면 물음 글에 「<앞 그림>에서 <무엇>을 고침 · 그림 <새 주소>」 를 적어 주십시오"), l
             if SHORT.search(l) and seen >= 2:
                 return "같은 물음이 앞 확인란에 이미 두 번 있습니다(짧은 꼴은 다른 이야기 뒤 첫 턴 한 번만)", l
     return None

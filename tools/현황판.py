@@ -389,6 +389,10 @@ def 마지막답(이름):
         끝 = "\n".join(t.strip().splitlines()[-6:])
         if cb.box_lines(끝):
             return ("box", 때)
+        # 「걸린 물음 하나(…) — 새로 답하실 것은 없습니다」 — 물음은 살아 있다 · 맨 위 「재권님이 하실 것」 에 넣고 세션 색은 「일 없음」 그대로
+        # (2026-12-08 재권님 「가」 · 작업우선순위 창 — 09:26 「원래대로」 되돌림 뒤 그 끝줄 세션 물음이 숨던 구멍)
+        if cb.HELD_RE.search(끝):
+            return ("held", 때)
         if cb.NONE_RE.search(끝):
             return ("none", 때)
         return ("other", 때)
