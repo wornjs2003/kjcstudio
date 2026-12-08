@@ -158,7 +158,7 @@ def resolve(text, hint, heads, files):
         # 굵은 줄 — 그 줄을 품은 절(부모)로 잇는다
         for rel in sorted(files, key=lambda r: 0 if r == (want or "CLAUDE.md") else 1):
             for i, l in enumerate(files[rel]):
-                if l.lstrip(" -").startswith("**") and key in clean(l):
+                if re.sub(r"^\s*(?:(?:[-+]|\d+(?:-\d+)?\.)\s+)?", "", l).startswith("**") and key in clean(l):   # 번호 줄의 굵은 글도(꼴 고침 12-08)
                     hit = max((h for h in heads if h[0] == rel and h[1] < i), key=lambda h: h[1], default=None)
                     line = key
                     break
