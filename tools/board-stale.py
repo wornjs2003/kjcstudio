@@ -9,6 +9,7 @@
 **무엇을 세나 — 셋**
     (ㄱ) 답 없는 「묻는 중:」 이 STALE_DAYS 일 넘게 남은 카드
     (ㄴ) doing 인데 메모 줄 수가 STALE_DAYS 일 넘게 안 늘어난 카드
+    (ㄹ) 담당 하나에 doing 둘 이상인데 그중 하루 넘게 메모가 안 늘어난 카드 · (ㅁ) [미배분] · 담당 없음인데 doing (12-08)
     (ㄷ) doing · review 카드인데 그 카드의 커밋(「커밋 <해시>」 줄 — post-commit 이 적는 꼴)이 이미 origin/main 에 든 카드 — 끝났는데 안 닫힘. 마지막 커밋 줄 뒤에 검수 줄 말고 다른 메모가 붙었으면 뺀다(일이 이어짐)
          창구가 옮겨 심은 것은 `cherry picked from commit <해시>` 줄로 거슬러 찾는다(세션 해시만 보면 영영 안 걸린다 · 창구 11-11 잼)
     마지막 메모 줄에 「홀딩」 이나 「뒤에 진행:」 이 있으면 뺀다 — 재권님이 미루신 것이다
@@ -134,6 +135,11 @@ def main(argv):
     new_state, found = {}, {}
     commit_ok = {}
 
+    doing_n = {}
+    for t in bc.tasks(doc):
+        if t.get("column") == "doing":
+            w = bc.who_of(t) or "(담당 없음)"
+            doing_n[w] = doing_n.get(w, 0) + 1
     for t in bc.tasks(doc):
         col = t.get("column") or "todo"
         if col == "done":
@@ -166,6 +172,12 @@ def main(argv):
             why.append("(ㄱ) 답 없는 물음 %d일 — %s" % (days(ent["ask_since"]), ask[:60]))
         if col == "doing" and days(ent["since"]) > STALE_DAYS:
             why.append("(ㄴ) 메모 %d일 안 늘어남" % days(ent["since"]))
+        # (ㄹ) 담당 하나에 doing 둘 이상인데 그중 하루 넘게 안 움직인 것 · (ㅁ) [미배분] 인데 doing — 알리기만
+        # (12-08 작업우선순위 제안 · 재권님 「담당은 정해졌는데 진행이 안 되는 것 확인 · 재발 방지까지」 — 그날 미배분 doing 넷 27일 · qa 둘 5일 · 개념정의 셋)
+        if col == "doing" and doing_n.get(who, 0) >= 2 and days(ent["since"]) >= 1 and not (ask and STALE_DAYS < days(ent.get("ask_since") or today)):
+            why.append("(ㄹ) 진행 중 %d장 중 하나 · %d일 안 움직임 — 지금 하는 것 하나만 두고 todo + --after" % (doing_n[who], days(ent["since"])))
+        if col == "doing" and who in ("미배분", "(담당 없음)"):
+            why.append("(ㅁ) 담당 없이 진행 중 — 배분하거나 todo 로")
         # (ㄷ) 은 doing · review 만 · 마지막 「커밋 …」 줄 뒤에 「검수 통과」 가 아닌 메모가 붙었으면 뺀다 — 「남은 것: …」 처럼 일이 이어지는 카드 ·
         # 본 일은 main 에 가고 남은 하위로 todo 에 내린 카드가 날마다 다시 떴다(qa 11-11 시뮬 · 33 중 약 10)
         ls = _lines(memo)
