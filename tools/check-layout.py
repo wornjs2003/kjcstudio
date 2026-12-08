@@ -223,9 +223,13 @@ def ws_connect(ws_url):
 
 
 def _send(s, msg):
-    data = json.dumps(msg).encode()
+    _frame(s, 0x1, json.dumps(msg).encode())
+
+
+def _frame(s, op, data):
+    """웹소켓 틀 하나를 보낸다 — 보내는 쪽(클라이언트)은 늘 가린다(mask). 글은 op 0x1 · pong 은 0xA"""
     n = len(data)
-    head = b"\x81"
+    head = bytes([0x80 | op])
     if n < 126:      head += struct.pack("!B", n | 0x80)
     elif n < 65536:  head += struct.pack("!BH", 126 | 0x80, n)
     else:            head += struct.pack("!BQ", 127 | 0x80, n)

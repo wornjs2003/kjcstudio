@@ -22,10 +22,17 @@
   근거 줄(12-07 · 「총칙 — 코딩 기본」 원칙 10 출처) — 룰 문서 전부에서 「근거로 쓴 원문 · 검색 요약만 · 확인 못 함 · 바깥 원문」 으로 시작하는
                줄(굵은 꼴 · 맨 꼴)을 sources = [{file, section, text}] 로 — 절을 박지 않아 절이 늘어도 안 낡는다
 
+  덩어리(12-07 · 「룰 절은 정해진 덩어리로 쓴다」) — 머리 낱말 · 꼭 있나 · 펼침은 그 절의 덩어리 표에서 읽는다(낱말을 여기 박지 않는다)
+               — sections[id].parts = [{n: 표 차례, kind: 머리 낱말(번호 줄 · 머리 앞 글은 null), open: 펼침인가, text}]
+               — 꼭 있는 덩어리가 하나라도 없으면 parts 없이 partsWhy 「못 가름 — …」(화면은 통째로 · 0 으로 안 냄)
+  순서 카드(12-07 · 「일 종류별 순서 카드」) — 그 절 첫 표의 백틱 스킬 이름 → .claude/skills/<이름>/SKILL.md
+               — cards = {section, list: [{skill, description, when, body}]} · 못 읽은 카드는 why
+
     python3 tools/rulebook-extract.py            뽑아 쓴다(바뀐 것이 없으면 안 쓴다)
     python3 tools/rulebook-extract.py --check    쓰지 않고 견준다 — 0 같음 · 1 낡음(다시 뽑으십시오) · 2 못 셈
 """
 import json
+import subprocess
 import os
 import re
 import sys
@@ -44,6 +51,9 @@ RULE_FILES = [("", "CLAUDE.md"), ("홀딩스", "holdings/CLAUDE.md"),
 # 근거 줄 — 이 말로 시작하는 굵은 줄을 룰 문서 전부에서 세어 sources 로(절을 박지 않는다 · 12-07)
 SOURCE_HEADS = ("근거로 쓴 원문", "검색 요약만", "확인 못 함", "바깥 원문")
 REF_COL = "그 아래 우리 절"
+# 덩어리 표 · 순서 카드 표가 든 절 — 낱말 · 카드 이름은 그 표에서 읽는다(절 이름만 여기)
+PART_SECTION = "룰 절은 정해진 덩어리로 쓴다 — 머리 낱말로 가르고, 덩어리 갈래는 늘릴 수 있다"
+CARD_SECTION = "일 종류별 순서 카드 — 일을 받으면 그 카드를 차례로 한다"
 # 칸 뜻 — 머리 글이 이 말로 시작하는 칸(표마다 칸 차례 · 첫 칸 이름이 달라도 된다)
 COL_KEYS = [("name", ("원칙", "묶음")), ("source", ("어디서 왔나",)), ("decide", ("결정 한 줄",)),
             ("refs", ("그 아래 우리 절",)), ("block", ("무엇이 막나",))]
@@ -170,6 +180,98 @@ def resolve(text, hint, heads, files):
     return {"file": rel, "title": raw, "body": "\n".join(body).strip("\n"), "children": kids}, line, None
 
 
+def part_kinds(lines):
+    """덩어리 표(「룰 절은 정해진 덩어리로 쓴다」 절의 첫 표)에서 [(차례, 머리 낱말들, 꼭 있나, 펼침)] — 낱말을 도구에 박지 않는다.
+    머리 칸이 「(번호 줄 …)」 이면 낱말 대신 번호 줄로 가른다(낱말 목록이 빈 줄). 표를 못 읽으면 None."""
+    body = section(lines, PART_SECTION)
+    if body is None:
+        return None
+    rows = [l for l in body if l.startswith("|")]
+    if len(rows) < 3:
+        return None
+    cells = [[c.strip() for c in r.strip().strip("|").split("|")] for r in rows]
+    head = cells[0]
+    try:
+        ci = next(i for i, h in enumerate(head) if h.startswith("머리 낱말"))
+        cn = next(i for i, h in enumerate(head) if h.startswith("꼭"))
+        cv = next(i for i, h in enumerate(head) if h.startswith("룰 책"))
+        co = next(i for i, h in enumerate(head) if h.startswith("차례"))
+    except StopIteration:
+        return None
+    out = []
+    for r in cells[2:]:
+        w = r[ci]
+        words = [] if w.startswith("(") else [x.strip(" —-").strip() for x in w.split("·") if x.strip(" —-").strip()]
+        out.append((r[co], words, r[cn].startswith("꼭"), r[cv].startswith("펼")))
+    return out
+
+
+NUM_LINE = re.compile(r"^\d+(?:-\d+)?\.\s")
+
+
+def split_parts(body, kinds):
+    """절 본문 → (parts, 까닭). 줄 맨 앞(굵게 · 맨 꼴 · 「- 」 뒤)이 머리 낱말이면 새 덩어리 · 번호 줄은 번호 덩어리.
+    머리 앞에 놓인 「 」 인용 줄은 말씀 덩어리(정리 룰 3번). 꼭 있는 덩어리가 하나라도 없으면 parts 없이 까닭만 — 통째로 보인다."""
+    num_kind = next((k for k in kinds if not k[1]), None)
+    say_kind = next((k for k in kinds if any(w.startswith("재권님 말씀") for w in k[1])), None)
+    parts, cur = [], None
+    for l in body.split("\n"):
+        s = l.lstrip(" -")
+        bare = s[2:] if s.startswith("**") else s
+        hit = next((k for k in kinds if any(bare.startswith(w) for w in k[1])), None)
+        if hit is None and num_kind and NUM_LINE.match(l) and (cur is None or cur["n"] != num_kind[0]):
+            hit = num_kind
+        if hit is None and cur is None and say_kind and s.startswith("「"):
+            hit = say_kind
+        if hit is not None and (cur is None or cur["n"] != hit[0] or hit[1]):
+            cur = {"n": hit[0], "kind": (hit[1][0] if hit[1] else "번호 줄"), "open": hit[3], "lines": []}
+            parts.append(cur)
+        elif cur is None:
+            cur = {"n": None, "kind": None, "open": True, "lines": []}      # 머리 낱말 앞 글 — 덩어리 밖
+            parts.append(cur)
+        cur["lines"].append(l)
+    out = [{"n": p["n"], "kind": p["kind"], "open": p["open"], "text": "\n".join(p["lines"]).strip("\n")}
+           for p in parts if "\n".join(p["lines"]).strip()]
+    have = {p["n"] for p in out}
+    lack = [k[1][0] if k[1] else "번호 줄" for k in kinds if k[2] and k[0] not in have]
+    if lack:
+        return None, "못 가름 — 꼭 있는 덩어리 없음: " + " · ".join(lack)
+    return out, None
+
+
+def order_cards(lines):
+    """「일 종류별 순서 카드」 절의 첫 표 「카드(스킬)」 칸에서 백틱 스킬 이름을 읽어 그 SKILL.md 를 [{n, skill, name, description, when, body}] 로.
+    카드 이름을 도구에 박지 않는다 — 카드가 늘면 그 표에 한 줄. 못 읽은 카드는 body 없이 why."""
+    body = section(lines, CARD_SECTION)
+    if body is None:
+        return None, "룰 문서에 순서 카드 절이 없음"
+    out = []
+    for l in body:
+        if not l.lstrip().startswith("|"):
+            if out:
+                break
+            continue
+        for name in re.findall(r"`([a-z0-9-]+)`", l):
+            p = os.path.join(ROOT, ".claude", "skills", name, "SKILL.md")
+            try:
+                src = open(p, encoding="utf-8").read()
+            except OSError:
+                out.append({"skill": name, "why": "스킬 파일 없음"})
+                continue
+            fm, text = {}, src
+            m = re.match(r"^---\n(.*?)\n---\n", src, re.S)
+            if m:
+                text = src[m.end():]
+                for fl in m.group(1).splitlines():
+                    k, _, v = fl.partition(":")
+                    fm[k.strip()] = v.strip()
+            out.append({"skill": name, "description": fm.get("description"), "when": fm.get("when_to_use"),
+                        "body": text.strip("\n")})
+    if not out:
+        return None, "순서 카드 표에 스킬 이름 없음"
+    return out, None
+
+
 def build():
     lines = open(DOC, encoding="utf-8").read().splitlines()
     files = {}
@@ -205,6 +307,24 @@ def build():
                     refs.append({"t": text, "id": None, "why": w2})
             d["refs"].append(refs)
     build.miss = miss
+    # 덩어리(12-07 「룰 절은 정해진 덩어리로 쓴다」) — 가른 절은 parts · 못 가른 절은 partsWhy(통째로 보인다 · 0 으로 안 냄)
+    kinds = part_kinds(lines)
+    build.parts = [0, 0]
+    if kinds is None:
+        why["덩어리 표"] = "못 읽음 — 덩어리로 안 가름"
+    else:
+        for sec in sections.values():
+            parts, w3 = split_parts(sec["body"], kinds)
+            if parts:
+                sec["parts"] = parts
+                build.parts[0] += 1
+            else:
+                sec["partsWhy"] = w3
+                build.parts[1] += 1
+    # 순서 카드(12-07 「일 종류별 순서 카드」) — 룰 책 「일 종류」 갈래가 읽는다
+    cards, w4 = order_cards(lines)
+    if w4:
+        why["순서 카드"] = w4
     sources = []
     for rel, ls in files.items():
         for i, l in enumerate(ls):
@@ -213,10 +333,38 @@ def build():
             if any(bare.startswith(h) for h in SOURCE_HEADS):
                 own = max((h for h in heads if h[0] == rel and h[1] < i), key=lambda h: h[1], default=None)
                 sources.append({"file": rel, "section": own[3] if own else None, "text": t.strip()})
-    body = json.dumps({"source": "CLAUDE.md", "docs": docs, "sections": sections, "sources": sources}, ensure_ascii=False, indent=1)
+    refs, w5 = ref_docs()
+    if w5:
+        why["참고"] = w5
+    body = json.dumps({"source": "CLAUDE.md", "docs": docs, "sections": sections, "sources": sources,
+                       "cards": {"section": CARD_SECTION, "list": cards} if cards else None,
+                       "referenceDocs": refs}, ensure_ascii=False, indent=1)   # 이름 — docs[].refs(칸 가리킴)와 갈라 둠(qa 12-08)
     text = ("/* tools/rulebook-extract.py 가 룰 문서(CLAUDE.md)에서 뽑는다 — 손으로 고치지 않는다 · 룰 문서를 고쳤으면 다시 뽑는다 */\n"
             "const RULEBOOK_DOCS = " + body + ";\n")
     return text, docs, why
+
+
+
+REFS = os.path.join(ROOT, "data", "rulebook-refs.json")
+
+
+def ref_docs():
+    """룰 책 맨 아래 「참고」 갈래 — data/rulebook-refs.json 한 곳(2026-12-08 재권님 「룰책 맨 하위에 참고 라고 만들고」).
+    → ({"title": 갈래 이름, "list": [{title, path, what, added, said, exists}]}, 못 읽은 까닭 | None) — 데이터에서는 RULEBOOK_DOCS.referenceDocs.
+    파일이 저장소에 커밋돼 있지 않으면 빼지 않고 exists=false · 목록을 못 읽으면 list=null · why."""
+    try:
+        with open(REFS, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError) as e:
+        why = "참고 목록 못 읽음 — %s" % type(e).__name__
+        return {"title": "참고", "list": None, "why": why}, why      # 「참고 없음」 과 「못 읽음」 을 화면이 가르게(qa 12-08)
+    tracked = set(subprocess.run(["git", "-C", ROOT, "ls-files"], capture_output=True, text=True).stdout.splitlines())
+    out = []
+    for x in d.get("참고") or []:
+        path = (x.get("주소") or "").lstrip("/")
+        out.append({"title": x.get("제목", ""), "path": path, "what": x.get("무엇", ""), "added": x.get("넣은 날", ""),
+                    "said": x.get("말씀", ""), "exists": bool(path) and path in tracked})   # 커밋된 파일만 — 메인에 갈 것(qa 12-08)
+    return {"title": "참고", "list": out}, None
 
 
 def main():
@@ -226,9 +374,10 @@ def main():
         print("못 셈 — %s" % e)
         return 2
     old = open(OUT, encoding="utf-8").read() if os.path.exists(OUT) else None
-    summary = "절 %d · 표 뽑음 %d · 못 뽑음 %d · 본문 이은 가리킴 %d · 못 이음 %d%s" % (
+    summary = "절 %d · 표 뽑음 %d · 못 뽑음 %d · 본문 이은 가리킴 %d · 못 이음 %d · 덩어리 가름 %d · 못 가름 %d%s" % (
         len(docs), sum(1 for v in docs.values() if v), len(why),
         sum(1 for v in docs.values() if v for r in v.get("refs", []) for x in r if x["id"]), getattr(build, "miss", 0),
+        getattr(build, "parts", [0, 0])[0], getattr(build, "parts", [0, 0])[1],
         (" (" + ", ".join("%s: %s" % kv for kv in why.items()) + ")") if why else "")
     if "--check" in sys.argv:
         if old == text:

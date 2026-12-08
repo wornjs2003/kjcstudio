@@ -22,9 +22,12 @@
 같은 턴에 두 번 막지 않는다(`stop_hook_active`). `KJC_CONFIRM_HOOK=block|look|off` — 기본은 알리기만.
 
 되풀이 갈래(2026-12-03 재권님 「여러번 말하는것도 여기 새 룰에 넣어줄래」 → 「응 해」) — 룰 「걸린 물음을 그대로 다시 쓰지 않는다 — 짧은 꼴 한 줄」(11-09)의 검사.
-  이번 턴이 다른 세션 메시지 · 작업 알림으로 시작했는데(재권님 말씀이 아님) ▶ 줄이 바로 앞 답의 ▶ 줄과 글자까지 같으면 낸다.
-  짧은 꼴(「앞서 … 그대로입니다」)은 메시지마다 같아도 안 센다. 그날 개념정의 창에서 같은 ▶ 를 스무 번 넘게 통째로 다시 씀(기록 셈).
-  `KJC_REPEAT_HOOK=block|look|off` — 처음은 알리기만 · qa 재생으로 헛걸림을 잰 뒤 막기를 재권님께.
+  2026-12-08 막기로 넓힘(재권님 「똑같은걸 여러번 물어보는거 안되도록 룰에 추가해. 말로만 안한다고 하지말고」 → 문안에 「해」) —
+  ① 메시지 턴(다른 세션 메시지 · 작업 알림만으로 시작 · 재권님 말씀이 섞이면 말씀 턴)의 ▶ 가 짧은 꼴이거나 앞 답 ▶ 와 같은 물음 → 막음
+  ② 말씀 턴의 ▶ 가 앞 답 ▶ 를 통째로 다시 씀 · 짧은 꼴인데 같은 물음이 앞 ▶ 에 이미 두 번 → 막음
+  같은 물음 셈 — 공백 · 기호를 뺀 글이 같음(짧은 꼴은 「—」 뒤 물음 글로) · 스무 글자 넘으면 앞 ▶ 안에 든 것도. 앞 ▶ 는 기록 끝 4MB 의 답들.
+  알리기만 — 「걸린 물음」 끝줄인데 이 세션 열린 --ask 0 · ▶ 줄의 「위 … 줄 · 위 명령 · 위 문안」.
+  잰 것(12-07 기록 다섯 재생) — 메시지 턴 26 · 말씀 턴 3. `KJC_REPEAT_HOOK=block|look|off` — settings 가 block 으로 부른다.
 """
 import json
 import os
@@ -116,6 +119,9 @@ def last_text(path):
 REPEAT_MODE = os.environ.get("KJC_REPEAT_HOOK", "look")
 SHORT = re.compile(r"앞서.{0,40}그대로입니다")
 PEER = re.compile(r"<cross-session-message|<task-notification|Another Claude session sent a message")
+PEER_BLOCK = re.compile(r"<(cross-session-message|task-notification|system-reminder)\b.*?</\1>", re.S)
+HELD_RE = re.compile(r"걸린\s*물음.{0,120}새로\s*답하실\s*(것|일)\s*[은이]?\s*없")   # 「걸린 물음 하나(HH:MM · 카드 …) — 새로 답하실 것은 없습니다」(12-08)
+POINT = re.compile(r"(?<!맨)(?<!맨\s)위\s*(?:[가-힣0-9]+\s*)?(?:줄|명령|문안)")
 
 
 def _text_of(r):
@@ -125,47 +131,146 @@ def _text_of(r):
     return "\n".join(b.get("text", "") for b in c or [] if isinstance(b, dict) and b.get("type") == "text")
 
 
-def prev_boxes(path):
-    """이번 턴이 다른 세션 메시지로 시작했으면 바로 앞 답의 ▶ 줄들 · 아니면 None(재권님 말씀 턴 · 못 읽음)."""
+def _rows(path):
     try:
         with open(path, "rb") as f:
             f.seek(0, 2)
-            f.seek(max(0, f.tell() - (2 << 20)))
+            f.seek(max(0, f.tell() - (4 << 20)))
             rows = []
             for line in f.read().decode("utf-8", "ignore").splitlines():
                 try:
                     rows.append(json.loads(line))
                 except ValueError:
                     pass
+        return rows
     except OSError:
         return None
-    start = None
+
+
+def turn_info(path):
+    """(턴 갈래, 앞 답들의 ▶ 줄 목록) — 갈래는 「말씀」 · 「메시지」 · None(못 읽음).
+    재권님 말씀으로 시작한 턴만 말씀 턴 · 다른 세션 메시지 · 작업 알림만으로 시작한 턴은 메시지 턴 · 섞이면 말씀 턴(룰 2번)."""
+    rows = _rows(path)
+    if not rows:
+        return None, []
+    # 턴 시작 — 뒤에서부터 사람 · 메시지 줄을 모으다가 앞 턴의 끝 답(stop_reason end_turn)에서 멈춘다.
+    # 마지막 user 줄 하나만 보면 말씀 턴 한가운데 끼어든 세션 메시지를 턴 시작으로 읽는다(qa 시뮬 12-08 ③ — 지난 기록 518번).
+    # 그림을 읽으면 들어오는 「[Image: …」 줄 · 훅이 돌려보낸 글은 턴 시작이 아니다(④). 훅에 막힌 답도 end_turn 이라 그 뒤 되돌림 글이 있으면 넘어간다
+    texts, start, skip_end = [], None, False
     for i in range(len(rows) - 1, -1, -1):
         r = rows[i]
-        if r.get("type") == "user" and not r.get("isSidechain"):   # 다른 세션 메시지는 isMeta 로 들어온다(12-03 기록) — 그래서 isMeta 로 거르지 않는다
-            t = _text_of(r)
-            if t.strip() and not t.lstrip().startswith("Stop hook feedback"):   # 훅이 돌려보낸 글은 턴 시작이 아니다
-                start = i
-                break
-    if start is None or not PEER.search(_text_of(rows[start])):
-        return None
-    for r in reversed(rows[:start]):
+        if r.get("isSidechain"):
+            continue
+        if r.get("type") == "assistant":
+            m = r.get("message") or {}
+            sr = m.get("stop_reason")
+            ended = sr == "end_turn" or (sr is None and _text_of(r).strip()
+                                          and not any(isinstance(b, dict) and b.get("type") == "tool_use" for b in m.get("content") or []))
+            if ended and m.get("model") != "<synthetic>":
+                if skip_end:
+                    skip_end = False
+                    continue
+                if texts:
+                    break
+            continue
+        if r.get("type") != "user":
+            continue
+        t = _text_of(r)
+        if not t.strip():
+            continue
+        lt = t.lstrip()
+        if lt.startswith("Stop hook feedback"):
+            skip_end = True
+            continue
+        if lt.startswith("[Image"):
+            continue
+        texts.append(t)
+        start = i
+    if start is None:
+        return None, []
+    kind = "메시지"
+    for t in texts:
+        rest = PEER_BLOCK.sub("", t).strip() if PEER.search(t) else t.strip()
+        if rest and not rest.startswith("Another Claude session sent a message"):
+            kind = "말씀"                                  # 재권님 말씀이 하나라도 섞이면 말씀 턴(룰 2번)
+            break
+    prev = []
+    for r in rows[:start]:
         if r.get("type") == "assistant" and not r.get("isSidechain") and (r.get("message") or {}).get("model") != "<synthetic>":
-            t = _text_of(r)
-            if t.strip():
-                return box_lines(t)
-    return None
+            x = _text_of(r)
+            if ARROW in x:
+                prev.extend(box_lines(x))
+    return kind, prev
+
+
+def norm(l):
+    """같은 물음 셈 — 공백 · 기호를 뺀 글."""
+    return re.sub(r"[^0-9A-Za-z가-힣]", "", l)
+
+
+def question_of(l):
+    """짧은 꼴이면 「—」 뒤 물음 글 · 아니면 줄 그대로."""
+    if SHORT.search(l) and "—" in l:
+        return l.split("—", 1)[1]
+    return l
+
+
+SPEECH_SAME = []      # 말씀 턴에 앞 ▶ 를 통째로 다시 낸 줄 — 알리기만(main 이 읽는다)
 
 
 def repeated(text, path):
-    """바로 앞 답과 글자까지 같은 ▶ 줄(짧은 꼴 빼고) | None."""
-    prev = prev_boxes(path) if path else None
-    if not prev:
+    """룰 「걸린 물음을 그대로 다시 쓰지 않는다」(12-08) — 막을 까닭 | None.
+    ① 메시지 턴 — ▶ 가 짧은 꼴이거나 앞 답 ▶ 와 같은 물음
+    ② 말씀 턴 — 앞 답 ▶ 를 통째로 다시 씀 · 같은 물음이 앞 ▶ 에 이미 두 번(짧은 꼴 포함)"""
+    if not path:
         return None
-    for l in box_lines(text):
-        if not SHORT.search(l) and l in prev:
-            return l
+    boxes = box_lines(text)
+    if not boxes:
+        return None
+    kind, prev = turn_info(path)
+    if kind is None:
+        return None
+    pn = [norm(question_of(p)) for p in prev]
+    SPEECH_SAME.clear()
+    notes_out = SPEECH_SAME
+    for l in boxes:
+        q = norm(question_of(l))
+        if not q:
+            continue
+        seen = sum(1 for p in pn if p and p == q)       # 막는 셈은 문안대로 「공백 · 기호를 뺀 글이 같음」 만(작업우선순위 대조 12-08 — 「안에 듦」 은 문안 밖이었다)
+        inside = sum(1 for p in pn if p and p != q and len(q) >= 20 and q in p)
+        if kind == "메시지":
+            if SHORT.search(l):
+                return "다른 세션 메시지 · 작업 알림 턴에 짧은 꼴을 냈습니다", l
+            if seen:
+                return "다른 세션 메시지 · 작업 알림 턴에 앞서 여쭌 물음을 다시 냈습니다", l
+            if inside:
+                notes_out.append(l)                         # 앞 ▶ 안에 든 글 — 알리기만
+        else:
+            if not SHORT.search(l) and seen:
+                notes_out.append(l)                         # 말씀 턴 통째는 알리기만 — 「고쳐」 뒤 같은 화면 물음을 다시 내는 것과 못 가른다(qa 시뮬 12-08 ②)
+            if SHORT.search(l) and seen >= 2:
+                return "같은 물음이 앞 확인란에 이미 두 번 있습니다(짧은 꼴은 다른 이야기 뒤 첫 턴 한 번만)", l
     return None
+
+
+def held_without_ask():
+    """「걸린 물음」 끝줄인데 이 세션 열린 --ask 가 0 이면 True · 못 읽으면 None."""
+    try:
+        import importlib.util
+        here = os.path.dirname(os.path.abspath(__file__))
+        spec = importlib.util.spec_from_file_location("board_card", os.path.join(here, "board-card.py"))
+        bc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bc)
+        doc, _ = bc.read()
+        me = bc.label_of(bc.session_name() or "")
+        if not me:
+            return None
+        n = sum(1 for t in bc.tasks(doc) if bc.who_of(t) == me and t.get("column") != "done"
+                and bc.open_question(t.get("memo") or ""))
+        return n == 0
+    except Exception:
+        return None
 
 
 def main():
@@ -177,21 +282,38 @@ def main():
         return 0
     text = data.get("last_assistant_message") or last_text(data.get("transcript_path") or "")
     why = judge(text or "")
+    notes = []
     if REPEAT_MODE != "off":
         try:
             rep = repeated(text or "", data.get("transcript_path") or "")
         except Exception:
             rep = None
         if rep:
-            msg = ("CLAUDE.md 「걸린 물음을 그대로 다시 쓰지 않는다 — 짧은 꼴 한 줄」 — 다른 세션 메시지에 답한 턴인데 바로 앞 답과 같은 물음을 통째로 다시 썼습니다.\n"
-                   "  「▶ 앞서 HH:MM 에 여쭌 것 그대로입니다 — <물음 한 줄>」 로 바꿉니다(그 줄 하나만 고칩니다).\n  · " + rep[:80])
+            msg = ("CLAUDE.md 「걸린 물음을 그대로 다시 쓰지 않는다 — 짧은 꼴 한 줄」 — %s.\n"
+                   "  걸린 물음은 ▶ 로 다시 내지 않습니다. 확인란 대신 끝줄을 「걸린 물음 하나(HH:MM · 카드 <제목 일부>) — 새로 답하실 것은 없습니다」 로 바꿉니다"
+                   "(그 줄 하나만 고칩니다).\n  · %s" % (rep[0], rep[1][:80]))
             if REPEAT_MODE == "block" and not why:
                 print(json.dumps({"decision": "block", "reason": _retry.add(msg) if _retry else msg}, ensure_ascii=False))
                 return 0
             if not why:
-                print(json.dumps({"systemMessage": msg}, ensure_ascii=False))
-                return 0
-            why.append("같은 물음 되풀이 — " + rep[:60])
+                notes.append(msg)
+            else:
+                why.append("같은 물음 되풀이 — " + rep[1][:60])
+    if SPEECH_SAME and not why:
+        notes.append("앞서 여쭌 물음과 같은 ▶ 를 다시 냈습니다 — 재권님이 고치라 하신 뒤 다시 보여 드리는 물음이면 그대로 둡니다 · 그저 걸린 물음이면 "
+                     "▶ 대신 끝줄 「걸린 물음 하나(HH:MM · 카드 <제목 일부>) — 새로 답하실 것은 없습니다」(룰 「걸린 물음을 그대로 다시 쓰지 않는다」)\n  · " + SPEECH_SAME[0][:80])
+    if not why and HELD_RE.search((text or "")[-400:]) and held_without_ask():
+        notes.append("「걸린 물음」 끝줄인데 보드에 이 세션의 열린 물음(--ask)이 없습니다 — 처음 여쭐 때 "
+                     "`python3 tools/board-card.py \"<카드>\" --ask \"<물음>\"` 로 적어야 현황판이 「답 기다림」 으로 그립니다")
+    if not why:
+        for l in box_lines(text or ""):
+            m = POINT.search(re.sub(r"`[^`\n]*`", "", l))
+            if m:
+                notes.append("확인란이 화면 밖을 가리킵니다(「%s」) — 그 줄이 이 답에 없으면 재권님이 못 찾으십니다. 무엇인지 한 마디로 쓰거나 ▶ 바로 위에 함께 냅니다" % m.group(0))
+                break
+    if notes and not why:
+        print(json.dumps({"systemMessage": "\n".join(notes)}, ensure_ascii=False))
+        return 0
     if not why:
         return 0
     reason = ("CLAUDE.md 「재권님이 확인하실 것은 맨 아래에 둔다」. 재권님이 답하실 것은 답 맨 아래 한 자리에\n"

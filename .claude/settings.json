@@ -188,7 +188,7 @@
           },
           {
             "type": "command",
-            "command": "KJC_CONFIRM_HOOK=block sh \"$(git rev-parse --show-toplevel)/.claude/run-py.sh\" \"$(git rev-parse --show-toplevel)/tools/hook-confirm-box.py\"",
+            "command": "KJC_CONFIRM_HOOK=block KJC_REPEAT_HOOK=block sh \"$(git rev-parse --show-toplevel)/.claude/run-py.sh\" \"$(git rev-parse --show-toplevel)/tools/hook-confirm-box.py\"",
             "timeout": 10
           },
           {

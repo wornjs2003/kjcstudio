@@ -607,6 +607,19 @@ def 자르기(줄, n):
         out += c; 폭 += w(c); i += 1
     return out + "…" + OFF
 
+def _온전(경로):
+    """다시 뜰 파일이 비어 있지 않고 문법이 맞나 — 고쳐 쓰는 도중의 파일로 다시 뜨지 않게."""
+    try:
+        with open(경로, encoding="utf-8") as f:
+            글 = f.read()
+        if len(글) < 1000 or "def main" not in 글:
+            return False
+        compile(글, 경로, "exec")
+        return True
+    except (OSError, SyntaxError, ValueError):
+        return False
+
+
 def main():
     보기 = "--watch" in sys.argv
     if not 보기:
@@ -647,13 +660,18 @@ def main():
             else:
                 time.sleep(3)
             # **이 파일이 바뀌면 스스로 다시 뜬다** (2026-10-02) — 고칠 때마다 창을 다시 띄우지 않게
+            # 다시 뜨기 전에 새 파일이 온전한지 본다 (2026-12-08 재권님 「현황판에 번호 쓰면 kjc@macmini KJCStudio % 여기에 써지는데 이거 고쳐」) —
+            # 파일을 고쳐 쓰는 도중(비운 뒤 채우기 전)에 다시 뜨면 빈 코드로 떠 곧바로 끝나 창이 셸로 떨어졌다(개념정의 재현 09:5x).
+            # 바뀐 시각이 한 바퀴(3초) 그대로이고 · 비어 있지 않고 · 문법이 맞을 때만 다시 뜬다. 아니면 옛 코드로 계속 돈다
             try:
-                if os.path.getmtime(나) != 처음:
+                지금 = os.path.getmtime(나)
+                if 지금 != 처음 and 지금 == globals().get("_본시각") and _온전(나):
                     sys.stdout.write("\033[?25h")
                     sys.stdout.flush()
                     if 키받기:
                         termios.tcsetattr(sys.stdin, termios.TCSADRAIN, 옛단말)
                     os.execv(sys.executable, [sys.executable] + sys.argv)
+                globals()["_본시각"] = 지금
             except OSError:
                 pass
     except KeyboardInterrupt:
