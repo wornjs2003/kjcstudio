@@ -793,7 +793,9 @@ _BCRYPT_B64 = re.compile(r"JDJ[hi5]JD[A-Za-z0-9+/]{74,}={0,2}")                 
 _LATE_SCOPE = re.compile(r"\blate_min\b|\bopenAt\b|\bmarket_hours\b|\bimport dt30\b|\bfrom dt30\b|\bdt30\.")
 # 장 시각 글자 — "0900" · "09:30" · '1030' · (9, 30). 프리장 · 애프터까지(07~20시)
 _LATE_HM = re.compile(r"""["'](?:0[7-9]|1\d|20):?[0-5]\d["']|\(\s*(?:0?[7-9]|1\d|20)\s*,\s*[0-5]?\d\s*\)""")
-_LATE_KEEP = "늦게 여는 날 안 옮김"            # 재권님이 정하신 「안 옮기는 시각」 줄의 주석 — 따로 낸다
+# 검사가 읽는 주석 표시 — 이 목록 한 곳(「주석 · 설명」 · 2026-12-08 「주석 보완」) · 걷지 않는다 · 새 주석 경위 셈에서도 뺀다
+COMMENT_MARKS = ("늦게 여는 날 안 옮김", "빼냄", "서버가 주면 안 씀", "우리말 이름:")
+_LATE_KEEP = COMMENT_MARKS[0]                  # 재권님이 정하신 「안 옮기는 시각」 줄의 주석 — 따로 낸다
 _LATE_OUT = ("tools/", ".claude/", ".githooks/", "debugging/", "launchd/", "kjcEngine/")   # 서버 · 화면 코드 밖
 _HOURS_FILE = "holdings/server/market_hours.py"
 
@@ -955,6 +957,39 @@ def c_broad_except():
             (지시, "「총칙 — 코딩 기본」 ④ (2026-12-04 「응 해줘」) — 잡으면 기록하거나 다시 던진다 · 새로 더한 줄만"))
 
 
+# 주석 안 경위 꼴 — 날짜 · 시각(HH:MM · HH:Mx) · 「재권님」 · 「 」 인용
+_HIST = re.compile(r"\b20\d\d-\d\d|\b\d{1,2}-\d{2}\b(?=\s*[·)\s「])|\b[0-2]?\d:[0-5][\dx]\b|재권님|「[^」]+」")
+
+
+def _comment_part(path, t):
+    """줄에서 주석 부분 — 파이썬 # · 자바스크립트 // · /* * 줄. 못 가르면 빈 글(주소의 // · 글 안 # 은 앞 칸이 빈칸일 때만 주석으로)."""
+    s = t.strip()
+    if s.startswith(("#", "//", "*", "/*")):
+        return s
+    m = re.search(r"\s#\s" if path.endswith(".py") else r"\s//\s", t)
+    return t[m.start():].strip() if m else ""
+
+
+def c_comment_history():
+    """새 주석 경위 — 커밋에 **새로 더해진** 주석 줄에 날짜 · 시각 · 「재권님」 · 「 」 인용이 들면 낸다(봐야 할 자리 · 막지 않음).
+    경위는 커밋 메시지 · 카드로 — 「주석 · 설명」(.claude/rules/code.md · 2026-12-08 재권님 「가」 → 「응」). 검사가 읽는 표시(COMMENT_MARKS)가 든 줄은 뺀다.
+    있는 주석은 안 센다 — 다음에 손댈 때 그 레인이 걷는다."""
+    ad = _added_lines()
+    if ad is None:
+        raise RuntimeError("git 으로 더해진 줄을 못 읽음")
+    what, got = ad
+    hits, n = [], sum(1 for _ in walk(".py", ".js"))
+    for p, rows in sorted(got.items()):
+        if "/vendor/" in "/" + p:
+            continue
+        for ln, t in rows:
+            c = _comment_part(p, t)
+            if c and _HIST.search(c) and not any(m in c for m in COMMENT_MARKS):
+                hits.append("%s:%d — %s" % (p, ln, c[:100]))
+    return ("새 주석 경위 — 날짜 · 시각 · 말씀 인용(%s)" % what, n, hits, LOOK,
+            (지시, "「주석 · 설명」 (.claude/rules/code.md · 2026-12-08) — 주석에는 「왜」 만 · 경위는 커밋 메시지 · 카드로"))
+
+
 def _func_len(lines, i, py):
     """i 번째 줄(0부터)에서 시작하는 함수의 줄 수 — 파이썬은 들여쓰기 · 자바스크립트는 중괄호 짝. 못 세면 None."""
     if py:
@@ -1027,7 +1062,7 @@ def c_long_new_func():
 
 CHECKS = [c_bat_nonascii, c_py_encoding, c_send_error_korean,
           c_scrollbar, c_common_css_link, c_bat_timeout, c_modal_links, c_hook_exec, c_nav_gutter, c_shared_css, c_main_guard, c_rule_sync, c_rule_text, c_main_ok_log, c_screen_timers,
-          c_glossary, c_glossary_copy, c_same_source, c_alert_links, c_old_place_names, c_secret_in_repo, c_late_open_hours, c_rule_sentences, c_broad_except, c_long_new_func]
+          c_glossary, c_glossary_copy, c_same_source, c_alert_links, c_old_place_names, c_secret_in_repo, c_late_open_hours, c_rule_sentences, c_broad_except, c_long_new_func, c_comment_history]
 
 
 def main():
