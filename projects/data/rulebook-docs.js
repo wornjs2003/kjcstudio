@@ -2126,6 +2126,14 @@ const RULEBOOK_DOCS = {
     "added": "2026-12-08",
     "said": "작업우선순위에 넘기고 정리해서 올리라고 해. 어디에 올릴지는 말해놨어(12-08 09:4x · 토론 창)",
     "exists": true
+   },
+   {
+    "title": "하네스 영상 — 자세히 정리 · 공식 문서와 대조",
+    "path": "company-setup/docs/harness-video.html",
+    "what": "아는개발자 하네스 영상 자막 전체 정리 · 영상 출처 · Claude Code 공식 문서(memory · hooks · skills) · 우리 룰과 대조 — 시황분석 12-08",
+    "added": "2026-12-08",
+    "said": "넣어(12-08 10:3x · 시황분석 창 · 하네스 영상 정리 문서를 룰 책 「참고」 갈래에 — 시황분석이 전함)",
+    "exists": false
    }
   ]
  }
