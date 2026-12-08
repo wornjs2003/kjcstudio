@@ -18,7 +18,7 @@ import work_rules as wr  # noqa: E402
 
 
 PAGE = int(sys.argv[1]) - 1 if len(sys.argv) > 1 and sys.argv[1].isdigit() else 0   # 몇째 쪽(1부터) — 설정에 쪽마다 한 줄
-PAGES = 3                                            # 설정에 등록한 쪽 수 — .claude/settings.json 과 맞춘다
+PAGES = 4                                            # 설정에 등록한 쪽 수 — .claude/settings.json 과 맞춘다
 
 
 def main():
