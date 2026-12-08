@@ -93,6 +93,20 @@ def close_clear_asks(bc, doc, label):
     return done
 
 
+def idle_line(root, bc, n):
+    """/clear 뒤 열린 카드가 있으면 logs/idle.log 에 한 줄 — 작업우선순위의 빈 창 알림 읽기(tools/hook-idle-notify.py)가 집어 그 세션을 깨운다
+    (2026-12-08 재권님 「가」 · 「이어 갈 카드가 남았으면 「없습니다」 로 끝내지 않는다」 4번). /clear 직후 말씀 · 메시지가 없으면 턴이 안 열려서다.
+    못 쓰면 조용히 지나간다."""
+    import time
+    try:
+        name = bc.session_name() or "?"
+        with open(os.path.join(root, "logs", "idle.log"), "a", encoding="utf-8") as f:
+            f.write("%s %s 새로 시작(/clear) · 열린 카드 %d — 깨워 주십시오(이어 갈 카드가 있음 · 후보 여쭐 일 아님)\n"
+                    % (time.strftime("%Y-%m-%d %H:%M"), name, n))
+    except Exception:
+        pass
+
+
 def open_work(root, src=""):
     """압축 · /clear 뒤 그 세션의 열린 일을 보드에서 넣는다 — 「받은 지시는 끝나거나 재권님이 거두실 때까지 보드에 살아 있다」
     (2026-11-11 지시 「응 만들어」). 압축 요약을 세션이 잘 쓰는 것에 기대지 않는다 — 카드가 원천이다.
@@ -134,6 +148,8 @@ def open_work(root, src=""):
             ls = [x for x in memo.split("\n") if x.strip()]
             if col == "todo" and ls and "뒤에 진행:" in ls[-1]:
                 after.append("%s — %s" % (title[:50], ls[-1].split("뒤에 진행:", 1)[1].strip()))
+    if src == "clear" and rows:
+        idle_line(root, bc, len(rows))
     print("[열린 일 · %s] 보드에서 읽음 — 하던 일과 걸린 물음을 이것으로 잇는다" % label)
     for c in closed:
         print("  · /clear 청함 물음을 닫음(답: 쳤음) — 카드 「%s」" % c)
