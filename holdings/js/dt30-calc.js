@@ -150,6 +150,22 @@ function buyCut(inp, S, b, o) {
   return [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60].map((x) => String(x).padStart(2, "0")).join(":");
 }
 
+// T 순간 그 종목이 판에 들어 있었나 — true · false · null(그날 판 기록 없음 · 기록 시작 전 순간) · 파이썬 board_on 과 같은 셈
+function boardOnFn(inp, b) {
+  const blog = inp.boardLog || {}, hasBl = Object.keys(blog).length > 0;
+  const codesIn = new Set((b.rows || []).map((r) => r.code));
+  const blStart = hasBl ? Object.values(blog).filter((v) => v.length).map((v) => v[0][0]).sort()[0] : null;
+  return (code, T) => {
+    if (!hasBl) return null;
+    if (blStart && T < blStart) return null;          // 그날 판 기록이 시작되기 전 순간 — 못 가름
+    const ev = blog[code] || [];
+    const prior = ev.filter(([a]) => a <= T);
+    if (prior.length) return prior[prior.length - 1][1] === "in";
+    if (ev.length) return ev[0][1] === "out";
+    return codesIn.has(code);
+  };
+}
+
 // 조합 매수 — 파이썬 combo_buy_fill(조합 된 때 seen)
 function comboFill(inp, S, b, rows, o, why) {
   const tab = (inp.comboDay || {}).tab;
@@ -185,17 +201,8 @@ function comboFill(inp, S, b, rows, o, why) {
   const pre = S.preChk, smode = S.seenMode;
   const blog = inp.boardLog || {}, hasBl = Object.keys(blog).length > 0;   // 프리장 매수 — 조합 찬 그 순간 판에 들어 있던 종목만(재권님 「응」 12-03 12:2x · 파이썬 board_on)
   if (!hasBl) pk.boardLogNote = inp.boardLogErr ? `판 들고 빠짐 기록 못 읽음(${inp.boardLogErr}) — 프리장 매수의 판 확인 못 함` : "그날 판 들고 빠짐 기록 없음 — 프리장 매수의 판 확인 못 함";
-  const codesIn = new Set((b.rows || []).map((r) => r.code));
   const blStart = hasBl ? Object.values(blog).filter((v) => v.length).map((v) => v[0][0]).sort()[0] : null;
-  const boardOn = (code, T) => {
-    if (!hasBl) return null;
-    if (blStart && T < blStart) return null;          // 그날 판 기록이 시작되기 전 순간 — 못 가름(파이썬 board_on 과 같게)
-    const ev = blog[code] || [];
-    const prior = ev.filter(([a]) => a <= T);
-    if (prior.length) return prior[prior.length - 1][1] === "in";
-    if (ev.length) return ev[0][1] === "out";
-    return codesIn.has(code);
-  };
+  const boardOn = boardOnFn(inp, b);
   const D = inp.decided || {}, rc = D.chip, oDec = D.at || {};
   const cut = buyCut(inp, S, b, o);                   // 차례가 굳는 순간 — 그 뒤 붙은 칩은 봉 끝으로 앞당기지 않음
   pk.cutAt = cut;
@@ -328,7 +335,8 @@ function comboOrder(inp, S, b, o, nowM, fill) {
   const buyOpen = m1Px(inp, cand, se + 1, "open");    // 확정 — 산 값은 체크 봉이 끝난 다음 분(se+1 · 9시 2분) 1분봉 시가 · 거래 없으면 그 뒤 첫 체결 시가(m1Px) — 재권님 「응」 12-03 14:1x · 개발1 서버와 같은 셈
   const arrPx = {};
   const cap = inp.cap || {};
-  const cut = buyCut(inp, S, b, o);                   // 그 뒤 판에 든 종목(rows[].buyAt)은 사지 않음
+  const cut = buyCut(inp, S, b, o);                   // 그 순간 판에 없던 종목은 사지 않음
+  const boardOn = boardOnFn(inp, b);                  // 판 들고 빠짐 기록(받은 정보)으로 — rows[].buyAt 은 다시 들면 덮임(12-07 올릭스 · 재권님 「응 만들어」 12-08)
   const got = [], rest = [], seen = new Set();
   for (const r of rows) {
     if (seen.has(r.code)) continue;
@@ -361,7 +369,9 @@ function comboOrder(inp, S, b, o, nowM, fill) {
     const key = arr ? [bm, -(ua ?? -1e9), -nch, px ? 0 : 1, -(rise ?? -1e9), -(eR ?? -1e9), -(cp || 0)]
                     : [-(ua ?? -1e9), -(rise ?? -1e9), -(cp || 0), r.code];   // 확정 — 승률 평균 → 상승률 → 시가총액 → 코드(조합 된 분은 안 봄 · 12-02 1단계)
     const ba = String(r.buyAt || ""), bt = String(r.buyTs || "");
-    const lateIn = Boolean(cut && (ba > cut.slice(0, 5) || (ba === cut.slice(0, 5) && bt.length === 8 && bt > cut)));   // 같은 분이면 든 바퀴의 초(buyTs)로
+    const on = cut ? boardOn(r.code, cut) : null;
+    const lateIn = on !== null ? !on   // 굳는 순간 판에 없었음
+      : Boolean(cut && (ba > cut.slice(0, 5) || (ba === cut.slice(0, 5) && bt.length === 8 && bt > cut)));   // 판 기록 없는 날 — 처음 든 분(같은 분이면 든 바퀴의 초 buyTs)
     if (!buy || lateIn || !px) rest.push({ key, r, info }); else got.push({ key, r, info });
   }
   // 「사는 차례」 단추(ordBy)는 확정 차례를 다시 세우지 않음 — 1단계 열쇠 그대로(재권님 「1단계 열쇠로 해」 12-02 12:23 · 서버 _buy_combo 와 같음)
