@@ -1,0 +1,62 @@
+# -*- coding: utf-8 -*-
+# 우리말 이름: 업무 룰 넣기 훅
+"""SessionStart 훅(처음 · 이어서 · /clear · 압축) — 그 세션이 늘 하는 업무와, 진행 중인 카드의 업무 룰 본문을 넣는다
+(2026-12-08 재권님 「응」 · CLAUDE.md 「업무 룰 — 룰은 업무 종류별 파일에 두고, 그 업무를 시작할 때 넣는다」).
+셈은 tools/work_rules.py 한 곳 · 이 훅은 따로 등록돼 1만 자 몫을 다른 시작 글과 나누지 않는다(창구 짚음 — 압축 뒤 넘침).
+못 읽으면 막지 않고 한 줄(「못 넣음」)과 logs/work-rules.log."""
+import importlib.util
+import json
+import os
+import sys
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import work_rules as wr  # noqa: E402
+
+
+def main():
+    try:
+        json.load(sys.stdin)
+    except Exception:
+        pass
+    if not wr.names():
+        return 0                                    # 업무 폴더가 없는 옛 가지 — 조용히
+    try:
+        spec = importlib.util.spec_from_file_location("board_card", os.path.join(ROOT, "tools", "board-card.py"))
+        bc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bc)
+        session = bc.session_name()
+    except Exception as e:
+        print("[업무 룰] 못 넣음 — 세션 이름을 못 얻었다(%s)" % type(e).__name__)
+        wr.log("못 넣음 세션 이름 %s" % type(e).__name__)
+        return 0
+    if not session:
+        print("[업무 룰] 못 넣음 — 세션 이름 모름 · 할 업무의 파일(.claude/work/<업무>.md)을 읽기 도구로 여십시오")
+        wr.log("못 넣음 세션 이름 모름")
+        return 0
+    items = list(wr.standing(session) or [])
+    label = bc.label_of(session)
+    try:
+        doc, _ = bc.read()
+        for t in bc.tasks(doc):
+            if bc.who_of(t) == label and (t.get("column") or "todo") == "doing" and t.get("work"):
+                if t["work"] not in items:
+                    items.append(t["work"])
+    except Exception:
+        print("[업무 룰] 보드를 못 봐 진행 카드의 업무는 못 넣었다 — 카드를 진행으로 다시 둘 때 카드 도구가 찍는다")
+    wr.seen(session, reset=True)
+    if not items:
+        print("[업무 룰 · %s] 늘 하는 업무 · 업무 칸 있는 진행 카드 없음 — 카드에 `--work <업무>` 를 적으면 그때 넣는다(업무 목록: %s)"
+              % (session, " · ".join(wr.names())))
+        return 0
+    print(wr.emit(items))
+    wr.mark(session, items)
+    wr.log("넣음 %s — %s" % (session, " · ".join(items)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
