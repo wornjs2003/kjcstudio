@@ -174,6 +174,18 @@ def _rows(path):
         return None
 
 
+def _wake_mark():
+    """세션 밖 주기 작업(tools/wake-sessions.py)이 넣는 줄의 머리 — 그 줄로 시작한 턴은 재권님 말씀이 아니라 메시지 턴이다. 못 읽으면 걸리지 않는 글."""
+    import importlib.util
+    try:
+        spec = importlib.util.spec_from_file_location("wake_sessions", os.path.join(os.path.dirname(os.path.abspath(__file__)), "wake-sessions.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod.WAKE_MARK
+    except Exception:
+        return "\0"
+
+
 def turn_info(path):
     """(턴 갈래, 앞 답들의 ▶ 줄 목록) — 갈래는 「말씀」 · 「메시지」 · None(못 읽음).
     재권님 말씀으로 시작한 턴만 말씀 턴 · 다른 세션 메시지 · 작업 알림만으로 시작한 턴은 메시지 턴 · 섞이면 말씀 턴(룰 2번)."""
@@ -218,7 +230,7 @@ def turn_info(path):
     kind = "메시지"
     for t in texts:
         rest = PEER_BLOCK.sub("", t).strip() if PEER.search(t) else t.strip()
-        if rest and not rest.startswith("Another Claude session sent a message"):
+        if rest and not rest.startswith("Another Claude session sent a message") and not rest.startswith(_wake_mark()):
             kind = "말씀"                                  # 재권님 말씀이 하나라도 섞이면 말씀 턴(룰 2번)
             break
     prev = []

@@ -138,8 +138,13 @@ def reader(event):
     lines = [l[11:] for l in new.splitlines() if l.startswith(today)]   # 오늘 것만 · 날짜는 떼고
     if not lines:
         return
-    wake = [l for l in lines if "새로 시작(/clear)" in l]      # 시작 훅이 남긴 깨우기 줄 — 후보 여쭐 일이 아니다(qa 12-08)
+    wk = load("wake_sessions", "wake-sessions.py")
+    wake = [l for l in lines if wk.is_wake_line(l)]           # 시작 훅이 남긴 깨우기 줄 — 후보 여쭐 일이 아니다
     idle = [l for l in lines if l not in wake]
+    if wake and wk.alive():
+        wake = []                                             # 세션 밖 주기 작업이 돌고 있으면 그쪽이 깨운다 — 두 번 깨우지 않게
+    if not (wake or idle):
+        return
     parts = []
     if wake:
         parts.append("[깨울 세션 — 자동 · tools/hook-session-start.py] 아래 세션이 /clear 뒤 열린 카드를 든 채 멈췄습니다. 그 세션에 「열린 카드 이어 가십시오」 한 줄을 보내 깨웁니다"

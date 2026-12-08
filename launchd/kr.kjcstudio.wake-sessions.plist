@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>kr.kjcstudio.wake-sessions</string>
+  <!-- 멈춘 세션 깨우기 — tools/wake-sessions.py 가 1분마다 logs/idle.log 의 깨우기 줄을 읽어 /clear · 압축 뒤 멈춘 세션 창에 한 줄을 넣는다.
+       세션 안이 아니라 밖에서 도는 까닭 — 깨울 쪽이 세션이면 그 세션이 멈췄을 때 아무도 안 깨운다.
+       KJC_WAKE=send 가 넣기 스위치다(빼면 넣을 것을 logs/wake.log 에 적기만).
+       설치는 켜기라 재권님 지시 뒤:
+           cp launchd/kr.kjcstudio.wake-sessions.plist ~/Library/LaunchAgents/
+           launchctl load ~/Library/LaunchAgents/kr.kjcstudio.wake-sessions.plist -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/python3</string>
+    <string>-u</string>
+    <string>tools/wake-sessions.py</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/kjc/work/KJCStudio</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>KJC_WAKE</key>
+    <string>send</string>
+    <key>PATH</key>
+    <string>/Users/kjc/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>StartInterval</key>
+  <integer>60</integer>
+  <key>StandardOutPath</key>
+  <string>/Users/kjc/work/KJCStudio/logs/wake-sessions.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/kjc/work/KJCStudio/logs/wake-sessions.out.log</string>
+</dict>
+</plist>
