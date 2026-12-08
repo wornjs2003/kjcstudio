@@ -77,6 +77,57 @@ def board_cards():
     return bc.tasks(doc)
 
 
+# 지시 대조 줄 — 「업무 흐름」 3-1번 · 줄 머리(시각 다음)가 「확인(작업우선순위)」 인 줄만 센다(줄 가운데 인용은 안 셈).
+# 급한 고침은 「대조 줄 없이 — 재권님 「…」」 줄이 대신한다. 지금은 알리기만 — 종료코드를 안 바꾼다
+CHECK_LINE = re.compile(r"^\s*(?:\d{1,2}:\d{2}\s+){0,2}(?:확인\(작업우선순위\)|대조 줄 없이 — 재권님)")
+RULE_NAMES = ("CLAUDE.md", "SKILL.md")          # 룰 문서 셈은 tools/hook-rule-sync.py 의 NAMES · RULE_DIRS 와 같게
+RULE_DIRS = (".claude/rules/", ".claude/work/")
+
+
+def is_rule_doc(path):
+    return os.path.basename(path) in RULE_NAMES or (path.startswith(RULE_DIRS) and path.endswith(".md"))
+
+
+def check_notes(commits, need, cards, orig):
+    """서비스에 닿는 커밋 · 룰 문서 커밋 중 그 카드에 지시 대조 줄이 없는 것을 알린다 — 막지 않음(KJC_GATE_CHECK=block 이면 막을 자리)."""
+    def card_of(c):
+        for h in (c, orig.get(c)):
+            if not h:
+                continue
+            for t in cards:
+                memo = t.get("memo") or ""
+                if re.search(r"커밋 %s" % h[:7], memo) and "(추정)커밋 %s" % h[:7] not in memo:
+                    return t
+        return None
+
+    def has_check(t):
+        return any(CHECK_LINE.match(ln) for ln in (t.get("memo") or "").splitlines())
+
+    miss, nocard = {}, []
+    served_set = {c for c, _ in need}
+    rule_commits = []
+    for c in commits:
+        if c not in served_set:
+            files = [f for f in git("diff-tree", "--no-commit-id", "--name-only", "-r", c).split("\n") if f]
+            if not any(is_rule_doc(f) for f in files):
+                continue
+            rule_commits.append(c)
+        t = card_of(c)
+        if t is None:
+            nocard.append(c)
+        elif not has_check(t):
+            miss.setdefault(t.get("title") or t.get("text") or "?", []).append(c)
+    if not miss and not nocard:
+        return
+    n_rule = sum(1 for cs in miss.values() for c in cs if c in rule_commits) + sum(1 for c in nocard if c in rule_commits)
+    print("알림 — 지시 대조 줄 없음(「업무 흐름」 3-1 · 막지 않음): 카드 %d · 카드 못 찾은 커밋 %d · 그중 룰 문서 커밋 %d"
+          % (len(miss), len(nocard), n_rule))
+    for title, cs in miss.items():
+        print("  %s — %s" % (str(title)[:60], " · ".join(c[:7] for c in cs)))
+    if nocard:
+        print("  카드 못 찾음 — %s" % " · ".join(c[:7] for c in nocard[:8]))
+
+
 def main(argv):
     rng = argv[0] if argv else "service..main"
     if ".." not in rng:
@@ -162,6 +213,10 @@ def main(argv):
             need.append((c, hit))
     if not need:
         print("통과 — 서비스에 닿는 커밋이 없다(%s · 커밋 %d)" % (rng, len(commits)))
+        try:                                    # 룰 문서 커밋의 대조 줄 알림만 — 보드를 못 읽으면 알림만 못 함(통과는 그대로)
+            check_notes(commits, need, board_cards(), {})
+        except Exception as e:
+            print("  대조 줄 알림 못 셈 — 보드를 못 읽었다(%s)" % type(e).__name__)
         return 0
 
     try:
@@ -258,6 +313,7 @@ def main(argv):
         if miss:
             bad.append((c, hit, who, miss))
 
+    check_notes(commits, need, cards, orig)
     if not bad:
         print("통과 — 서비스에 닿는 커밋 %d 개 모두 검수 통과 줄이 있다(%s)" % (len(need), rng))
         return 0
