@@ -56,7 +56,10 @@ def run(cmd):
     """→ (종료, 출력). 도구가 죽거나 한도를 넘으면 2(못 잼)."""
     try:
         p = subprocess.run([sys.executable] + cmd, cwd=ROOT, capture_output=True, text=True, timeout=TIMEOUT)
-        return p.returncode, (p.stdout or "") + (p.stderr or "")
+        out = (p.stdout or "") + (p.stderr or "")
+        if p.returncode != 0 and "Traceback (most recent call last)" in out:
+            return 2, "도구가 죽음(파이썬 예외) — " + out      # 걸림이 아니라 못 잼(qa 시뮬 12-08)
+        return p.returncode, out
     except subprocess.TimeoutExpired:
         return 2, "한도 %d초 넘음" % TIMEOUT
     except Exception as e:                  # 부르지도 못함 — 못 잼으로

@@ -15,9 +15,24 @@ def log_block(reason):
     쓰기 실패는 조용히 — 막는 일을 막지 않는다."""
     try:
         import datetime, os, sys
-        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        import subprocess
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        # 어느 폴더(세션 워크트리)에서 막혀도 개발 폴더 logs/ 한 곳에 — 공용 .git 의 위 폴더(qa 시뮬 12-08 · 다섯 폴더를 못 세던 것)
+        try:
+            common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=here,
+                                    capture_output=True, text=True, timeout=3).stdout.strip()
+            root = os.path.dirname(common) if common.endswith(".git") else here
+        except Exception:
+            root = here
         hook = os.path.basename(sys.argv[0] or "?")
-        sess = (os.environ.get("CLAUDE_SESSION_ID") or "")[:8] or "-"
+        sess = "-"
+        f = sys._getframe(1)
+        while f is not None:                # 훅이 읽은 입력(data · session_id)을 부른 쪽 지역 변수에서 — 환경에는 없다(qa 시뮬 12-08)
+            d = f.f_locals.get("data")
+            if isinstance(d, dict) and d.get("session_id"):
+                sess = str(d["session_id"])[:8]
+                break
+            f = f.f_back
         line = "%s\t%s\t%s\t%s\n" % (datetime.datetime.now().strftime("%Y-%m-%d %H:%M"), hook, sess,
                                      " ".join(str(reason).split())[:80])
         os.makedirs(os.path.join(root, "logs"), exist_ok=True)
