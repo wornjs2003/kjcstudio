@@ -44,7 +44,9 @@ def git(*a):
 
 def rule_files(rev):
     rs = load("rule_sync", "hook-rule-sync.py")
-    spec = [":(glob)**/" + n for n in rs.NAMES] + list(rs.RULE_DIRS)
+    # 기록 문서도 대조에만 넣는다 — 「경위 — <절>」 로 옮긴 문단이 원 절에서 빠진 것으로 안 보이게(하네스 ② 차례 1 · 12-08).
+    # 룰 문서 훅(rule-sync)의 셈에는 넣지 않는다 — 기록은 세션 문맥에 안 들게 둔 자리다
+    spec = [":(glob)**/" + n for n in rs.NAMES] + list(rs.RULE_DIRS) + [HISTORY]
     args = ["diff", "--cached", "--name-only"] if rev is None else ["diff", "--name-only", rev + "~1", rev]
     r = git(*args, "--", *spec)
     if r.returncode != 0:
@@ -101,6 +103,10 @@ def words(t, hw):
 HEAD_LINE = re.compile(r"^#{1,6}\s+(.+?)\s*$")
 
 
+HISTORY = ".claude/rule-history.md"
+MOVED = "경위 — "                      # 기록 문서의 「### 경위 — <원 절 제목>」 은 원 절과 한 모음으로 센다
+
+
 def sections(t, hw):
     """{절 제목: 낱말 모음} — 절마다 따로 센다. 문서 통째로 세면 「안」 을 한 문장에서 빼 다른 절에 넣어도 같음이 된다(qa 시뮬 12-08).
     한 절 안에서 줄 · 덩어리 차례를 바꾸는 것은 그대로 꼴 고침이다."""
@@ -110,6 +116,8 @@ def sections(t, hw):
         if m:
             out[key] = out.get(key, collections.Counter()) + words("\n".join(buf), hw)
             key, buf = m.group(1), []
+            if key.startswith(MOVED):
+                key = key[len(MOVED):]
         else:
             buf.append(l)
     out[key] = out.get(key, collections.Counter()) + words("\n".join(buf), hw)
