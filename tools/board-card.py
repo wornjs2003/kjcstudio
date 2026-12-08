@@ -19,6 +19,10 @@
     python3 tools/board-card.py "<카드 제목 일부>" --after "<무엇>"                 이 할 일이 기다리는 것 — 「HH:MM 뒤에 진행: …」 줄.
                                                                            현황판이 쉬는 세션을 「진행 예정 — <무엇> 뒤」 로 보인다
     python3 tools/board-card.py "<카드 제목 일부>" --measuring "<포트> ~<끝 시각>"      재는 중 — 「HH:MM 측정 중: 8765 · 8764 ~15:20」 (2026-11-23)
+    python3 tools/board-card.py "<카드 제목 일부>" --done-when "<세 문장>"           끝의 정의 — 「HH:MM 끝의 정의: …」 (「일은 셋으로 가른다」 3번 · 2026-12-08)
+    python3 tools/board-card.py "<카드 제목 일부>" --kind 가|나|다                   일 갈래 칸(kind) — 묻지 않음 · 하고 보인다 · 먼저 묻는다
+    python3 tools/board-card.py "<카드 제목 일부>" --revert "<재권님 말씀>"          되돌려 — 「HH:MM 되돌려: …」 · 되돌림 커밋은 카드 주인 세션
+    모르는 인자(--로 시작)는 막는다 — 전에는 말없이 버렸다(2026-12-07 --done-when 이 그렇게 사라짐)
     python3 tools/board-card.py "<카드 제목 일부>" --measured                       재기 끝 — 「HH:MM 측정 끝」
     python3 tools/board-card.py --measuring-list [<포트> …]                         열린 측정 (0 없음 · 1 있음 · 2 못 봄) — 8765 · 8764 재시작 전에 센다
                                                                            (CLAUDE.md 「8765 · 8764 를 재시작하기 전에 보드의 「측정 중」 카드를 센다」)
@@ -359,7 +363,7 @@ def open_question(memo):
     return left
 
 
-def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=None, tag=None):
+def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=None, tag=None, kind=None):
     """assign — 제목의 [담당] 을 바꾼다 (2026-10-02 · 개발2 가 가름). 전에는 [미배분] 카드를 받아 일해도 제목 라벨을 바꿀 길이
     없어 메모에만 담당을 적었고, 그래서 ① post-commit 이 해시를 엉뚱한 카드에 (추정)으로 적고 ② 그 세션에 다른 doing 카드가
     없으면 배정받고도 커밋 게이트에 막혔다. mine() 은 제목만 본다 — 메모의 담당 줄까지 보면 「누구 것인가」 가 두 곳이 된다."""
@@ -422,6 +426,13 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
             if old_tag != nt:
                 t["memo"] = (t.get("memo") or "").rstrip() + "\n  %s 갈래 [%s] → [%s]" % (now(), old_tag, nt)
                 moved["tag"] = (old_tag, nt)
+        if kind:
+            # 일 갈래 칸 — 훅 · 현황판 · 지시 대조가 같은 값을 읽는다(「일은 셋으로 가른다」 1번 · 12-08)
+            old_k = t.get("kind")
+            if old_k != kind:
+                t["kind"] = kind
+                t["memo"] = (t.get("memo") or "").rstrip() + "\n  %s 갈래 칸 %s → (%s)" % (now(), "(%s)" % old_k if old_k else "없음", kind)
+                moved["kind"] = kind
         if rank is not None:
             # 재권님이 정한 차례 번호 — 높음·보통·낮음(priority)과 따로 둔다. 「-」 면 지운다
             old_r = t.get("rank") or None
@@ -694,6 +705,12 @@ def cmd_merged(dry):
     return 0
 
 
+KNOWN_FLAGS = {"--force", "--label", "--help", "--mine", "--gate", "--measuring-list", "--commit", "--merged", "--dry", "--new",
+               "--todo", "--measured", "--ask", "--answer", "--after", "--measuring", "--sub", "--rank", "--tag", "--title",
+               "--assign", "--done", "--doing", "--review", "--done-when", "--kind", "--revert"}
+KINDS = ("가", "나", "다")   # 「일은 셋으로 가른다」 — 묻지 않음 · 하고 보인다 · 먼저 묻는다
+
+
 def main(argv):
     global FORCED_LABEL, FORCE
     if "--force" in argv:
@@ -703,6 +720,10 @@ def main(argv):
         i = argv.index("--label")
         FORCED_LABEL = argv[i + 1].strip() if i + 1 < len(argv) else ""
         argv = argv[:i] + argv[i + 2:]
+    # 모르는 인자는 막는다 — 전에는 말없이 버려 「--done-when 을 적었다」 가 거짓이 됐다(2026-12-07 개념정의 · 칸 셋 카드)
+    bad = [x for x in argv if re.fullmatch(r"--[A-Za-z][\w-]*", x) and x not in KNOWN_FLAGS]
+    if bad:
+        sys.exit("모르는 인자 %s — 아는 것: %s" % (" ".join(bad), " ".join(sorted(KNOWN_FLAGS))))
     if not argv or argv[0] in ("--help", "-h"):
         print(__doc__)
         return 0
@@ -722,13 +743,14 @@ def main(argv):
         return cmd_new(text, rest[0] if rest else "", "--todo" in argv) or 0
     key = argv[0]
     line = argv[1] if len(argv) > 1 and not argv[1].startswith("--") else ""
-    sub = done = column = assign = title = rank = tag = None
+    sub = done = column = assign = title = rank = tag = kind = None
     if "--measured" in argv:
         argv = [a for a in argv if a != "--measured"]
         if line:
             sys.exit("--measured 는 메모 줄과 따로 적으십시오")
         line = "측정 끝"
-    for flag, head in (("--ask", "묻는 중: "), ("--answer", "답: "), ("--after", "뒤에 진행: "), ("--measuring", "측정 중: ")):
+    for flag, head in (("--ask", "묻는 중: "), ("--answer", "답: "), ("--after", "뒤에 진행: "), ("--measuring", "측정 중: "),
+                       ("--done-when", "끝의 정의: "), ("--revert", "되돌려: ")):
         if flag in argv:
             i = argv.index(flag)
             v = (argv[i + 1] if i + 1 < len(argv) else "").strip()
@@ -736,7 +758,7 @@ def main(argv):
                 sys.exit("%s 에 글을 주십시오" % flag)
             argv = argv[:i] + argv[i + 2:]
             if line:
-                sys.exit("--ask · --answer · --after · --measuring 은 한 번에 하나만, 메모 줄과도 따로 적으십시오")
+                sys.exit("--ask · --answer · --after · --measuring · --done-when · --revert 는 한 번에 하나만, 메모 줄과도 따로 적으십시오")
             line = head + v
             if flag == "--measuring":       # 재는 세션 이름을 줄에 — 남의 카드에 적어도 알릴 곳이 갈린다(qa 11-23)
                 line += " · 재는 세션 %s" % (label_of(session_name()) or "모름")
@@ -759,6 +781,10 @@ def main(argv):
             tag = (argv[i + 1] if i + 1 < len(argv) else "").strip()
             if not tag:
                 sys.exit("--tag 에 갈래 이름을 주십시오")
+        if x == "--kind":
+            kind = (argv[i + 1] if i + 1 < len(argv) else "").strip().strip("()")
+            if kind not in KINDS:
+                sys.exit("--kind 는 가 · 나 · 다 중 하나(「일은 셋으로 가른다」)")
         if x == "--title":
             title = argv[i + 1] if i + 1 < len(argv) else ""
         if x == "--assign":
@@ -776,10 +802,10 @@ def main(argv):
         line = ""
     if title and line == title:
         line = ""
-    if (rank is not None and line == argv[argv.index("--rank") + 1]) or (tag and line == tag):
+    if (rank is not None and line == argv[argv.index("--rank") + 1]) or (tag and line == tag) or (kind and line.strip("()") == kind):
         line = ""
     try:
-        cmd_note(key, line, sub, done, column, assign, title, rank, tag)
+        cmd_note(key, line, sub, done, column, assign, title, rank, tag, kind)
     except Unseen as e:
         sys.exit("보드를 못 봤다: %s" % e)
     return 0
