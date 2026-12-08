@@ -244,11 +244,11 @@ count=$(printf '%s\n' "$lanes" | wc -l | tr -d ' ')
 [ "$count" -le 1 ] && exit 0
 
 echo ""
-echo "  커밋을 멈췄습니다 — 한 커밋에 레인이 $count 개 섞여 있습니다."
+echo "  커밋을 멈췄습니다 — 한 커밋에 구역(레인)이 $count 개 섞여 있습니다."
 echo ""
 printf '%s\n' "$lanes" | while IFS= read -r lane; do
   [ -z "$lane" ] && continue
-  echo "    [$lane]"
+  echo "    [구역 $lane]"
   case "$lane" in
     "(미정) "*) dir=${lane#"(미정) "} ;;
     "주식")           dir="holdings|projects|api-board" ;;
@@ -262,12 +262,12 @@ printf '%s\n' "$lanes" | while IFS= read -r lane; do
   fi
 done
 echo ""
-echo "  레인마다 맡은 세션이 다릅니다 (CLAUDE.md 「세션 역할 분담」)."
-echo "  남의 작업이 딸려 들어가는 중일 수 있습니다."
+echo "  한 커밋에는 한 구역만 담습니다 — 구역마다 창구 · 검수가 따로입니다(CLAUDE.md 「개발팀 안에서는 폴더를 가르지 않는다」)."
+echo "  두 구역을 고쳤으면 구역별로 커밋을 나누십시오. 개발 폴더라면 남의 작업이 딸려 든 것일 수도 있습니다."
 echo ""
-echo "  자기 것만 담으려면:"
-echo "      git restore --staged <남의 경로>     내용은 그대로 남습니다"
-echo "      git commit -- <내 경로>              장바구니를 건너뜁니다"
+echo "  구역별로 나누려면:"
+echo "      git restore --staged <다른 구역 경로>   내용은 그대로 남습니다"
+echo "      git commit -- <이 구역 경로>            장바구니를 건너뜁니다"
 echo ""
 echo "  일부러 섞는 것이면:"
 echo "      git commit --no-verify"
