@@ -109,6 +109,7 @@ const RULEBOOK_PROJECTS = [
   { id: "base-code",   parent: "base", title: "코딩 기본", doc: "총칙 — 코딩 기본" },
   { id: "base-screen", parent: "base", title: "화면",      doc: "총칙 — 화면" },
   { id: "base-plan",   parent: "base", title: "기획",      doc: null },
+  { id: "base-org",    parent: "base", title: "조직도",    doc: "총칙 — 조직도" },
   { id: "login",      parent: null,   title: "홈페이지 로그인" },
   { id: "hold",        parent: null,   title: "Holdings" },
   { id: "hold-home",   parent: "hold", title: "홈 — 차트 · 순위 · 지도" },
