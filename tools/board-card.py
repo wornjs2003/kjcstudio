@@ -858,6 +858,8 @@ def work_rules_out(card):
     if not card:
         return
     _text, who, col, work = card
+    if FORCED_LABEL:
+        return                     # --label 로 남의 이름을 빌려 쓴 호출 — 부른 세션의 업무가 아니다(작업우선순위 17:2x 짚음)
     me = session_name()
     if not work or col != "doing" or not me or who != label_of(me):
         return
