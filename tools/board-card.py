@@ -863,10 +863,11 @@ def work_rules_out(card):
         return
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import work_rules
-    if work in work_rules.seen(me):
+    new = [w for w in work_rules.expand([work]) if w not in work_rules.seen(me)]
+    if not new:
         return
-    print(work_rules.emit([work]))
-    work_rules.mark(me, [work])
+    print("\n\n".join(work_rules.pages(new, budget=10 ** 9)))   # 도구 출력은 훅 글 1만 자 한도가 없다
+    work_rules.mark(me, new)
     work_rules.log("카드 도구 넣음 %s — %s" % (me, work))
 
 
