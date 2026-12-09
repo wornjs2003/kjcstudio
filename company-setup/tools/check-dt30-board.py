@@ -18,13 +18,17 @@
      화면이 쓰는 셈 칸으로 셈 한 벌(holdings/js/dt30-calc.js)을 새로 불러 돌린 차례와 화면 차례가 같은가 · 셈 칸이 정말 바뀌었나
   ③ 화면 줄 — 화면 차례의 종목이 다 판 줄(`td[data-co]`)에 보이는가
   누를 것은 화면에서 센다(목록을 박지 않는다) · 저장 단추(data-setsave)는 안 누른다
+  단추는 순서 번호가 아니라 표지(종류 · data 칸 · 글)로 다시 찾는다 — 되돌린 화면에서 번호가 밀려도 같은 단추
+  빈 수치 칸은 칸 안내 값(placeholder — 서버 기본)을 넣고, 그것도 없으면 1
 
 판정 — 통과 · 걸림 · 못 잼 셋. 셈 한 벌이 못 하는 갈래(out.unsupported) · 그날 산 것 0 · 화면이 안 뜸은 「못 잼」 이다(0 으로 안 냄).
 종료 0 다 통과 · 1 걸림 있음 · 2 못 잼만 있거나 못 엶.
 
-결과 — <out>/시황분석-dt30검증-<시각>.json · .md(사람이 읽는 표).
+결과 — <out>/시황분석-dt30검증-<시각>.json · .md(표) · .html(결과 보기 — 저장소 안이면 끝 줄에 그 포트 주소). --out 은 폴더만.
 """
 import argparse
+import html
+import urllib.parse
 import datetime
 import json
 import os
@@ -73,7 +77,13 @@ const boot = async () => {
   }
   await page.waitForSelector("#dt-pnl", { timeout: 20000 }).catch(() => null);
   await page.evaluate(() => { window.__dt30ctl = () => { const box = document.querySelector("#dt-pnl"); if (!box) return [];
-    return [...box.querySelectorAll("button, input[type=checkbox], input[data-set]")].filter((e) => !e.closest("[data-setsave]") && !e.closest("[role=tab]")); }; });   // 보기 탭(날 · 달 고르기)은 셈 칸이 아니라 뺌
+    return [...box.querySelectorAll("button, input[type=checkbox], input[data-set]")].filter((e) => !e.closest("[data-setsave]") && !e.closest("[role=tab]")); };   // 보기 탭(날 · 달 고르기)은 셈 칸이 아니라 뺌
+    // 표지 — 순서 번호가 아니라 이것으로 다시 찾는다(다시 그려 수가 바뀌어도 같은 단추) · 같은 표지가 여럿이면 몇째인지 덧붙임
+    window.__dt30key = (e) => [e.tagName, e.type || "", ...[...e.attributes].filter((a) => a.name.startsWith("data-") && a.name !== "data-tip").map((a) => a.name + "=" + a.value).sort(),
+      (e.textContent || "").trim().slice(0, 30)].join("|");
+    window.__dt30keys = () => { const seen = {}; return window.__dt30ctl().map((e) => { const k = window.__dt30key(e); seen[k] = (seen[k] || 0) + 1; return k + "#" + seen[k]; }); };
+    window.__dt30find = (key) => { const L = window.__dt30ctl(), K = window.__dt30keys(), i = K.indexOf(key); return i < 0 ? null : L[i]; };
+  });
   return "열림";
 };
 let blocked = 0, reloads = 0;
@@ -107,25 +117,28 @@ try {
   };
   await settle();
   out.base = await measure();
-  const n = await page.evaluate(() => window.__dt30ctl().length);
+  const KEYS = await page.evaluate(() => window.__dt30keys());
+  const n = KEYS.length;
   out.controls = n;
   if (!n) out.open = out.open + " · 셈 칸 줄(#dt-pnl)을 못 찾음";
   const baseSet = JSON.stringify(out.base && out.base.set);
   const lim = P.max > 0 ? Math.min(n, P.max) : n;
   for (let i = 0; i < lim; i++) {
     const before = await page.evaluate(() => JSON.stringify(window.__dt30probe.state().set));
-    const did = await page.evaluate((i) => {
-      const L = window.__dt30ctl(), e = L[i]; if (!e) return { what: "사라짐", n: L.length };
+    const did = await page.evaluate((key) => {
+      const e = window.__dt30find(key); if (!e) return { what: "사라짐", key };
       const name = (e.getAttribute("aria-label") || e.textContent || e.dataset.set || "").trim().slice(0, 30);
       const attrs = [...e.attributes].filter((a) => a.name.startsWith("data-") && a.name !== "data-tip").map((a) => `${a.name}=${a.value}`).join(" ").slice(0, 60);
       if (e.matches("input[data-set]")) {
         const v = String(e.value || "").replace(/,/g, "").trim();
-        if (v === "" || !Number.isFinite(Number(v))) return { what: "칸", name, attrs, skip: "빈 칸 · 숫자 아님 — 넣을 값을 못 고름" };
-        e.value = String(Number(v) + 1); e.dispatchEvent(new Event("change", { bubbles: true })); return { what: "칸", name, attrs, put: e.value };
+        // 빈 칸이면 칸 안내 값(placeholder — 서버 기본) · 그것도 없으면 1 · 숫자가 아니면(시각 칸 등) 안내 값 그대로
+        const ph = String(e.placeholder || "").replace(/,/g, "").trim();
+        if (v !== "" && !Number.isFinite(Number(v))) return { what: "칸", name, attrs, skip: "숫자 아닌 칸 — 넣을 값을 못 고름" };
+        e.value = v === "" ? (ph !== "" ? ph : "1") : String(Number(v) + 1); e.dispatchEvent(new Event("change", { bubbles: true })); return { what: "칸", name, attrs, put: e.value };
       }
       e.click(); return { what: e.matches("input") ? "체크" : "단추", name, attrs, active: e.classList.contains("is-active") };
-    }, i);
-    if (did.skip || did.what === "사라짐") { out.steps.push({ i, ...did, verdict: "못 잼", why: did.skip || "누르기 전에 화면에서 사라짐" }); continue; }
+    }, KEYS[i]);
+    if (did.skip || did.what === "사라짐") { out.steps.push({ i, ...did, verdict: "못 잼", why: did.skip || "되돌린 화면에 같은 표지의 단추가 없음 — 저장값에 따라 생기는 단추" }); continue; }
     await settle();
     const m = await measure();
     const changed = before !== JSON.stringify(m.set);
@@ -179,6 +192,9 @@ def main():
     ap.add_argument("--out", default=os.path.join(ROOT, "temp"))
     ap.add_argument("--max", type=int, default=0, help="앞에서 몇 개만 누름(시험용 · 0 = 다)")
     a = ap.parse_args()
+    if os.path.splitext(a.out)[1]:   # qa 덧 — 파일 이름을 주면 폴더로 만들던 것
+        print("못 잼 — --out 은 폴더입니다(받은 것: %s)" % a.out)
+        return 2
     os.makedirs(a.out, exist_ok=True)
     rpath = os.path.abspath(os.path.join(a.out, ".dt30검증-%d.raw.json" % os.getpid()))
     args = {"port": a.port, "day": a.day, "settle": SETTLE_MS, "stepWait": STEP_WAIT_MS, "openWait": OPEN_WAIT_MS, "resultPath": rpath, "max": a.max}
@@ -219,8 +235,33 @@ def main():
     with open(mp + ".tmp", "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
     os.replace(mp + ".tmp", mp)
+    # 결과 보기 페이지 — 결론 한 줄 먼저 · 판정별로 접음 · 같은 포트가 temp/ 를 낸다 · 색 · 글꼴은 theme.css(선 없음)
+    hp = os.path.join(a.out, "시황분석-dt30검증-%s.html" % stamp)
+    esc = lambda x: html.escape(str(x if x is not None else ""))
+    head = "바탕 %s · " % bv + " · ".join("%s %d" % (k, v) for k, v in sorted(count.items()))
+    parts = ["<!DOCTYPE html><html lang=ko><head><meta charset=utf-8><title>단타 판 검증 %s</title>" % esc(stamp),
+             "<link rel=stylesheet href=/assets/css/theme.css><style>body{margin:24px;max-width:1100px}"
+             "table{border-collapse:collapse;width:100%}td,th{padding:4px 8px;text-align:left;vertical-align:top}"
+             "summary{cursor:pointer;font-weight:600;margin:12px 0}</style></head><body>",
+             "<h1>단타 판 검증 — %s</h1>" % esc(head),
+             "<p>포트 %s · 날 %s · 누를 것 %s 개</p><p>되돌린 번 %s · 쓰기 막음 %s 번</p>" % (esc(R.get("port")), esc((R.get("base") or {}).get("day") or a.day),
+                                                                       esc(R.get("controls")), esc(R.get("reloads")), esc(R.get("writesBlocked"))),
+             "<p>바탕(저장값) — %s · %s</p>" % (esc(bv), esc(bw))]
+    for k in ["걸림", "못 잼", "통과", "바뀜 없음"]:
+        rows = [x for x in steps if x["verdict"] == k]
+        if not rows:
+            continue
+        parts.append("<details%s><summary>%s %d</summary><table><tr><th>차례<th>무엇<th>이름 · 표지<th>까닭</tr>" % (" open" if k == "걸림" else "", esc(k), len(rows)))
+        parts += ["<tr><td>%s<td>%s<td>%s %s<td>%s</tr>" % (esc(x["i"]), esc(x.get("what")), esc(x.get("name")), esc(x.get("attrs")), esc(x.get("why"))) for x in rows]
+        parts.append("</table></details>")
+    with open(hp + ".tmp", "w", encoding="utf-8") as f:
+        f.write("\n".join(parts) + "</body></html>\n")
+    os.replace(hp + ".tmp", hp)
     print("\n".join(lines[:7]))
     print("결과 — %s" % mp)
+    rel = os.path.relpath(os.path.abspath(hp), ROOT)
+    if not rel.startswith(".."):
+        print("결과 보기 — http://localhost:%d/%s" % (a.port, urllib.parse.quote(rel)))
     if not R.get("open", "").startswith("열림"):
         return 2
     if bv == "걸림" or count.get("걸림"):
