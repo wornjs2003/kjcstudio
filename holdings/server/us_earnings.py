@@ -70,11 +70,16 @@ def _receive():
 
 def _loop():
     while True:
-        rows, errs = _receive()
-        with _lock:
-            _state.update(rows=rows, at=datetime.now(KST).strftime("%Y-%m-%d %H:%M"),
-                          error=("못 받은 날 %d — %s" % (len(errs), errs[0])) if errs else None)
-        print("  미국 실적  : 앞 %d일 보는 종목 %d건 · 못 받은 날 %d" % (DAYS_AHEAD, len(rows), len(errs)))
+        try:                                   # 한 바퀴가 터져도 받기 줄은 안 죽는다 — 오류는 error 칸 · 로그에(qa 덧 12-09)
+            rows, errs = _receive()
+            with _lock:
+                _state.update(rows=rows, at=datetime.now(KST).strftime("%Y-%m-%d %H:%M"),
+                              error=("못 받은 날 %d — %s" % (len(errs), errs[0])) if errs else None)
+            print("  미국 실적  : 앞 %d일 보는 종목 %d건 · 못 받은 날 %d" % (DAYS_AHEAD, len(rows), len(errs)))
+        except Exception as e:
+            with _lock:
+                _state["error"] = "받기 바퀴 실패 — %s" % safe_message(e, 120)
+            print("  미국 실적  : 받기 바퀴 실패 (%s)" % type(e).__name__)
         time.sleep(RECEIVE_SEC)
 
 

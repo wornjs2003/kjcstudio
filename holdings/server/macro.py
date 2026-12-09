@@ -53,6 +53,8 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from secrets_guard import safe_message, secrets_path
+import us_earnings                 # 받은 미국 실적(calendar 끝에 더함 · 2026-12-09)
+import us_universe                 # 미국 종목 한글 이름
 
 SECRETS_PATH = secrets_path()        # 자리 셈은 secrets_guard 하나
 MACRO_TTL = 24 * 3600
@@ -515,8 +517,6 @@ def calendar():
         row["kstDate"] = kst.strftime("%Y-%m-%d") if kst else (ev.get("endDate") or ev.get("date"))
         out.append(row)
     # 받은 미국 실적(M7 · 반도체 · 앞 2주 · us_earnings.py) — 응답에만 더한다 · 파일 줄에 같은 날 같은 symbol 이 있으면 파일 줄을 쓴다
-    import us_earnings
-    import us_universe
     names = {s: (v or {}).get("name_ko") for s, v in us_universe.symbol_map().items()}
     got, earn_meta = us_earnings.events(names, _release_at)
     have = {(r.get("date"), r.get("symbol")) for r in out if r.get("symbol")}
