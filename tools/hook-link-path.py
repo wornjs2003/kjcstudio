@@ -151,6 +151,19 @@ def bare(text):
     return out
 
 
+PIC_URL = re.compile(r"https?://[^\s`]*/temp/[^\s`]+?(?:-보기\.html|-%EB%B3%B4%EA%B8%B0\.html|\.png)", re.I)
+
+
+def no_answer_cell(text):
+    """그림(보기 페이지 · temp png) 주소를 드린 글에 「답 칸」 이 없으면 그 주소들 — 「그림으로 답할 때는 띄운 세션이 물음 칸을 대 본다」 1번(알리기만).
+    화면을 고친 그림도 걸린다 — 그쪽은 이 줄을 지나가면 된다(헛걸림은 qa 재생으로 잰다)."""
+    t = text or ""
+    if "답 칸" in t:
+        return []
+    # 룰 문안 보기 · qa 검수 그림은 물음에 답하는 그림이 아니다(qa 재생 12-09 — 사흘 걸림 51 중 대부분이 그 꼴) — 이름으로 뺀다
+    return [u for u in PIC_URL.findall(t) if not re.search(r"문안|%EB%AC%B8%EC%95%88|/temp/qa-", u)]
+
+
 def glued(text):
     """(확인란 줄 붙은 주소, 본문 줄 붙은 주소, 긴 한글 주소) — 코드블록 · 「 」 안은 뺀다."""
     from urllib.parse import unquote
@@ -205,6 +218,10 @@ def main():
                          "(CLAUDE.md 「홀딩스 작업은 홈 첫 화면으로 보여 드린다」).")
         if gbox or gbody:
             notes.append("주소 바로 뒤에 글자가 붙어 있습니다 — " + " · ".join((gbox + gbody)[:3]) + ". 한 칸 띄우거나 주소를 줄 끝에 두십시오.")
+        pic = no_answer_cell(text)
+        if pic:
+            notes.append("그림 주소를 드렸는데 「물음 · 답 칸 · 보이나」 세 줄이 없습니다 — 물음에 그림으로 답했으면 세 줄을 적으십시오(화면 고친 그림이면 지나가도 됩니다 · "
+                         "업무 보여드리기 「그림으로 답할 때는 띄운 세션이 물음 칸을 대 본다」): " + " · ".join(pic[:2]))
         nb = bare(text)
         if nb:
             notes.append("본문에 백틱 없는 주소가 있습니다 — 재권님 창에서 파랗게(누르는 주소로) 안 보입니다. 백틱으로 감싸고 닫는 백틱 뒤를 한 칸 띄우십시오: "
