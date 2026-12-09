@@ -392,7 +392,8 @@ def c_root_moved():
     ① 지금 — 루트 절과 같은 제목 절이 플레이북 · 업무 파일 · 경로 룰에 있으면 루트에만 있는 문장을 센다(두 벌이 갈림).
     ② 지운 줄 — 루트에서 지운 줄(장바구니 diff + 루트를 고친 마지막 커밋 diff 의 - 줄)이 하위 md 셋 어디에도 없으면 센다 — 옮기다 잃은 글.
        ① 만으로는 지운 문장이 셈에서 사라져 잃는 순간 초록이 된다(qa 시뮬 12-09).
-    문장은 번호 · 목록 표 · 굵게 · 앞뒤 빈칸을 빼고 댄다(rule-sentences 와 같은 결 · qa 시뮬 헛걸림 셋). 가리킴 줄 · 표 줄 · 주석 · 가로줄 · 경위 줄은 뺀다.
+    문장은 번호 · 목록 표 · 굵게 · 앞뒤 빈칸을 빼고 댄다(rule-sentences 와 같은 결 · qa 시뮬 헛걸림 셋). 가리킴 줄 · 주석 · 가로줄 · 경위 줄은 뺀다(표 줄은 ② 만 셈).
+    ② 의 하위 md 는 장바구니 판으로 읽는다 · 루트 안에서 고쳐 쓴 줄은 뺀다. 「마지막 루트 커밋」 은 다음 루트 커밋까지 같은 커밋이라 일부러 지운 줄도 그때까지 뜬다(봐야 할 자리 · 막지 않음).
     """
     def norm(x):
         x = re.sub(r"^\s*(?:[-*]|\d+\.)\s+", "", x.strip())
@@ -412,16 +413,19 @@ def c_root_moved():
         return {y for y in (norm(x) for x in ls) if keep(y)}
     rt = rd(os.path.join(ROOT, "CLAUDE.md"))
     root = secs(rt)
-    other, allsub = {}, set()
+    other, subtxt = {}, []
     for d in (".claude/playbook", ".claude/work", ".claude/rules"):
         p = os.path.join(ROOT, d)
         if os.path.isdir(p):
             for f in sorted(os.listdir(p)):
                 if f.endswith(".md"):
                     t = rd(os.path.join(p, f))
-                    allsub |= sent(t.splitlines())
+                    r = subprocess.run(["git", "-C", ROOT, "show", ":%s/%s" % (d, f)], capture_output=True, text=True, encoding="utf-8")
+                    staged = r.stdout if r.returncode == 0 else ""   # 장바구니 판 — 옮긴 줄을 안 담고 루트 지움만 담은 커밋을 잡으려(qa 다시 시뮬 (라))
+                    subtxt.append(" ".join(norm(x) for x in staged.splitlines()))
                     for k, v in secs(t).items():
                         other.setdefault(k, set()).update(sent(v))
+    subtxt = " ".join(subtxt)
     hits, n = [], 0
     for k, v in root.items():
         if k not in other:
@@ -430,12 +434,18 @@ def c_root_moved():
         only = sent(v) - other[k]
         if only:
             hits.append("① CLAUDE.md 「%s」 — 루트에만 있는 문장 %d: %s" % (k[:40], len(only), sorted(only)[0][:50]))
-    gone = set()
+    gone, added = set(), []
     for args in (["diff", "--cached", "-U0", "--", "CLAUDE.md"], ["log", "-1", "-p", "-U0", "--format=", "--", "CLAUDE.md"]):
         r = subprocess.run(["git", "-C", ROOT, "-c", "core.quotepath=false"] + args, capture_output=True, text=True, encoding="utf-8")
         gone |= {norm(l[1:]) for l in r.stdout.splitlines() if l.startswith("-") and not l.startswith("---")}
-    now = sent(rt.splitlines())
-    lost = sorted(x for x in gone if keep(x) and x not in now and x not in allsub)
+        added += [set(norm(l[1:]).split()) for l in r.stdout.splitlines() if l.startswith("+") and not l.startswith("+++")]
+    now = rt
+    def rewritten(x):                             # 루트 안에서 고쳐 쓴 줄 — 더한 줄과 낱말 절반 넘게 겹치면 옮김이 아니다(qa 다시 시뮬 (가))
+        w = set(x.split())
+        return bool(w) and any(len(w & a) * 2 > len(w) for a in added)
+    def keep2(x):                                 # 표 줄도 센다 — 루트 표를 옮기다 비는 자리(qa 다시 시뮬 (다)) · 구분 줄 · 짧은 칸은 뺀다
+        return keep(x) or (x.startswith("|") and len(x.strip("|- ")) > 8)
+    lost = sorted(x for x in gone if keep2(x) and x not in now and x not in subtxt and not rewritten(x))   # 하위 md 는 이어 붙인 글에서 찾는다 — 두 줄을 한 줄로 이어 옮긴 것(qa 다시 시뮬 (나))
     for x in lost[:5]:
         hits.append("② 루트에서 지운 줄이 하위 md 에 없음: " + x[:60])
     if len(lost) > 5:
