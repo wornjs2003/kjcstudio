@@ -23,6 +23,7 @@
 
 판정 — 통과 · 걸림 · 못 잼 셋. 셈 한 벌이 못 하는 갈래(out.unsupported) · 그날 산 것 0 · 화면이 안 뜸은 「못 잼」 이다(0 으로 안 냄).
 셈 칸이 안 바뀐 단추도 가른다 — 이미 켜진 단추 · 셈 칸 밖 보기 단추는 차례가 셈 한 벌과 같으면 통과 · 값을 안 받은 칸은 걸림.
+꺼진 단추는 「꺼짐」(못 잼과 따로 셈) · 누르면 바로 저장하는 단추는 쓰기를 막으니 「못 잼」.
 종료 0 다 통과 · 1 걸림 있음 · 2 못 잼만 있거나 못 엶.
 
 결과 — <out>/시황분석-dt30검증-<시각>.json · .md(표) · .html(결과 보기 — 저장소 안이면 끝 줄에 그 포트 주소). --out 은 폴더만.
@@ -134,10 +135,12 @@ try {
     // 조합 표 체크 칸처럼 나중에 받아 그리는 칸이 있어, 되돌린 화면에서는 그 표지가 나올 때까지 기다린다
     await page.waitForFunction((key) => !!window.__dt30find(key), KEYS[i], { timeout: P.findWait }).catch(() => null);
     const before = await page.evaluate(() => JSON.stringify(window.__dt30probe.state().set));
+    const wb0 = await page.evaluate(() => window.__dt30blocked || 0);
     const did = await page.evaluate((key) => {
       const e = window.__dt30find(key); if (!e) return { what: "사라짐", key };
       const name = (e.getAttribute("aria-label") || e.textContent || e.dataset.set || "").trim().slice(0, 30);
       const attrs = [...e.attributes].filter((a) => a.name.startsWith("data-") && a.name !== "data-tip").map((a) => `${a.name}=${a.value}`).join(" ").slice(0, 60);
+      if (e.disabled || e.closest("[disabled]") || e.getAttribute("aria-disabled") === "true") return { what: "꺼짐", name, attrs };   // 이 저장값에서는 눌리지 않는 단추
       if (e.matches("input[data-set]")) {
         const v = String(e.value || "").replace(/,/g, "").trim();
         // 빈 칸은 서버 기본값(칸 안내 값 placeholder)으로 셈하므로 기본값 + 1 을 넣어야 셈이 바뀐다 · 안내 값이 없으면 1
@@ -150,13 +153,16 @@ try {
       const was = e.classList.contains("is-active");   // 누르기 전에 켜져 있었나 — 다시 누르면 그대로가 맞는 단추
       e.click(); return { what: e.matches("input") ? "체크" : "단추", name, attrs, active: was };
     }, KEYS[i]);
+    if (did.what === "꺼짐") { out.steps.push({ i, ...did, verdict: "꺼짐", why: "이 저장값에서 꺼진 단추 — 안 눌림(켜지는 저장값에서 따로 잼)" }); continue; }
     if (did.skip || did.what === "사라짐") { out.steps.push({ i, ...did, verdict: "못 잼", why: did.skip || "되돌린 화면에 같은 표지의 단추가 없음 — 저장값에 따라 생기는 단추" }); continue; }
     await settle();
     const m = await measure();
     const changed = before !== JSON.stringify(m.set);
+    const wrote = (await page.evaluate(() => window.__dt30blocked || 0)) > wb0;   // 누르면 바로 저장하는 단추 — 쓰기를 막아 결과를 못 봄
     let verdict, why;
     const same = m.calc && !m.calc.note && JSON.stringify(m.calc.full) === JSON.stringify(m.full) && JSON.stringify(m.calc.order) === JSON.stringify(m.order);
-    if (!changed && did.what === "칸") { verdict = "걸림"; why = `넣은 값 ${did.put} 을 셈 칸이 안 받음 — 저장 전 셈 칸이 그대로`; }
+    if (!changed && wrote) { verdict = "못 잼"; why = "누르면 바로 저장하는 단추 — 검증은 쓰기를 막아 결과를 못 봄"; }
+    else if (!changed && did.what === "칸") { verdict = "걸림"; why = `넣은 값 ${did.put} 을 셈 칸이 안 받음 — 저장 전 셈 칸이 그대로`; }
     else if (!changed && did.active) { verdict = same ? "통과" : "걸림"; why = same ? `이미 켜진 단추 — 셈 칸 그대로가 맞음 · 차례 ${m.full.length} 종목 = 셈 한 벌` : "이미 켜진 단추인데 차례가 셈 한 벌과 다름"; }
     else if (!changed) { verdict = same ? "통과" : "걸림"; why = same ? `셈 칸 밖 단추(보기 · 열기) — 셈 칸 · 차례 그대로 · 차례 ${m.full.length} 종목 = 셈 한 벌` : "셈 칸은 그대로인데 화면 차례가 셈 한 벌과 다름"; }
     else if (!m.calc || m.calc.note) { verdict = "못 잼"; why = (m.calc && m.calc.note) || "셈 없음"; }
@@ -262,7 +268,7 @@ def main():
              "<p>포트 %s · 날 %s · 누를 것 %s 개</p><p>되돌린 번 %s · 쓰기 막음 %s 번</p>" % (esc(R.get("port")), esc((R.get("base") or {}).get("day") or a.day),
                                                                        esc(R.get("controls")), esc(R.get("reloads")), esc(R.get("writesBlocked"))),
              "<p>바탕(저장값) — %s · %s</p>" % (esc(bv), esc(bw))]
-    for k in ["걸림", "못 잼", "통과", "바뀜 없음"]:
+    for k in ["걸림", "못 잼", "꺼짐", "통과", "바뀜 없음"]:
         rows = [x for x in steps if x["verdict"] == k]
         if not rows:
             continue
