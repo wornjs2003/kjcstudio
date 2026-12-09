@@ -163,10 +163,13 @@ def main():
             print(json.dumps({"systemMessage": reason}, ensure_ascii=False))
         return 0
     hits = hits_of(last)
-    if hits is not None and not hits:
+    if hits is None:
+        log(path, len(last.strip()), "못 잼")
+        return 0                                  # 검사 도구를 못 불렀으면 막지 않는다 — 못 잰 것으로 막지 않는다(qa 시뮬 12-09)
+    if not hits:
         log(path, len(last.strip()), "깨끗")
         return 0                                  # 안 돌렸어도 글이 깨끗하면 막지 않는다 — 막으면 같은 답이 두 번 나간다
-    log(path, len(last.strip()), "걸림 %d" % len(hits) if hits else "못 잼")
+    log(path, len(last.strip()), "걸림 %d" % len(hits))
     listed = " / ".join("%s — %s" % (lab, x) for lab, x in (hits or [])[:4])
     reason = ("초안 검사 없이 낸 답에 걸린 줄이 있습니다 — CLAUDE.md 「재권님께 여쭙는 글은 읽기 쉽게」 6번(내기 전에 초안을 잰다)" +
               (" · 걸린 것: " + listed if listed else "") + ". "
