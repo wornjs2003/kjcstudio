@@ -386,6 +386,31 @@ def c_main_ok_log():
     return "KJC_MAIN_OK=1 사용 기록 (허락받고 쓴 것인지 재권님이 보신다)", 1, [l[:150] for l in lines[-10:]], LOOK, (지시, "「메인쪽은 내 허락없이 절대 건들면 안되는곳」 — 쓴 자국을 남긴다")
 
 
+def c_doc_head():
+    """룰 파일 머리 칸 넷이 있나 · 상태가 셋 중 하나인가 — 「룰 파일 머리」(2026-12-09) · 묶음 ⑧ 첫째 장치(재권님 「응」 15:05) · 처음은 봐야 할 자리.
+
+    대상은 경로 룰 · 업무 파일 · 플레이북(폴더로 셈 · 이름을 박지 않음). 상태 값은 「살아 있음 · 옮기는 중 · 걷을 것」 으로 시작해야 한다.
+    """
+    files = []
+    for d in (".claude/rules", ".claude/work", ".claude/playbook"):
+        p = os.path.join(ROOT, d)
+        if os.path.isdir(p):
+            files += [os.path.join(d, f) for f in sorted(os.listdir(p)) if f.endswith(".md")]
+    hits = []
+    for f in files:
+        t = rd(os.path.join(ROOT, f))
+        if "**머리**" not in t:
+            hits.append(f + " — 「**머리**」 없음")
+            continue
+        miss = [k for k in ("상태", "만든 날", "드는 길", "요약") if ("- **%s** —" % k) not in t]
+        if miss and not ("- **한 줄** —" in t and "요약" in miss and len(miss) <= 3):
+            hits.append(f + " — 칸 없음: " + " · ".join(miss))
+        m = re.search(r"- \*\*상태\*\* — (.+)", t)
+        if m and not m.group(1).startswith(("살아 있음", "옮기는 중", "걷을 것")):
+            hits.append(f + " — 상태 값이 셋 밖: " + m.group(1)[:30])
+    return "룰 파일 머리 칸 · 상태", len(files), hits, LOOK, (지시, "「룰 파일 머리」 · 묶음 ⑧ 「응」 (2026-12-09)")
+
+
 def strip_js_comments(src):
     """JS 의 /* */ 와 // 주석을 뺀다 — 줄 수는 그대로 둔다.
 
@@ -1095,7 +1120,7 @@ def c_long_new_func():
 
 
 CHECKS = [c_bat_nonascii, c_py_encoding, c_send_error_korean,
-          c_scrollbar, c_common_css_link, c_bat_timeout, c_modal_links, c_hook_exec, c_nav_gutter, c_shared_css, c_main_guard, c_rule_sync, c_rule_text, c_main_ok_log, c_screen_timers,
+          c_scrollbar, c_common_css_link, c_bat_timeout, c_modal_links, c_hook_exec, c_nav_gutter, c_shared_css, c_main_guard, c_rule_sync, c_rule_text, c_main_ok_log, c_doc_head, c_screen_timers,
           c_glossary, c_glossary_copy, c_same_source, c_alert_links, c_old_place_names, c_secret_in_repo, c_late_open_hours, c_rule_sentences, c_core_copy, c_broad_except, c_long_new_func, c_comment_history]
 
 

@@ -109,6 +109,19 @@ def cmd_standing(key, off):
     return 0
 
 
+PLAN = re.compile(r"계획 (docs/일/[^\s·`]+?\.md)")
+
+
+def _plan_state(rel):
+    """계획 문서 머리 「상태」 칸 글 — 못 읽으면 빈 글."""
+    try:
+        t = open(os.path.join(ROOT, rel), encoding="utf-8").read(3000)
+    except Exception:
+        return ""
+    m = re.search(r"- \*\*상태\*\* — (.+)", t)
+    return m.group(1) if m else ""
+
+
 def main(argv):
     if "--standing" in argv:
         i = argv.index("--standing")
@@ -178,6 +191,10 @@ def main(argv):
             why.append("(ㄹ) 진행 중 %d장 중 하나 · %d일 안 움직임 — 지금 하는 것 하나만 두고 todo + --after" % (doing_n[who], days(ent["since"])))
         if col == "doing" and who in ("미배분", "(담당 없음)"):
             why.append("(ㅁ) 담당 없이 진행 중 — 배분하거나 todo 로")
+        # (ㅂ) 계획 문서는 끝났는데 카드가 안 닫힘 — 묶음 ⑧ 셋째 장치(재권님 「응」 12-09 15:05) · 「큰 일은 계획 문서 하나 + 카드 하위 항목으로」 · 알리기만
+        for pl in PLAN.findall(memo):
+            if "끝남" in _plan_state(pl):
+                why.append("(ㅂ) 계획 문서 %s 는 「끝남」 인데 카드가 %s — 닫거나 계획 머리를 고친다" % (pl, col))
         # (ㄷ) 은 doing · review 만 · 마지막 「커밋 …」 줄 뒤에 「검수 통과」 가 아닌 메모가 붙었으면 뺀다 — 「남은 것: …」 처럼 일이 이어지는 카드 ·
         # 본 일은 main 에 가고 남은 하위로 todo 에 내린 카드가 날마다 다시 떴다(qa 11-11 시뮬 · 33 중 약 10)
         ls = _lines(memo)
@@ -196,6 +213,16 @@ def main(argv):
             continue
         kind = "지시" if ORDER.search(memo) else ("스스로 찾음" if col == "todo" else "지시인지 못 가름")
         found.setdefault(who, []).append((kind, col, t.get("text", "")[:70], why, rough))
+
+    for t in bc.tasks(doc):                       # (ㅂ) 둘째 — 카드는 done 인데 계획 문서가 끝 폴더(docs/일/끝/) 밖 · 머리가 「살아 있음」
+        if t.get("column") != "done":
+            continue
+        for pl in PLAN.findall(t.get("memo") or ""):
+            if not pl.startswith("docs/일/끝/") and os.path.exists(os.path.join(ROOT, pl)):
+                who = bc.who_of(t) or "(담당 없음)"
+                if only is None or who == only:
+                    found.setdefault(who, []).append(("지시인지 못 가름", "done", t.get("text", "")[:70],
+                                                      ["(ㅂ) 카드는 done 인데 계획 문서 %s 가 끝 폴더 밖 — docs/일/끝/ 로 옮기고 머리 「끝남」" % pl], False))
 
     try:
         os.makedirs(os.path.dirname(STATE), exist_ok=True)
