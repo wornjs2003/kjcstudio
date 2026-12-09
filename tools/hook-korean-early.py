@@ -63,14 +63,18 @@ def save_seen(d):
 
 
 def last_interim(kh, path):
-    """이번 도구 호출 바로 앞의 세션 글 — 마지막 도구 결과 · 사람 말 뒤에 쓴 글 덩어리들(이 호출을 부른 답 안)."""
+    """이번 턴(마지막 사람 말 뒤)의 세션 글 덩어리들 — 도구가 끝난 뒤에 기록이 적혀, 바로 앞 안내는 다음 호출 때 보인다(12-09)."""
     texts = []
     for line in kh.tail_lines(path):
         r = kh._row(line)
         if not r or r.get("isSidechain"):
             continue
         if r.get("type") == "user":
-            texts = []                            # 사람 말 · 도구 결과 — 그 앞 글은 이미 앞 호출에서 봤다
+            c = (r.get("message") or {}).get("content")
+            if isinstance(c, list) and any(isinstance(x, dict) and x.get("type") == "tool_result" for x in c):
+                continue                          # 도구 결과 줄은 넘김 — 이 훅이 도는 순간 바로 앞 안내는 아직 기록에 안 적혀 있다(도구가 끝난 뒤 한꺼번에 적힘 · 12-09 잼).
+                                                  # 그래서 이 턴의 안내를 다 보고, 이미 잡은 줄은 SEEN 으로 건너뛴다 — 한 박자 늦게(다음 도구 호출 때) 잡힌다
+            texts = []                            # 사람 말 — 그 앞 글은 앞 턴 것
             continue
         if r.get("type") != "assistant" or r.get("isApiErrorMessage"):
             continue
