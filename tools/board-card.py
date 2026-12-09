@@ -574,6 +574,9 @@ def cmd_new(text, line, todo, work=None):
     print("카드 만듦:", full)
 
 
+TODO_SHOW = 15     # 내 카드 보기에 보일 할 일 카드 수(나중에 만든 것부터) — 넘치면 보드 화면에서
+
+
 def cmd_mine(gate=None):
     label = label_of(session_name())
     if not label:
@@ -593,10 +596,17 @@ def cmd_mine(gate=None):
         print("보드를 못 봤다(%s) — 막지 않는다. 카드는 보드가 돌아오면 적는다" % e)
         return 0 if gate else 2
     cards = mine(doc, label)
+    todo = [] if gate else [t for t in tasks(doc) if who_of(t) == label and t.get("column") == "todo"]
+    if todo:
+        # 배분받은 할 일 카드도 보인다 — 「카드 받은 거 해」 에 세션이 찾을 길(qa 재생 12-09 · 안 하던 세션이 todo 를 못 찾고 멈춤)
+        print("[%s] 할 일(todo) %d장 — 시작하면 `python3 tools/board-card.py \"<제목 일부>\" --doing`(업무 칸이 있으면 그 업무 룰이 실린다):" % (label, len(todo)))
+        for t in todo[-TODO_SHOW:]:
+            print("  ○ %s%s" % (t.get("text", ""), " · 업무 " + t["work"] if t.get("work") else ""))
     if not cards:
         print("[%s] 의 doing 카드가 보드에 없다 — 카드 먼저:" % label)
         print("    python3 tools/board-card.py --new \"[갈래] 무엇\" \"무엇을 왜\" --work <업무>")
         return 1
+    print("[%s] 진행(doing):" % label if todo else "", end="\n" if todo else "")
     for t in cards:
         print("  ·", t["text"])
     return 0
