@@ -32,6 +32,7 @@ if hasattr(sys.stdout, "reconfigure"):
 MODE = os.environ.get("KJC_IDLE_HOOK", "look")
 SKIP = ("작업우선순위", "홈페이지_정리", "qa")     # 받는 쪽 · 창구 · qa 는 안 적는다(작업우선순위 안)
 READER = "작업우선순위"
+NEXT_MARK = "다음 카드 있음"   # 쓰는 쪽 · 읽는 쪽이 같은 표시로 가른다
 DOING_FRESH_H = 3        # 이만큼 안 고친 doing 카드는 「들고 있는 것」 으로 안 센다(시간) — 카드 updatedAt 셈
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOGS = os.environ.get("KJC_IDLE_LOGDIR") or os.path.join(os.path.dirname(HERE), "logs")   # 시험은 다른 폴더로 — 진짜 기록에 가짜 줄이 안 들어가게
@@ -101,6 +102,8 @@ def writer(data, me):
                 continue
             todo.append((t.get("rank") if isinstance(t.get("rank"), (int, float)) else 1e9, t.get("text", "")[:40]))
         todo = [x[1] for x in sorted(todo)[:3]]
+        kg = load("keep_going", "hook-keep-going.py")       # 다음 업무 카드 셈은 이어 가기 훅 한 곳
+        nxt = kg.next_cards(bc, doc, short(me))
     except Exception as e:
         note("보드 못 읽음 %s %s" % (me, type(e).__name__))
         return
@@ -113,8 +116,11 @@ def writer(data, me):
     if state.get(me) == "idle" and state.get(me + "@day") == today:
         return                                  # 이미 알렸다 — 일을 다시 잡거나(doing 생김) 날이 바뀌기 전까지 한 번
     with open(IDLE_LOG, "a", encoding="utf-8") as f:
-        f.write("%s %s 들고 있는 것 없음(진행 중 카드 0 · 답 끝 「지금 답하실 것은 없습니다」) · 후보 %s\n"
-                % (time.strftime("%Y-%m-%d %H:%M"), me, " / ".join("「%s」" % x for x in todo) if todo else "없음(todo 카드 0)"))
+        if nxt:                                 # 재권님이 이미 주신 카드 — 후보를 여쭐 일이 아니라 그 카드로 깨운다
+            f.write("%s %s %s %d · 첫 카드 「%s」\n" % (time.strftime("%Y-%m-%d %H:%M"), me, NEXT_MARK, len(nxt), nxt[0][1]))
+        else:
+            f.write("%s %s 들고 있는 것 없음(진행 중 카드 0 · 답 끝 「지금 답하실 것은 없습니다」) · 후보 %s\n"
+                    % (time.strftime("%Y-%m-%d %H:%M"), me, " / ".join("「%s」" % x for x in todo) if todo else "없음(todo 카드 0)"))
     state[me] = "idle"
     state[me + "@day"] = today
     jsave(STATE, state)
@@ -140,12 +146,17 @@ def reader(event):
         return
     wk = load("wake_sessions", "wake-sessions.py")
     wake = [l for l in lines if wk.is_wake_line(l)]           # 시작 훅이 남긴 깨우기 줄 — 후보 여쭐 일이 아니다
-    idle = [l for l in lines if l not in wake]
+    nxt = [l for l in lines if l not in wake and NEXT_MARK in l]
+    idle = [l for l in lines if l not in wake and l not in nxt]
     if wake and wk.alive():
         wake = []                                             # 세션 밖 주기 작업이 돌고 있으면 그쪽이 깨운다 — 두 번 깨우지 않게
-    if not (wake or idle):
+    if not (wake or idle or nxt):
         return
     parts = []
+    if nxt:
+        parts.append("[다음 카드로 깨울 세션 — 자동 · tools/hook-idle-notify.py] 아래 세션이 재권님이 주신 다음 업무 카드를 든 채 멈췄습니다. "
+                     "후보를 여쭙지 않고 그 세션에 「카드 「<첫 카드>」 를 이어 가십시오」 한 줄을 보내 깨웁니다"
+                     "(플레이북 일하는방식 「이어 갈 카드가 남았으면」 · 「이어 가기 기준」).\n  · " + "\n  · ".join(nxt))
     if wake:
         parts.append("[깨울 세션 — 자동 · tools/hook-session-start.py] 아래 세션이 /clear 뒤 열린 카드를 든 채 멈췄습니다. 그 세션에 「열린 카드 이어 가십시오」 한 줄을 보내 깨웁니다"
                      "(후보를 여쭐 일이 아닙니다 — CLAUDE.md 「이어 갈 카드가 남았으면 「없습니다」 로 끝내지 않는다」 4번).\n  · " + "\n  · ".join(wake))

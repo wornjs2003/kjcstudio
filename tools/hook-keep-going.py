@@ -7,7 +7,9 @@
 
 **언제 걸리나** — 마지막 답 끝이 「지금 답하실 것은 없습니다」(확인란 ▶ 없음 · 「걸린 물음」 끝줄 아님)인데 그 세션 담당에
   ① doing 카드가 있고 마지막 메모 줄이 기다림(「대기」 · 「청함」 · 「뒤에 진행」 · 「홀딩」)이 아니다, 또는
-  ② todo 카드 중 재권님 말씀 원문 줄(「재권님 「」)이 있고 마지막 줄이 「뒤에 진행」 · 「홀딩」 이 아니며 하루 안에 손댄 것
+  ② 다음 업무 카드(재권님 지시로 작업우선순위가 배분한 카드 — 메모 「배분(작업우선순위)」 줄 · 다 달 때까지는 재권님 말씀 줄 + 「배분」 낱말 짐작)
+     중 홀딩 · 멈춰 · 나중에 · 열린 물음 · 안 끝난 카드를 기다리는 「뒤에 진행」 이 아닌 것 — 날짜로 거르지 않는다 · 카드가 아닌 기다림은 하루 지나면 다시 셈
+     — 「이어 가기 기준」
 이 남아 있으면 그 카드 이름과 함께 「이어 가십시오 · 기다리는 것이면 --after 로 적으십시오」 를 낸다.
 /clear 직후 첫 턴 끝도 같은 셈으로 걸린다(「받은 지시는 끝나거나 재권님이 거두실 때까지 보드에 살아 있다」 의 이어 하기).
 
@@ -33,9 +35,12 @@ LOG = os.path.join(LOGS, "keep-going.log")
 WAIT = re.compile(r"대기|청함|뒤에 진행|홀딩|기다림|기다리|거둠|돌려보냄")
 AFTER = re.compile(r"뒤에 진행:\s*(.+)$")
 ORDER = re.compile(r"재권님[^「\n]{0,20}「")
+ASSIGNED = re.compile(r"배분\(작업우선순위\)")      # 다음 카드 표시 줄 — 작업우선순위가 카드를 만들거나 담당을 정할 때 적는다
+GUESS_WORD = re.compile(r"배분")                    # 표시 줄을 다 달 때까지 낱말 짐작 — 재권님 말씀 줄 + 이 낱말(작업우선순위가 다 달았다고 알리면 걷는다)
+HOLD = re.compile(r"홀딩|거둠|멈춰|나중에")
+AFTER_STALE_H = 24                               # 카드가 아닌 기다림(「룰 정리 뒤」 꼴)은 이만큼 지나면 다시 센다 — 풀렸는지는 작업우선순위가 봄
 PROMISE = re.compile(r"(그\s*사이|그동안|기다리는\s*동안|기다리며)([^.。\n]{0,80}?)(겠습니다|(?<![가-힣])(?:준비|만들|시작|이어\s*가|이어\s*갑|손대|손을\s*대|고치|고칩)[가-힣]*니다)")   # 한 문장 안에서 앞으로 할 자기 일을 말로 미룬 꼴(qa 시뮬 12-09 — 「겠습니다」 는 움직씨 무엇이든 · 낱말 목록은 「…니다」 로 끝날 때만 · 낱말 앞이 한글이면 안 셈 「재시작」)
 NEG = re.compile(r"않|(?<![가-힣])안\s|(?<![가-힣])못|었|았|했")   # 「동안」 의 「안」 은 안 셈       # 부정 · 지난 일이 그 문장에 있으면 안 셈
-TODO_FRESH_H = 24                                # todo 는 이만큼 안에 손댄 것만 — 묵은 todo 수십 장이 늘 걸리지 않게(12-08 개념정의 todo 87)
 
 
 def load(name, file):
@@ -62,22 +67,57 @@ def last_line(t):
     return ((t.get("memo") or "").strip().splitlines() or [""])[-1]
 
 
-def after_done(ll, cards):
-    """「뒤에 진행: X」 의 X 카드가 이미 done 이면 True — 기다림이 풀렸다(작업우선순위 검토 ① · 현황판 「진행 예정」 자리).
-    X 를 못 찾으면 False(기다림으로 둠 — 0 으로 안 냄)."""
+def after_state(ll, cards):
+    """「뒤에 진행: X」 의 X 가 어떤가 — "done"(X 카드가 다 done · 기다림 풀림) · "wait"(X 카드가 아직 안 끝남 · 재권님 · 홀딩)
+    · "free"(X 가 카드가 아닌 기다림) · None(뒤에 진행 줄 아님)."""
     m = AFTER.search(ll)
-    if not m or re.search(r"홀딩|재권님", ll):
-        return False                                 # 미룸 · 재권님이 고르실 것 — 카드가 아니라 상태다(qa 재생 12-08 ①)
+    if not m:
+        return None
+    if re.search(r"홀딩|재권님", ll):
+        return "wait"                                # 미룸 · 재권님이 고르실 것 — 카드가 아니라 상태다(qa 재생 12-08 ①)
     body = re.split(r"\s+—\s+", m.group(1).strip())[0]
     body = re.sub(r"\s*뒤\s*$", "", body)
     keys = [k.strip()[:16] for k in body.split("·") if len(k.strip()) >= 4]
-    if not keys:
-        return False
-    for key in keys:                                 # 「·」 로 이은 조각은 다 done 일 때만
-        hit = [t for t in cards if key in (t.get("text") or "")]
+    hits = [[t for t in cards if key in (t.get("text") or "")] for key in keys]
+    if not keys or not any(hits):
+        return "free"
+    for hit in hits:                                 # 「·」 로 이은 조각은 다 done 일 때만
         if not hit or not all(t.get("column") == "done" for t in hit):
-            return False
-    return True
+            return "wait"
+    return "done"
+
+
+def after_done(ll, cards):
+    return after_state(ll, cards) == "done"
+
+
+def is_next(memo):
+    """다음 업무 카드인가 — 재권님 지시로 작업우선순위가 정의(배분)한 카드. 표시 줄 · 아니면 낱말 짐작(재권님 말씀 줄 + 「배분」)."""
+    return bool(ASSIGNED.search(memo) or (ORDER.search(memo) and GUESS_WORD.search(memo)))
+
+
+def next_cards(bc, doc, who, cards=None):
+    """그 세션의 다음 업무 카드 중 지금 이어 갈 것 — doing · todo 둘 다 · 날짜로 거르지 않는다(「이어 가기 기준」).
+    빼는 것 — 홀딩 · 멈춰 · 나중에 · 재권님 답을 기다리는 물음 · 아직 안 끝난 카드를 기다리는 「뒤에 진행」.
+    카드가 아닌 기다림은 AFTER_STALE_H 가 지나면 다시 센다. [(열, 제목)] — doing 먼저."""
+    cards = cards if cards is not None else bc.tasks(doc)
+    now = time.time() * 1000
+    out = []
+    for t in cards:
+        memo = t.get("memo") or ""
+        col = t.get("column")
+        if col not in ("todo", "doing") or not mine(bc, t, who) or not is_next(memo):
+            continue
+        ll = last_line(t)
+        if HOLD.search(ll) or bc.open_question(memo):
+            continue
+        st = after_state(ll, cards)
+        if st == "wait":
+            continue
+        if st == "free" and (t.get("updatedAt") or 0) >= now - AFTER_STALE_H * 3600 * 1000:
+            continue
+        out.append((col, t.get("text", "")[:50]))
+    return sorted(out, key=lambda x: x[0] != "doing")
 
 
 def mine(bc, t, who):
@@ -86,7 +126,7 @@ def mine(bc, t, who):
 
 
 def left_cards(bc, doc, who):
-    """이어 갈 카드 이름들 — doing(기다림 아님) · 재권님 지시 todo(미룸 아님 · 미룸이 풀린 것)."""
+    """이어 갈 카드 이름들 — doing(기다림 아님) · 다음 업무 카드(next_cards) · 앞 일이 끝난 todo."""
     out = []
     cards = bc.tasks(doc)
     for t in cards:
@@ -95,12 +135,10 @@ def left_cards(bc, doc, who):
         col, ll = t.get("column"), last_line(t)
         if col == "todo" and after_done(ll, cards):
             out.append(("todo · 앞 일 끝남", t.get("text", "")[:50]))
-            continue
-        if col == "doing" and not WAIT.search(ll):
+        elif col == "doing" and not WAIT.search(ll):
             out.append(("doing", t.get("text", "")[:50]))
-        elif (col == "todo" and ORDER.search(t.get("memo") or "") and not re.search(r"뒤에 진행|홀딩|거둠", ll)
-              and (t.get("updatedAt") or 0) >= time.time() * 1000 - TODO_FRESH_H * 3600 * 1000):
-            out.append(("todo", t.get("text", "")[:50]))
+    seen = {x[1] for x in out}
+    out += [("다음 카드 · " + c, n) for c, n in next_cards(bc, doc, who, cards) if n not in seen]
     return sorted(out, key=lambda x: x[0] != "doing")
 
 
