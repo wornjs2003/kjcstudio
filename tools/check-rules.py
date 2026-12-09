@@ -387,11 +387,18 @@ def c_main_ok_log():
 
 
 def c_root_moved():
-    """루트 절 ↔ 하위 md 같은 제목 절 대조 — 루트에만 있는 문장(묶음 ⑦ · 재권님 「하위 md 로 뺄 부분도 체크 · 동작에 오류가 없게」 12-09 15:2x) · 봐야 할 자리.
+    """루트 절 ↔ 하위 md 두 벌 대조(묶음 ⑦ · 재권님 「하위 md 로 뺄 부분도 체크 · 동작에 오류가 없게」 12-09 15:2x) · 봐야 할 자리. 두 갈래를 함께 본다.
 
-    루트 절과 같은 제목 절이 플레이북 · 업무 파일 · 경로 룰에 있으면 루트 몸은 두 벌이다. 루트에만 있는 문장이 0 이어야 루트 몸을 지워도 잃는 것이 없다 —
-    옮긴 뒤에는 「루트에서 빠진 문장이 옮긴 파일에 다 있나」 를 이 셈이 본다(가리킴 줄 · 표 줄 · 핵심 줄 표지 · 가로줄은 뺀다).
+    ① 지금 — 루트 절과 같은 제목 절이 플레이북 · 업무 파일 · 경로 룰에 있으면 루트에만 있는 문장을 센다(두 벌이 갈림).
+    ② 지운 줄 — 루트에서 지운 줄(장바구니 diff + 루트를 고친 마지막 커밋 diff 의 - 줄)이 하위 md 셋 어디에도 없으면 센다 — 옮기다 잃은 글.
+       ① 만으로는 지운 문장이 셈에서 사라져 잃는 순간 초록이 된다(qa 시뮬 12-09).
+    문장은 번호 · 목록 표 · 굵게 · 앞뒤 빈칸을 빼고 댄다(rule-sentences 와 같은 결 · qa 시뮬 헛걸림 셋). 가리킴 줄 · 표 줄 · 주석 · 가로줄 · 경위 줄은 뺀다.
     """
+    def norm(x):
+        x = re.sub(r"^\s*(?:[-*]|\d+\.)\s+", "", x.strip())
+        return x.replace("**", "").strip()
+    def keep(x):
+        return len(x) > 8 and not x.startswith(("|", "<!--", "---", "#")) and "본문은" not in x and not x.startswith("경위(그날")
     def secs(t):
         out, cur = {}, None
         for l in t.splitlines():
@@ -399,18 +406,21 @@ def c_root_moved():
             if m:
                 cur = m.group(1).strip(); out[cur] = []
             elif cur:
-                out[cur].append(l.strip())
+                out[cur].append(l)
         return out
     def sent(ls):
-        return {x for x in ls if len(x) > 8 and not x.startswith(("|", "<!--", "---")) and "본문은" not in x and not x.startswith("경위(그날")}
-    root = secs(rd(os.path.join(ROOT, "CLAUDE.md")))
-    other = {}
+        return {y for y in (norm(x) for x in ls) if keep(y)}
+    rt = rd(os.path.join(ROOT, "CLAUDE.md"))
+    root = secs(rt)
+    other, allsub = {}, set()
     for d in (".claude/playbook", ".claude/work", ".claude/rules"):
         p = os.path.join(ROOT, d)
         if os.path.isdir(p):
             for f in sorted(os.listdir(p)):
                 if f.endswith(".md"):
-                    for k, v in secs(rd(os.path.join(p, f))).items():
+                    t = rd(os.path.join(p, f))
+                    allsub |= sent(t.splitlines())
+                    for k, v in secs(t).items():
                         other.setdefault(k, set()).update(sent(v))
     hits, n = [], 0
     for k, v in root.items():
@@ -419,8 +429,18 @@ def c_root_moved():
         n += 1
         only = sent(v) - other[k]
         if only:
-            hits.append("CLAUDE.md 「%s」 — 루트에만 있는 문장 %d: %s" % (k[:40], len(only), sorted(only)[0][:50]))
-    return "루트 절 · 하위 md 두 벌 대조", n, hits, LOOK, (지시, "묶음 ⑦ 루트 줄이기 — 재권님 「동작에 오류가 없게」 (2026-12-09)")
+            hits.append("① CLAUDE.md 「%s」 — 루트에만 있는 문장 %d: %s" % (k[:40], len(only), sorted(only)[0][:50]))
+    gone = set()
+    for args in (["diff", "--cached", "-U0", "--", "CLAUDE.md"], ["log", "-1", "-p", "-U0", "--format=", "--", "CLAUDE.md"]):
+        r = subprocess.run(["git", "-C", ROOT, "-c", "core.quotepath=false"] + args, capture_output=True, text=True, encoding="utf-8")
+        gone |= {norm(l[1:]) for l in r.stdout.splitlines() if l.startswith("-") and not l.startswith("---")}
+    now = sent(rt.splitlines())
+    lost = sorted(x for x in gone if keep(x) and x not in now and x not in allsub)
+    for x in lost[:5]:
+        hits.append("② 루트에서 지운 줄이 하위 md 에 없음: " + x[:60])
+    if len(lost) > 5:
+        hits.append("② … 그 밖 %d줄" % (len(lost) - 5))
+    return "루트 절 · 하위 md 두 벌 대조(같은 제목 %d / 루트 절 %d · 지운 줄 %d)" % (n, len(root), len(gone)), n + len(gone), hits, LOOK, (지시, "묶음 ⑦ 루트 줄이기 — 재권님 「동작에 오류가 없게」 (2026-12-09)")
 
 
 def c_doc_head():
