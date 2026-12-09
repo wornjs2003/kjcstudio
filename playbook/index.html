@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>룰 책 · KJC Studio</title>
+<title>플레이북 · KJC Studio</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -103,6 +103,33 @@ a.task:hover .task-text b{color:var(--pj-accent)}
 .rb-mx{flex:none;font:inherit;font-size:13px;font-weight:600;border:0;border-radius:var(--pj-radius-pill);padding:7px 14px;cursor:pointer;background:var(--pj-bg-elevated);color:var(--pj-text-secondary)}
 .rb-mb{flex:1;min-height:0;display:flex;flex-direction:column}
 
+/* 맨 위 플레이북 한 줄 — 회사 맨 위 한 장(docs/플레이북.md)을 한 줄 띠로 · 누르면 위 모달 틀에 한 장 전체
+   (재권님 12-09 「가」 18:20 · 「세로를 지금의 10분의 1 · 클릭하면 모달」 · 그림 temp/dev3-pb-strip-1828 · temp/dev3-pb-modal-1828 → 「응」)
+   글은 룰 책 데이터(RULEBOOK_DOCS.playbook)에서만 읽는다 — 여기 베끼지 않는다. 0 목표 · 3 판정 규칙은 펼치고 1 · 2 는 접는다 */
+.pb-top{padding:calc(var(--nav-height) + 20px) var(--nav-gutter) 0}
+.pb-top + .wrap{padding-top:16px}
+.pb-strip{display:flex;align-items:center;gap:16px;width:100%;border:0;font:inherit;text-align:left;cursor:pointer;background:var(--pj-bg-card);border-radius:var(--pj-radius-lg);padding:14px 20px}
+.pb-strip:disabled{cursor:default}
+.pb-strip:hover:not(:disabled) .pb-more{color:var(--pj-accent)}
+.pb-sname{flex:none;font-size:var(--kh-fs-xl);font-weight:700;letter-spacing:-0.02em;color:var(--pj-text-primary)}
+.pb-sgoal{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:var(--kh-fs-lg);font-weight:600;color:var(--pj-text-secondary)}
+.pb-more{flex:none;font-size:var(--kh-fs-md);font-weight:600;color:var(--pj-text-muted)}
+.pb-mbody{overflow:auto}
+.pb-plain{color:var(--pj-text-secondary);font-size:var(--kh-fs-lg);font-weight:600;margin:6px 0 16px}
+.pb-cols{display:grid;gap:12px}
+.pb-ch{background:var(--pj-bg);border-radius:var(--pj-radius-md);padding:14px 16px;min-width:0;font-size:var(--kh-fs-lg);color:var(--pj-text-secondary)}
+.pb-ch-h{font-size:var(--kh-fs-xl);font-weight:700;color:var(--pj-text-primary);margin-bottom:8px}
+.pb-ch p{margin:0 0 8px}
+.pb-ch ol,.pb-ch ul,.pb-fold ol,.pb-fold ul{padding-left:20px;margin:0 0 8px}
+.pb-ch li,.pb-fold li{margin:3px 0}
+.pb-sub{font-size:var(--kh-fs-md);color:var(--pj-text-muted);padding-left:12px;margin:2px 0}
+.pb-goal{background:var(--pj-accent-faint);color:var(--pj-accent);font-weight:700;font-size:var(--kh-fs-xl);border-radius:var(--pj-radius-md);padding:12px 14px;margin:0 0 10px}
+.pb-pre{font-size:var(--kh-fs-md);color:var(--pj-text-muted)}
+.pb-folds{display:grid;gap:8px;margin-top:12px}
+.pb-fold{background:var(--pj-bg);border-radius:var(--pj-radius-md);padding:10px 16px;font-size:var(--kh-fs-lg);color:var(--pj-text-secondary)}
+.pb-fold summary{cursor:pointer;font-weight:700;color:var(--pj-text-primary)}
+.pb-fold[open] summary{margin-bottom:8px}
+
 /* 업무 판 — 위 룰 카드 줄 → 아래 업무 네 칸. 칸 이름 · 색은 보드 설정 COLUMNS 한 곳 */
 .sec-h{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--pj-text-strong);margin:0 2px 10px}
 .sec-h .c{font-size:12px;color:var(--pj-text-dim)}
@@ -155,6 +182,7 @@ a.task:hover .task-text b{color:var(--pj-accent)}
   .panel.bd-on>.rules{height:300px;overflow:auto;align-content:start}   /* 룰 카드 줄은 늘 같은 높이 — 카드가 늘면 그 안에서 스크롤 · 업무 칸 자리가 갈래마다 같다 */
   .panel.bd-on .lane-head{position:sticky;top:-12px;z-index:1}
   .panel.bd-on>.rb-lanes{grid-auto-columns:minmax(240px,1fr)}
+  .pb-cols{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)}
   .rb-modal{width:min(1400px,94vw);height:min(88vh,980px);border-radius:var(--pj-radius-xl);padding:20px 22px}
   .rb-mb .rb-cols{flex:1;min-height:0;display:flex;align-items:stretch}
   .rb-mb .rb-c3{flex:1 1 var(--rb-c3)}   /* 모달에서는 셋째 칸이 남는 폭을 쓴다 */
@@ -163,8 +191,9 @@ a.task:hover .task-text b{color:var(--pj-accent)}
 </head>
 <body data-nav="playbook" data-site-root="../">
 <div id="site-nav"></div>
+<div class="pb-top" id="pb-top"></div>
 <div class="wrap">
-  <div class="head-block"><h1>룰 책</h1><p class="subtitle">프로젝트마다 업무와, 그 업무가 지킬 룰을 함께 봅니다</p></div>
+  <div class="head-block"><h1>룰북</h1><p class="subtitle">프로젝트마다 업무와, 그 업무가 지킬 룰을 함께 봅니다</p></div>
   <nav class="side wheel-stop" id="side" aria-label="프로젝트"></nav>
   <section class="panel" id="panel"></section>
 </div>
@@ -457,7 +486,55 @@ document.getElementById("rb-veil").addEventListener("click", e => {
   if (a) { mo.p = +a.dataset.p; mo.s = 0; } else if (b) { mo.s = +b.dataset.s; } else return;
   document.getElementById("rb-veil").innerHTML = modalHtml();
 });
-document.addEventListener("keydown", e => { if (e.key === "Escape" && mo) closeModal(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !document.getElementById("rb-veil").hidden) closeModal(); });
+
+/* 플레이북 한 줄 · 모달 — 글은 RULEBOOK_DOCS.playbook.md(뽑기 도구가 docs/플레이북.md 를 글 그대로 넣는다) 한 곳.
+   못 읽으면 지어 채우지 않고 띠에 그 말만 낸다(누를 수 없게) */
+const PB = typeof RULEBOOK_DOCS !== "undefined" && RULEBOOK_DOCS.playbook && typeof RULEBOOK_DOCS.playbook.md === "string" ? RULEBOOK_DOCS.playbook.md : null;
+function pbChapters(s) {
+  const out = {}; let c = null;
+  s.split("\n").forEach(l => { const m = l.match(/^## (\d)\. (.*)$/); if (m) { c = m[1]; out[c] = { t: m[2], lines: [] }; return; } if (c) out[c].lines.push(l); });
+  return out;
+}
+/* 마크다운 몇 꼴만 — 굵게 · 백틱(md) · 인용 · 번호 줄 · 점 줄 · 들인 점 줄 · 네 칸 들인 검사 줄 */
+function pbRender(lines) {
+  let h = "", list = null;
+  const close = () => { if (list) { h += `</${list}>`; list = null; } };
+  lines.forEach(raw => {
+    const l = raw.replace(/\s+$/, ""); let m;
+    if (!l.trim()) return close();
+    if ((m = l.match(/^> (.*)$/))) { close(); h += `<blockquote class="pb-goal">${md(m[1])}</blockquote>`; return; }
+    if ((m = l.match(/^(\d+)\. (.*)$/))) { if (list !== "ol") { close(); h += "<ol>"; list = "ol"; } h += `<li>${md(m[2])}</li>`; return; }
+    if ((m = l.match(/^\s+- (.*)$/))) { h += `<div class="pb-sub">${md(m[1])}</div>`; return; }
+    if ((m = l.match(/^- (.*)$/))) { if (list !== "ul") { close(); h += "<ul>"; list = "ul"; } h += `<li>${md(m[1])}</li>`; return; }
+    if (/^    /.test(l)) { close(); h += `<div class="pb-pre">${md(l.trim())}</div>`; return; }
+    close(); h += `<p>${md(l)}</p>`;
+  });
+  close(); return h;
+}
+function pbModal() {
+  const ch = pbChapters(PB), body = k => ch[k] ? ch[k].lines : [];
+  const upto = (ls, stop) => { const i = ls.findIndex(l => l.startsWith(stop)); return i < 0 ? ls : ls.slice(0, i); };
+  const card = (k, ls) => ch[k] ? `<section class="pb-ch"><div class="pb-ch-h">${k}. ${esc(ch[k].t)}</div>${pbRender(ls || body(k))}</section>` : "";
+  const fold = k => ch[k] ? `<details class="pb-fold"><summary>${k}. ${esc(ch[k].t)}</summary>${pbRender(body(k))}</details>` : "";
+  const plain = (PB.match(/^\*\*쉬운 말로 — 문서끼리[^\n]*\*\*$/m) || [""])[0];
+  return `<div class="rb-modal" role="dialog" aria-modal="true" aria-label="플레이북"><div class="rb-mh"><div><div class="p-path">회사 맨 위 한 장</div><div class="p-name">플레이북</div></div>` +
+    `<button type="button" class="rb-mx" data-close="1">닫기</button></div><div class="rb-mb pb-mbody">` +
+    (plain ? `<div class="pb-plain">${md(plain.replace(/^\*\*|\*\*$/g, ""))}</div>` : "") +
+    `<div class="pb-cols">${card("0")}${card("3", upto(body("3"), "**무엇이 검사하나**"))}</div><div class="pb-folds">${fold("1")}${fold("2")}</div></div></div>`;
+}
+function pbStrip() {
+  const el = document.getElementById("pb-top");
+  if (!PB) { el.innerHTML = `<button type="button" class="pb-strip" disabled><span class="pb-sname">플레이북</span><span class="pb-sgoal">룰 책 데이터에 아직 안 뽑힘</span></button>`; return; }
+  const goal = (PB.match(/^> (.*)$/m) || ["", ""])[1];
+  el.innerHTML = `<button type="button" class="pb-strip" id="pb-open"><span class="pb-sname">플레이북</span>` +
+    `<span class="pb-sgoal">${goal ? "목표 — " + md(goal) : ""}</span><span class="pb-more">목표 · 판정 규칙 보기 ›</span></button>`;
+  document.getElementById("pb-open").addEventListener("click", () => {
+    const v = document.getElementById("rb-veil");
+    v.innerHTML = pbModal(); v.hidden = false; v.querySelector(".rb-mx").focus();
+  });
+}
+pbStrip();
 side(); panel();
 fetch("/api/board/doc/projects").then(r => r.ok ? r.json() : null).then(b => {
   const pj = b && b.data && Array.isArray(b.data.projects) ? b.data.projects : null;
