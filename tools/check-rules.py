@@ -386,6 +386,43 @@ def c_main_ok_log():
     return "KJC_MAIN_OK=1 사용 기록 (허락받고 쓴 것인지 재권님이 보신다)", 1, [l[:150] for l in lines[-10:]], LOOK, (지시, "「메인쪽은 내 허락없이 절대 건들면 안되는곳」 — 쓴 자국을 남긴다")
 
 
+def c_root_moved():
+    """루트 절 ↔ 하위 md 같은 제목 절 대조 — 루트에만 있는 문장(묶음 ⑦ · 재권님 「하위 md 로 뺄 부분도 체크 · 동작에 오류가 없게」 12-09 15:2x) · 봐야 할 자리.
+
+    루트 절과 같은 제목 절이 플레이북 · 업무 파일 · 경로 룰에 있으면 루트 몸은 두 벌이다. 루트에만 있는 문장이 0 이어야 루트 몸을 지워도 잃는 것이 없다 —
+    옮긴 뒤에는 「루트에서 빠진 문장이 옮긴 파일에 다 있나」 를 이 셈이 본다(가리킴 줄 · 표 줄 · 핵심 줄 표지 · 가로줄은 뺀다).
+    """
+    def secs(t):
+        out, cur = {}, None
+        for l in t.splitlines():
+            m = re.match(r"^#{2,4} (.+)", l)
+            if m:
+                cur = m.group(1).strip(); out[cur] = []
+            elif cur:
+                out[cur].append(l.strip())
+        return out
+    def sent(ls):
+        return {x for x in ls if len(x) > 8 and not x.startswith(("|", "<!--", "---")) and "본문은" not in x and not x.startswith("경위(그날")}
+    root = secs(rd(os.path.join(ROOT, "CLAUDE.md")))
+    other = {}
+    for d in (".claude/playbook", ".claude/work", ".claude/rules"):
+        p = os.path.join(ROOT, d)
+        if os.path.isdir(p):
+            for f in sorted(os.listdir(p)):
+                if f.endswith(".md"):
+                    for k, v in secs(rd(os.path.join(p, f))).items():
+                        other.setdefault(k, set()).update(sent(v))
+    hits, n = [], 0
+    for k, v in root.items():
+        if k not in other:
+            continue
+        n += 1
+        only = sent(v) - other[k]
+        if only:
+            hits.append("CLAUDE.md 「%s」 — 루트에만 있는 문장 %d: %s" % (k[:40], len(only), sorted(only)[0][:50]))
+    return "루트 절 · 하위 md 두 벌 대조", n, hits, LOOK, (지시, "묶음 ⑦ 루트 줄이기 — 재권님 「동작에 오류가 없게」 (2026-12-09)")
+
+
 def c_doc_head():
     """룰 파일 머리 칸 넷이 있나 · 상태가 셋 중 하나인가 — 「룰 파일 머리」(2026-12-09) · 묶음 ⑧ 첫째 장치(재권님 「응」 15:05) · 처음은 봐야 할 자리.
 
@@ -1127,7 +1164,7 @@ def c_long_new_func():
 
 
 CHECKS = [c_bat_nonascii, c_py_encoding, c_send_error_korean,
-          c_scrollbar, c_common_css_link, c_bat_timeout, c_modal_links, c_hook_exec, c_nav_gutter, c_shared_css, c_main_guard, c_rule_sync, c_rule_text, c_main_ok_log, c_doc_head, c_screen_timers,
+          c_scrollbar, c_common_css_link, c_bat_timeout, c_modal_links, c_hook_exec, c_nav_gutter, c_shared_css, c_main_guard, c_rule_sync, c_rule_text, c_main_ok_log, c_doc_head, c_root_moved, c_screen_timers,
           c_glossary, c_glossary_copy, c_same_source, c_alert_links, c_old_place_names, c_secret_in_repo, c_late_open_hours, c_rule_sentences, c_core_copy, c_broad_except, c_long_new_func, c_comment_history]
 
 
