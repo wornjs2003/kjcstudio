@@ -194,10 +194,12 @@ def handwork(text):
     """권한에 막힌 설치 · 명령을 재권님께 `! …` 로 쳐 달라 청한 답이면 그 명령들 — 「총칙 — 보고」 원칙 2 · 착수 손일 줄(알리기만 · 하루 센 뒤 막기 여쭘)."""
     ls = (text or "").splitlines()
     cmds = []
-    for i, l in enumerate(ls):                    # 명령 줄과 그 앞 한 줄 안에서만 본다 — 글 다른 데 「토큰 · 메일」 로 빠지지 않게(qa 시뮬 헛통과 둘)
+    for i, l in enumerate(ls):                    # 명령 줄과 그 앞 글 두 줄(빈 줄 건너뜀) 안에서만 본다 — 글 다른 데 「토큰 · 메일」 로 빠지지 않게(qa 시뮬 헛통과 둘)
         found = HANDWORK_CMD.findall(l)
-        win = (ls[i - 1] if i else "") + " " + l
-        if found and HANDWORK_WHY.search(win) and not HANDWORK_OK.search(win):
+        prev = [x for x in ls[max(0, i - 4):i] if x.strip()][-2:]   # 빈 줄은 건너뛰고 앞 글 두 줄 — 명령을 빈 줄 다음에 따로 두는 실제 꼴(qa 재생 12 중 3 → 셈)
+        win = " ".join(prev) + " " + l
+        near = " ".join(prev[-1:]) + " " + l       # 빼는 낱말(재권님만 하실 일)은 바로 앞 글 한 줄까지만 — 두 줄 위 딴 말로 빠지지 않게(qa 시뮬 헛통과)
+        if found and HANDWORK_WHY.search(win) and not HANDWORK_OK.search(near):
             cmds += found
     if not cmds:
         return []
