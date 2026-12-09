@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+# 우리말 이름: 문서 화면 뽑기 도구
+"""문서 md → 홈페이지 꼴 html — 「문서는 결론부터 짧게 쓴다」 7번(.claude/rules/doc-writing.md).
+
+    python3 tools/doc-html.py <문서.md> [<내보낼.html>]     내보낼 곳을 안 주면 같은 이름 .html
+
+색 · 글자 · 모서리는 theme.css · parts.css 값만 · 「## 」 절마다 접기 · 「근거」 절은 접힌 채.
+간격은 단계 변수가 아직 없어 이 파일 안 숫자 — 정해지면 바꾼다.
+"""
+import sys
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+import html, re
+
+def inline(t):
+    t = html.escape(t, quote=False)
+    t = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", t)
+    t = re.sub(r"`([^`]+)`", r"<code>\1</code>", t)
+    return t
+
+def table(rows):
+    cells = [[c.strip() for c in r.strip().strip("|").split("|")] for r in rows]
+    head, body = cells[0], [c for c in cells[2:]]
+    h = "<table class='ui-table doc-table'><thead><tr>" + "".join("<th>%s</th>" % inline(c) for c in head) + "</tr></thead><tbody>"
+    h += "".join("<tr>" + "".join("<td>%s</td>" % inline(c) for c in r) + "</tr>" for r in body)
+    return h + "</tbody></table>"
+
+def block(lines):
+    out, i = [], 0
+    while i < len(lines):
+        l = lines[i]
+        if not l.strip() or l.strip() == "---" or l.strip().startswith("<!--"):
+            i += 1; continue
+        if l.startswith("|"):
+            j = i
+            while j < len(lines) and lines[j].startswith("|"): j += 1
+            out.append(table(lines[i:j])); i = j; continue
+        if re.match(r"\s*- ", l):
+            j = i; items = []
+            while j < len(lines) and re.match(r"\s*- ", lines[j]):
+                items.append("<li>%s</li>" % inline(re.sub(r"^\s*- ", "", lines[j]))); j += 1
+            out.append("<ul>%s</ul>" % "".join(items)); i = j; continue
+        if re.match(r"\d+\. ", l):
+            j = i; items = []
+            while j < len(lines) and re.match(r"\d+\. ", lines[j]):
+                items.append("<li>%s</li>" % inline(re.sub(r"^\d+\. ", "", lines[j]))); j += 1
+            out.append("<ol>%s</ol>" % "".join(items)); i = j; continue
+        out.append("<p>%s</p>" % inline(l)); i += 1
+    return "".join(out)
+
+if len(sys.argv) < 2:
+    sys.exit(__doc__)
+src = open(sys.argv[1], encoding="utf-8").read().splitlines()
+out_path = sys.argv[2] if len(sys.argv) > 2 else sys.argv[1].rsplit(".", 1)[0] + ".html"
+title = src[0].lstrip("# ").strip()
+parts, cur, name = [], [], None
+for l in src[1:]:
+    if l.startswith("## "):
+        parts.append((name, cur)); name, cur = l[3:].strip(), []
+    else:
+        cur.append(l)
+parts.append((name, cur))
+body = ""
+for name, lines in parts:
+    if name is None:
+        body += "<section class='ui-card doc-top'>%s</section>" % block(lines)
+    else:
+        closed = name.startswith("근거")
+        body += "<details class='ui-card doc-fold'%s><summary>%s</summary><div class='doc-body'>%s</div></details>" % ("" if closed else " open", inline(name), block(lines))
+page = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>%s</title>
+<link rel="stylesheet" href="/assets/css/theme.css"><link rel="stylesheet" href="/assets/css/base.css"><link rel="stylesheet" href="/assets/css/parts.css">
+<style>
+body{background:var(--bg);color:var(--text-primary);margin:0}
+.doc{max-width:860px;margin:0 auto;padding:32px 16px;display:flex;flex-direction:column;gap:12px}
+.doc h1{font-size:var(--kh-fs-xl);margin:0 0 4px}
+.doc-top,.doc-fold{padding:16px 20px}
+.doc-fold summary{cursor:pointer;font-size:var(--kh-fs-lg);font-weight:600}
+.doc-body{margin-top:10px}
+.doc p,.doc li{font-size:var(--kh-fs-lg);line-height:1.7;color:var(--text-secondary)}
+.doc strong{color:var(--text-primary)}
+.doc-table td,.doc-table th{padding:6px 8px;border-bottom:1px solid var(--border)}
+.doc code{font-size:var(--kh-fs-md);background:var(--bg-surface);border-radius:var(--kh-radius-sm);padding:1px 6px}
+</style></head><body><main class="doc"><h1>%s</h1>%s</main></body></html>""" % (html.escape(title), inline(title), body)
+open(out_path, "w", encoding="utf-8").write(page)
+print("씀", out_path)
