@@ -358,7 +358,7 @@ function boardBody(p, empty) {
     const d = PM && PM[path];
     if (!d) return cards.push(miss(path, PM ? "룰 책 데이터에 아직 안 뽑힘" : "룰 책 데이터를 못 읽음"));
     if (!Array.isArray(d.sections)) return cards.push(miss(path, "못 읽음" + (d.why ? " — " + d.why : "")));
-    d.sections.forEach(x => { n++; cards.push(rc(path, x)); });
+    d.sections.filter(x => !x.dupOf).forEach(x => { n++; cards.push(rc(path, x)); });   /* 앞 설명서에 같은 제목 절이 있으면(dupOf) 한 번만 */
   });
   const rules = `<div class="sec-h">이 프로젝트가 지킬 룰 <span class="c">${n}</span>${paths.length && !mdOf(p) ? ` <span class="c">· ${esc(up.title)} 설명서</span>` : ""}</div>` +
     (paths.length ? `<div class="rules wheel-stop">${cards.join("")}</div>`
