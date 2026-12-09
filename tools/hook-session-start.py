@@ -175,6 +175,9 @@ def close_clear_asks(bc, doc, label):
     return done
 
 
+NO_CARD_SKIP = ("토론", "작업우선순위", "홈페이지_정리", "qa")   # 카드 0 장 /clear 에도 안 깨우는 창 — 대화 창 · 배분 자리 자신 · 창구 · qa(늘 받는 쪽)
+
+
 def idle_line(root, bc, n, how, sid):
     """/clear · 압축 뒤 진행 중 카드가 있으면 logs/idle.log 에 깨우기 줄 — 세션 밖 주기 작업(tools/wake-sessions.py)이 그 창을 깨우고,
     그 작업이 안 돌면 작업우선순위의 빈 창 알림 읽기(tools/hook-idle-notify.py)가 집는다 — 「이어 갈 카드가 남았으면 「없습니다」 로 끝내지 않는다」 4번.
@@ -264,8 +267,8 @@ def open_work(root, src="", sid=""):
                 after.append("%s — %s" % (title[:50], ls[-1].split("뒤에 진행:", 1)[1].strip()))
     if src in ("clear", "compact"):
         left = left_cards(root, bc, doc, label)
-        if left:
-            idle_line(root, bc, len(left), src, sid)
+        if left or (src == "clear" and label not in NO_CARD_SKIP):
+            idle_line(root, bc, len(left), src, sid)   # 카드 0 장 /clear 도 깨워 작업우선순위에 다음 일을 받게 한다 · 없으면 대기
     print("[열린 일 · %s] 보드에서 읽음 — 하던 일과 걸린 물음을 이것으로 잇는다" % label)
     for c in closed:
         print("  · /clear 청함 물음을 닫음(답: 쳤음) — 카드 「%s」" % c)

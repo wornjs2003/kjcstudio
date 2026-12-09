@@ -182,6 +182,10 @@ def read_one(state, pos, path):
 
 
 def message(p):
+    if p["cards"] == 0:
+        return ("%s · %s] %s 뒤 이어 갈 카드가 없습니다 — 작업우선순위에 다음 일을 청하십시오(세션 이름 · 지금 자리) · 받을 일이 없으면 대기"
+                "(세션 밖 주기 작업 tools/wake-sessions.py 가 넣은 줄 · 재권님이 치신 말이 아닙니다)"
+                % (WAKE_MARK, time.strftime("%H:%M"), p["how"]))
     return ("%s · %s] %s 뒤 열린 카드 %d 장이 남아 멈춰 있습니다 — 보드에서 이 세션의 열린 카드를 읽고 이어 가십시오"
             "(세션 밖 주기 작업 tools/wake-sessions.py 가 넣은 줄 · 재권님이 치신 말이 아닙니다)"
             % (WAKE_MARK, time.strftime("%H:%M"), p["how"], p["cards"]))
