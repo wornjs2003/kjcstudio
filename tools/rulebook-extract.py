@@ -441,9 +441,14 @@ def build():
     if w6:
         why["업무 카드"] = w6
     pmd = project_md(set(sections))
+    try:                                                  # 플레이북 한 장 — 글 그대로(화면이 「## N.」 머리로 장을 가름 · 개발3 12-09 꼴)
+        playbook = {"path": PLAYBOOK, "md": open(os.path.join(ROOT, PLAYBOOK), encoding="utf-8").read()}
+    except OSError as e:
+        playbook = None
+        why["플레이북"] = "못 읽음 — %s" % type(e).__name__
     body = json.dumps({"source": "CLAUDE.md", "docs": docs, "sections": sections, "sources": sources,
                        "cards": {"section": CARD_SECTION, "list": cards} if cards else None,
-                       "referenceDocs": refs, "work": work, "workWhy": w6, "projectMd": pmd}, ensure_ascii=False, indent=1)   # 이름 — docs[].refs(칸 가리킴)와 갈라 둠(qa 12-08)
+                       "referenceDocs": refs, "work": work, "workWhy": w6, "projectMd": pmd, "playbook": playbook}, ensure_ascii=False, indent=1)   # 이름 — docs[].refs(칸 가리킴)와 갈라 둠(qa 12-08)
     text = ("/* tools/rulebook-extract.py 가 룰 문서(CLAUDE.md)에서 뽑는다 — 손으로 고치지 않는다 · 룰 문서를 고쳤으면 다시 뽑는다 */\n"
             "const RULEBOOK_DOCS = " + body + ";\n")
     return text, docs, why
@@ -453,6 +458,9 @@ def build():
 REFS = os.path.join(ROOT, "data", "rulebook-refs.json")
 WORK_DIR = os.path.join(ROOT, ".claude", "work")
 CONFIG_JS = os.path.join(ROOT, "projects", "data", "config.js")
+
+
+PLAYBOOK = "docs/플레이북.md"   # 회사 맨 위 한 장(플레이북 3장 · 2026-12-09) — 룰 책 화면 맨 위 띠가 읽는다
 
 
 def project_md(section_ids):
