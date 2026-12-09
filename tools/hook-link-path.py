@@ -134,7 +134,7 @@ BARE = re.compile(r"(?<![`\w/])https?://[^\s`<>」)]+")
 
 
 def bare(text):
-    """본문 줄에서 백틱 없이 놓인 http 주소 — 코드블록 · 「 」 인용 · ▶ 줄 · 마크다운 링크 [..](..) 는 뺀다."""
+    """본문 줄에서 백틱 없이 놓인 http 주소 — 코드블록 · 「 」 인용 · ▶ 줄은 뺀다 · 마크다운 링크 [..](..) 도 센다(여기서는 안 파랗다 · 09-22 견줌)."""
     out, fence = [], False
     for l in (text or "").splitlines():
         if l.lstrip().startswith("```"):
@@ -144,7 +144,6 @@ def bare(text):
             continue
         line = re.sub(r"「[^」]*」", "", l)
         line = re.sub(r"`[^`]*`", "", line)
-        line = re.sub(r"\]\([^)]*\)", "]", line)
         out += BARE.findall(line)
     return out
 
