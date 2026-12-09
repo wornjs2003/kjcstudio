@@ -50,6 +50,21 @@ def block(lines):
 
 if len(sys.argv) < 2:
     sys.exit(__doc__)
+# 보여 드리기 전 문턱 — 문서 쓰기 룰 검사(tools/doc-check.py)를 지나야 뽑는다(2026-12-09 재권님 「룰문서를 참조해서 한게 아니면 … 근본적인 원인을 고쳐」)
+# 걸리면 html 을 안 쓰고 멈춘다 — 낡은 html 이 남아 그것을 띄우지 않게 지운다
+import importlib.util, os
+_spec = importlib.util.spec_from_file_location("doc_check", os.path.join(os.path.dirname(os.path.abspath(__file__)), "doc-check.py"))
+_dc = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_dc)
+_block, _warn = _dc.check(open(sys.argv[1], encoding="utf-8").read())
+for _x in _block + _warn:
+    print("·", _x)
+if _block:
+    _stale = sys.argv[2] if len(sys.argv) > 2 else sys.argv[1].rsplit(".", 1)[0] + ".html"
+    if os.path.exists(_stale):
+        os.remove(_stale)
+    print("안 뽑음 — 문서 쓰기 룰(`.claude/rules/doc-writing.md`)대로 고친 뒤 다시 뽑으십시오 · 예시 `.claude/참고/문서-예시.md`")
+    sys.exit(1)
 src = open(sys.argv[1], encoding="utf-8").read().splitlines()
 out_path = sys.argv[2] if len(sys.argv) > 2 else sys.argv[1].rsplit(".", 1)[0] + ".html"
 title = src[0].lstrip("# ").strip()
