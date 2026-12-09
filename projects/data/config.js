@@ -110,6 +110,7 @@ const RULEBOOK_PROJECTS = [
   { id: "base-screen", parent: "base", title: "화면",      doc: "총칙 — 화면" },
   { id: "base-plan",   parent: "base", title: "기획",      doc: null },
   { id: "base-org",    parent: "base", title: "조직도",    doc: "총칙 — 조직도" },
+  { id: "base-ref",    parent: "base", title: "참고",      doc: "총칙 — 참고 · 더김장철 업무 가이드라인 · 더김장철 하네스" },
   { id: "login",      parent: null,   title: "홈페이지 로그인" },
   { id: "hold",        parent: null,   title: "Holdings" },
   { id: "hold-home",   parent: "hold", title: "홈 — 차트 · 순위 · 지도" },
