@@ -109,17 +109,19 @@ def cmd_standing(key, off):
     return 0
 
 
-PLAN = re.compile(r"계획 (docs/일/[^\s·`]+?\.md)")
+PLAN = re.compile(r"계획:? ?`?(docs/일/[^\s·`]+?\.md)")   # 「계획 docs/…」 · 「계획: docs/…」 · 백틱 꼴(qa 시뮬 12-09)
 
 
 def _plan_state(rel):
-    """계획 문서 머리 「상태」 칸 글 — 못 읽으면 빈 글."""
-    try:
-        t = open(os.path.join(ROOT, rel), encoding="utf-8").read(3000)
-    except Exception:
-        return ""
-    m = re.search(r"- \*\*상태\*\* — (.+)", t)
-    return m.group(1) if m else ""
+    """계획 문서 머리 「상태」 칸 글 — 못 읽으면 빈 글. 옛 자리에 없으면 끝 폴더 같은 이름을 한 번 더 본다(옮긴 뒤 카드 메모가 옛 경로 — qa 시뮬 12-09)."""
+    for r in (rel, "docs/일/끝/" + os.path.basename(rel)):
+        try:
+            t = open(os.path.join(ROOT, r), encoding="utf-8").read(3000)
+        except Exception:
+            continue
+        m = re.search(r"- \*\*상태\*\* — (.+)", t)
+        return m.group(1) if m else ""
+    return ""
 
 
 def main(argv):
@@ -193,7 +195,7 @@ def main(argv):
             why.append("(ㅁ) 담당 없이 진행 중 — 배분하거나 todo 로")
         # (ㅂ) 계획 문서는 끝났는데 카드가 안 닫힘 — 묶음 ⑧ 셋째 장치(재권님 「응」 12-09 15:05) · 「큰 일은 계획 문서 하나 + 카드 하위 항목으로」 · 알리기만
         for pl in PLAN.findall(memo):
-            if "끝남" in _plan_state(pl):
+            if _plan_state(pl).startswith("끝남"):   # 「살아 있음 — 아직 안 끝남」 헛걸림 막음(qa 시뮬 12-09)
                 why.append("(ㅂ) 계획 문서 %s 는 「끝남」 인데 카드가 %s — 닫거나 계획 머리를 고친다" % (pl, col))
         # (ㄷ) 은 doing · review 만 · 마지막 「커밋 …」 줄 뒤에 「검수 통과」 가 아닌 메모가 붙었으면 뺀다 — 「남은 것: …」 처럼 일이 이어지는 카드 ·
         # 본 일은 main 에 가고 남은 하위로 todo 에 내린 카드가 날마다 다시 떴다(qa 11-11 시뮬 · 33 중 약 10)
