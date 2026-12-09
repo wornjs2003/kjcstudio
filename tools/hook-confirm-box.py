@@ -288,7 +288,7 @@ def repeated(text, path):
         else:
             if not SHORT.search(l) and seen:
                 # 말씀 턴 통째도 막는다(재권님 「나」 12-08 12:4x) — 「고쳐」 뒤 새 그림은 물음 글에 무엇을 고쳤는지 적어 글이 달라진다
-                return ("말씀 턴에 앞서 여쭌 물음을 통째로 다시 냈습니다 — 걸린 물음이면 끝줄을 줄로 감싼 「답 기다림(HH:MM · 카드 <제목 일부>) — <물음 한 줄>」 로, "
+                return ("말씀 턴에 앞서 여쭌 물음을 통째로 다시 냈습니다 — 걸린 물음이면 끝줄을 줄로 감싼 「답 기다림(HH:MM · 카드 <제목 일부>) — <물음 한 줄>」(HH:MM 은 처음 여쭌 시각을 date 로 잰 숫자) 로, "
                         "「고쳐」 뒤 새 그림이면 물음 글에 「<앞 그림>에서 <무엇>을 고침 · 그림 <새 주소>」 를 적어 주십시오"), l
             if SHORT.search(l) and seen >= 2:
                 return "같은 물음이 앞 확인란에 이미 두 번 있습니다(짧은 꼴은 다른 이야기 뒤 첫 턴 한 번만)", l
@@ -335,7 +335,7 @@ def main():
             rep = None
         if rep:
             msg = ("CLAUDE.md 「걸린 물음을 그대로 다시 쓰지 않는다 — 짧은 꼴 한 줄」 — %s.\n"
-                   "  걸린 물음은 ▶ 로 다시 내지 않습니다. 확인란 대신 끝줄을 줄로 감싼 「답 기다림(HH:MM · 카드 <제목 일부>) — <물음 한 줄>」 로 바꿉니다"
+                   "  걸린 물음은 ▶ 로 다시 내지 않습니다. 확인란 대신 끝줄을 줄로 감싼 「답 기다림(HH:MM · 카드 <제목 일부>) — <물음 한 줄>」(HH:MM 은 처음 여쭌 시각을 date 로 잰 숫자) 로 바꿉니다"
                    "(그 줄 하나만 고칩니다).\n  · %s" % (rep[0], rep[1][:80]))
             if REPEAT_MODE == "block" and not why:
                 print(json.dumps({"decision": "block", "reason": _retry.add(msg) if _retry else msg}, ensure_ascii=False))
@@ -346,11 +346,11 @@ def main():
                 why.append("같은 물음 되풀이 — " + rep[1][:60])
     if SPEECH_SAME and not why:
         notes.append("앞서 여쭌 물음과 같은 ▶ 를 다시 냈습니다 — 재권님이 고치라 하신 뒤 다시 보여 드리는 물음이면 그대로 둡니다 · 그저 걸린 물음이면 "
-                     "▶ 대신 끝줄 줄로 감싼 「답 기다림(HH:MM · 카드 <제목 일부>) — <물음 한 줄>」(룰 「걸린 물음을 그대로 다시 쓰지 않는다」)\n  · " + SPEECH_SAME[0][:80])
+                     "▶ 대신 끝줄 줄로 감싼 「답 기다림(HH:MM · 카드 <제목 일부>) — <물음 한 줄>」(HH:MM 은 처음 여쭌 시각을 date 로 잰 숫자)(룰 「걸린 물음을 그대로 다시 쓰지 않는다」)\n  · " + SPEECH_SAME[0][:80])
     tail_line = next((l.strip() for l in reversed((text or "").splitlines()) if l.strip()), "")   # 끝줄만 — 본문에서 옛 꼴을 「 」 로 든 것은 안 센다
     if not why and HELD_OLD_RE.search(tail_line) and not tail_line.startswith("「"):
         msg = ("CLAUDE.md 「걸린 물음을 그대로 다시 쓰지 않는다」 — 걸린 물음 끝줄이 옛 꼴입니다. 「새로 답하실 것은 없습니다」 를 빼고 "
-               "위아래를 「────」 줄로 감싼 「답 기다림(HH:MM · 카드 <제목 일부>) — <물음 한 줄>」 로 고칩니다(그 줄만)")
+               "위아래를 「────」 줄로 감싼 「답 기다림(HH:MM · 카드 <제목 일부>) — <물음 한 줄>」(HH:MM 은 처음 여쭌 시각을 date 로 잰 숫자) 로 고칩니다(그 줄만)")
         if REPEAT_MODE == "block":
             print(json.dumps({"decision": "block", "reason": _retry.add(msg) if _retry else msg}, ensure_ascii=False))
             return 0
