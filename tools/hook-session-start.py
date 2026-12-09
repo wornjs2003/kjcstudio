@@ -194,7 +194,19 @@ def idle_line(root, bc, n, how, sid):
             f.write("%s %s 새로 시작(%s) · 열린 카드 %d — 깨워 주십시오(이어 갈 카드가 있음 · 후보 여쭐 일 아님) [세션 %s]\n"
                     % (time.strftime("%Y-%m-%d %H:%M"), name, "/clear" if how == "clear" else "압축", n, sid or "?"))
     except Exception:
-        pass
+        return
+    if how == "clear" and sid:
+        # /clear 는 1분 주기를 기다리지 않고 몇 초 뒤 바로 깨운다(간격은 wake-sessions.py 의 NOW_STEP)
+        # 떼어 띄운다 — 표준 입출력을 물려주면 Claude Code 가 그 작업이 끝날 때까지 이 훅을 기다린다
+        import subprocess
+        try:
+            env = dict(os.environ, KJC_WAKE="send")
+            env.pop("KJC_HOOK_MAIN", None)
+            subprocess.Popen([sys.executable, os.path.join(logs_root, "tools", "wake-sessions.py"), "--now", sid],
+                             cwd=logs_root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+        except Exception as e:
+            sys.stderr.write("깨우기 바로 띄우기 못 함 %s\n" % type(e).__name__)
 
 
 def left_cards(root, bc, doc, label):
