@@ -231,10 +231,11 @@ if (!P.some(p => p.id === cur)) cur = P[0].id;
 
 function side() {
   const row = (p, sub) => `<button type="button" class="pj ${sub ? "sub" : ""} ${cur === p.id ? "on" : ""}" data-g="${esc(p.id)}"><span class="dot"></span><span>${esc(p.title)}</span></button>`;
-  /* 「프로젝트」 머리는 총칙 묶음 밖 — 첫 프로젝트 갈래(홈페이지 로그인) 바로 위 */
-  let h = "";
+  /* 「프로젝트」 머리는 총칙 묶음 밖 — 첫 프로젝트 갈래(설명서 · 파일 칸을 가진 첫 위 갈래) 바로 위 · 갈래 이름에 기대지 않는다 */
+  const isProj = p => "md" in p || "files" in p;
+  let h = "", headed = false;
   P.filter(p => !p.parent).forEach(p => {
-    if (p.id === "login") h += `<div class="side-h">프로젝트</div>`;
+    if (!headed && isProj(p)) { h += `<div class="side-h">프로젝트</div>`; headed = true; }
     h += row(p, 0); kids(p.id).forEach(k => h += row(k, 1));
   });
   document.getElementById("side").innerHTML = h;
