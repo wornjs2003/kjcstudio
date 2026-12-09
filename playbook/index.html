@@ -130,22 +130,6 @@ a.task:hover .task-text b{color:var(--pj-accent)}
 .pb-fold summary{cursor:pointer;font-weight:700;color:var(--pj-text-primary)}
 .pb-fold[open] summary{margin-bottom:8px}
 
-/* 판 머리 · 룰 카드 막대 · 카드 꼬리표 — 12-03 시안 꼴(위 boardBody 주석) */
-.p-head{display:flex;align-items:center;gap:12px;margin-bottom:10px}
-.p-prog{font-size:var(--kh-fs-md);font-weight:600;color:var(--pj-text-muted);font-variant-numeric:tabular-nums}
-.p-q{font:inherit;font-size:var(--kh-fs-md);border:0;background:var(--pj-bg-elevated);border-radius:var(--pj-radius-pill);padding:8px 14px;width:200px;color:var(--pj-text-primary)}
-.p-q:focus{outline:none;box-shadow:inset 0 0 0 2px var(--pj-accent)}
-.p-bar{height:6px;background:var(--pj-bg-elevated);border-radius:var(--pj-radius-pill);overflow:hidden;margin-bottom:16px}
-.p-bar i{display:block;height:100%;background:var(--pj-accent)}
-.rcard .bar{height:4px;background:var(--pj-bg-elevated);border-radius:var(--pj-radius-pill);overflow:hidden;margin-top:8px}
-.rcard .bar i{display:block;height:100%;background:var(--pj-done)}
-button.rcard{display:block;width:100%;border:0;font:inherit;text-align:left;cursor:pointer;color:inherit}
-.rcard.md{background:var(--pj-bg)}
-.task{position:relative}
-.task-band{width:28px;height:4px;border-radius:var(--pj-radius-pill);margin-bottom:7px}
-.task-mini{align-items:center;padding-right:26px}
-.task-who{position:absolute;right:10px;bottom:8px;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:var(--kh-fs-sm);font-weight:700;background:var(--pj-accent);color:var(--pj-bg-card)}
-
 /* 업무 판 — 위 룰 카드 줄 → 아래 업무 네 칸. 칸 이름 · 색은 보드 설정 COLUMNS 한 곳 */
 .sec-h{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--pj-text-strong);margin:0 2px 10px}
 .sec-h .c{font-size:12px;color:var(--pj-text-dim)}
@@ -444,63 +428,47 @@ function cardsOf(p) {
   const ids = new Set([p.id, ...kids(p.id).map(k => k.id)]);
   return CARDS.filter(t => ids.has(t._g));
 }
-/* 판 — 12-03 시안 꼴(재권님 「가」 18:37 · 그림 temp/dev3-pb-board-1841 · temp/dev3-pb-board-stock-1841 → 「응」 18:5x)
-   ① 판 머리 진행 수 · 막대 · 업무 찾기 ② 룰 카드는 이 프로젝트 카드가 쓰는 업무 파일(카드 업무 칸)마다 한 장 · 업무 완료/전체 막대 · 업무 칸 빈 카드는 「업무 없음」 ·
-   설명서는 한 장(누르면 절 카드 펼침) ③ 업무 카드 꼬리표 — 갈래 색 띠(config WORK_TAGS) · 룰 칩 · 메모 · 담당 동그라미. 값은 보드 카드 · 룰 책 데이터에서만 */
-let pq = "";                 // 업무 찾기 — 보는 상태라 화면에만(갈래를 바꾸면 푼다)
-const mdOpen = new Set();    // 펼친 설명서 경로
 function boardBody(p, empty) {
   if (CARDS === null) return empty("보드 카드를 받는 중입니다");
   if (CARDS === false) return empty("보드 카드를 못 읽었습니다");
-  const all = cardsOf(p), last = COLUMNS[COLUMNS.length - 1].id;
-  const q = pq.trim().toLowerCase();
-  const list = q ? all.filter(t => (String(t.text || "") + "\n" + String(t.memo || "")).toLowerCase().includes(q)) : all;
-  const dn = all.filter(t => t.column === last).length, pct = all.length ? Math.round(dn * 100 / all.length) : 0;
-  const head = `<div class="p-head"><span class="p-prog">${dn}/${all.length} · ${pct}%</span>` +
-    `<input class="p-q" id="p-q" type="search" placeholder="업무 찾기" aria-label="업무 찾기" value="${esc(pq)}"></div>` +
-    `<div class="p-bar"><i style="width:${pct}%"></i></div>`;
-  /* 룰 카드 — 업무 파일 묶음(이 갈래 카드 전체로 셈 · 찾기와 무관) */
-  const W = typeof RULEBOOK_DOCS !== "undefined" && Array.isArray(RULEBOOK_DOCS.work) ? RULEBOOK_DOCS.work : [];
-  const by = {};
-  all.forEach(t => { const k = t.work || ""; (by[k] = by[k] || []).push(t); });
-  const keys = Object.keys(by).sort((a, b) => (a === "") - (b === "") || by[b].length - by[a].length);
-  const wc = k => { const xs = by[k], d = xs.filter(t => t.column === last).length, wf = W.find(x => x.name === k);
-    return `<div class="rcard"><div class="k">${k ? `업무 파일 · .claude/work/${esc(k)}.md` : "업무 칸 빈 카드"}</div><div class="t">${k ? esc(k) : "업무 없음"}</div>` +
-      (wf ? `<div class="l">${md(wf.line)}</div>` : "") +
-      `<div class="bar"><i style="width:${Math.round(d * 100 / xs.length)}%"></i></div><div class="s">업무 ${d}/${xs.length}</div></div>`; };
+  const list = cardsOf(p);
+  /* 룰 카드 줄 — 이 프로젝트 설명서(config md)의 절을 한 장씩. 아래 갈래가 비면 위 갈래의 것 · 둘 다 비면 「아직 없음」 자리 */
   const up = p.parent ? P.find(x => x.id === p.parent) : null;
   const mdOf = x => x && Array.isArray(x.md) && x.md.length ? x.md : null;
   const paths = mdOf(p) || mdOf(up) || [];
   const PM = typeof RULEBOOK_DOCS !== "undefined" ? RULEBOOK_DOCS.projectMd : undefined;
   const name = path => path.replace(/^\.claude\//, "");
-  const sc = (path, x) => `<div class="rcard"><div class="k">${esc(name(path))}</div><div class="t">${md(x.title || "")}</div>` +
-    (x.plain == null ? "" : `<div class="l">${md(x.plain)}</div>`) + `<div class="s">하위 룰 ${x.rules == null ? "못 셈" : x.rules}</div></div>`;
-  let secs = [];
-  const mdc = paths.map(path => {
-    const d = PM && PM[path], ok = d && Array.isArray(d.sections), open = mdOpen.has(path);
-    if (ok && open) d.sections.filter(x => !x.dupOf).forEach(x => secs.push(sc(path, x)));
-    return `<button type="button" class="rcard md" data-md="${esc(path)}"><div class="k">설명서 · ${esc(name(path))}</div><div class="t">${esc(d && d.title || path)}</div>` +
-      `<div class="s">${ok ? `절 ${d.sections.length} · ${open ? "접기 ▴" : "누르면 절 카드 ▾"}` : (PM ? "룰 책 데이터에 아직 안 뽑힘" : "룰 책 데이터를 못 읽음")}</div></button>`;
-  }).join("");
-  const rules = `<div class="sec-h">이 프로젝트가 지킬 룰 <span class="c">${keys.filter(k => k).length} 묶음</span></div>` +
-    `<div class="rules wheel-stop">${keys.map(wc).join("")}${mdc}${secs.join("")}</div>`;
-  const tagColor = tg => { const x = (typeof WORK_TAGS !== "undefined" ? WORK_TAGS : []).find(y => y.id === tg); return x ? x.color : "var(--pj-border-strong)"; };
+  const rc = (path, x) => `<div class="rcard"><div class="k">${esc(name(path))}</div><div class="t">${md(x.title || "")}</div>` +
+    (x.plain == null ? "" : `<div class="l">${md(x.plain)}</div>`) +
+    `<div class="s">하위 룰 ${x.rules == null ? "못 셈" : x.rules}</div></div>`;
+  const miss = (path, why) => `<div class="rcard"><div class="k">${esc(name(path))}</div><div class="t">${esc(path)}</div><div class="l"><span class="none">${esc(why)}</span></div></div>`;
+  let cards = [], n = 0;
+  paths.forEach(path => {
+    const d = PM && PM[path];
+    if (!d) return cards.push(miss(path, PM ? "룰 책 데이터에 아직 안 뽑힘" : "룰 책 데이터를 못 읽음"));
+    if (!Array.isArray(d.sections)) return cards.push(miss(path, "못 읽음" + (d.why ? " — " + d.why : "")));
+    d.sections.filter(x => !x.dupOf).forEach(x => { n++; cards.push(rc(path, x)); });   /* 앞 설명서에 같은 제목 절이 있으면(dupOf) 한 번만 */
+  });
+  const rules = `<div class="sec-h">이 프로젝트가 지킬 룰 <span class="c">${n}</span>${paths.length && !mdOf(p) ? ` <span class="c">· ${esc(up.title)} 설명서</span>` : ""}</div>` +
+    (paths.length ? `<div class="rules wheel-stop">${cards.join("")}</div>`
+      /* 미정: 이 프로젝트의 설명서 · 룰 파일이 아직 없다 — 생기면 config md 에 경로를 넣는다 */
+      : `<div class="rules"><div class="rcard todo"><div class="t">이 프로젝트의 설명서 · 룰 — 아직 없음</div><div class="l">설명서가 생기면 이 자리에 이어집니다</div></div></div>`);
+  const last = COLUMNS[COLUMNS.length - 1].id;
   const lane = col => {
     const rows = list.filter(t => (t.column || COLUMNS[0].id) === col.id).sort((a, b) => (+b.updatedAt || 0) - (+a.updatedAt || 0));
-    const nOld = col.id === last && !q ? rows.filter(old).length : 0;
-    const shown = col.id === last && !doneOpen && !q ? rows.filter(t => !old(t)) : rows;
+    const nOld = col.id === last ? rows.filter(old).length : 0;
+    const shown = col.id === last && !doneOpen ? rows.filter(t => !old(t)) : rows;
     return `<div class="lane"><div class="lane-head"><span class="lane-title tone-${esc(col.tone)}">${esc(col.label)}</span><span class="lane-count">${rows.length}</span></div>` +
-      (nOld ? `<button type="button" class="lane-old" data-old="1">${doneOpen ? "지난 완료 접기 ▴" : `지난 완료 ${nOld}장 ▸`}</button>` : "") +
-      (shown.map(t => `<div class="task${col.id === last ? " is-done" : ""}"><div class="task-band" style="background:${tagColor(t.tag)}"></div><div class="task-text">${esc(t.text)}</div>` +
-        `<div class="task-mini">${t.work ? `<span class="mini rule">룰 ${esc(t.work)}</span>` : `<span class="mini">업무 없음</span>`}${t.memo ? `<span class="mini">메모</span>` : ""}</div>` +
-        (t.who ? `<span class="task-who" aria-label="담당 ${esc(t.who)}">${esc(String(t.who).slice(-1))}</span>` : "") + `</div>`).join("") ||
-        (rows.length ? "" : `<div class="lane-empty">${q ? "찾은 카드 없음" : "카드 없음"}</div>`)) + `</div>`;
+      (nOld ? `<button type="button" class="lane-old" data-old="1">${doneOpen ? "지난 완료 접기 \u25b4" : `지난 완료 ${nOld}장 \u25b8`}</button>` : "") +
+      (shown.map(t => `<div class="task${col.id === last ? " is-done" : ""}"><div class="task-text">${esc(t.text)}</div>` +
+        `<div class="task-mini">${t.work ? `<span class="mini rule">룰 ${esc(t.work)}</span>` : ""}${t.who ? `<span class="mini">${esc(t.who)}</span>` : ""}</div></div>`).join("") ||
+        (rows.length ? "" : `<div class="lane-empty">카드 없음</div>`)) + `</div>`;
   };
-  return head + (p.rest ? "" : rules) + `<div class="sec-h">업무 <span class="c">${q ? list.length + " / " + all.length : all.length}</span></div><div class="lanes">${COLUMNS.map(lane).join("")}</div>`;
+  return (p.rest ? "" : rules) + `<div class="sec-h">업무 <span class="c">${list.length}</span></div><div class="lanes">${COLUMNS.map(lane).join("")}</div>`;
 }
 document.getElementById("side").addEventListener("click", e => {
   const b = e.target.closest("[data-g]"); if (!b) return;
-  if (cur !== b.dataset.g) { pi = null; si = null; pq = ""; }
+  if (cur !== b.dataset.g) { pi = null; si = null; }
   cur = b.dataset.g;
   try { localStorage.setItem(PICK_KEY, cur); } catch (err) { /* 못 남겨도 화면은 그대로 */ }
   side(); panel();
@@ -511,13 +479,6 @@ document.getElementById("panel").addEventListener("click", e => {
   if (o) { e.preventDefault(); openModal(o.dataset.og, +o.dataset.op); return; }
   if (a) { pi = +a.dataset.p; si = null; panel(); } else if (b) { si = +b.dataset.s; panel(); }
   else if (e.target.closest("[data-old]")) { doneOpen = !doneOpen; panel(); }
-  else if (e.target.closest("[data-md]")) { const k = e.target.closest("[data-md]").dataset.md; mdOpen.has(k) ? mdOpen.delete(k) : mdOpen.add(k); panel(); }
-});
-/* 업무 찾기 — 판을 다시 그린 뒤 그 칸에 글쇠 자리를 돌려 둔다 */
-document.getElementById("panel").addEventListener("input", e => {
-  if (e.target.id !== "p-q") return;
-  pq = e.target.value; const at = e.target.selectionStart; panel();
-  const q = document.getElementById("p-q"); if (q) { q.focus(); q.setSelectionRange(at, at); }
 });
 document.getElementById("rb-veil").addEventListener("click", e => {
   if (e.target.id === "rb-veil" || e.target.closest("[data-close]")) return closeModal();
