@@ -308,6 +308,25 @@ def touch(t):
 
 
 # ── 명령들 ───────────────────────────────────────────────────
+LOOP_LINE = re.compile(r"끝의 정의 대조 — \s*(\d+)\s*중\s*(\d+)(?:\s*·\s*못 잼\s*(\d+))?")
+LOOP_MAX = 3                                     # 다시 돌기 문턱 — 「지시받은 일은 끝의 정의를 다 채우고 다 잰 뒤에 끝난다」 2번
+UNTIL = re.compile(r"해결될 때까지")
+
+
+def loop_state(memo):
+    """끝의 정의 대조 줄로 본 상태 — None(줄 없음 · 다 참) · ("덜", 덜 찬 줄 수) · ("막힘", 덜 찬 줄 수 — 세 번 넘음 · 「해결될 때까지」 아님)."""
+    rows = [m for m in (LOOP_LINE.search(l) for l in (memo or "").splitlines()) if m]
+    if not rows:
+        return None
+    last = rows[-1]
+    full = int(last.group(1)) >= int(last.group(2)) and not int(last.group(3) or 0)
+    if full:
+        return None
+    n = sum(1 for m in rows if int(m.group(1)) < int(m.group(2)) or int(m.group(3) or 0))
+    if n > LOOP_MAX and not UNTIL.search(memo):
+        return ("막힘", n)
+    return ("덜", n)
+
 COLUMNS = ("todo", "doing", "review", "done")
 
 
@@ -688,6 +707,8 @@ def cmd_commit(dry):
             tail = " · 남은 항목 %d" % len(left)
         elif sure and best.get("column") == "doing" and open_question(best.get("memo") or ""):
             tail = " · 열린 물음이 있어 열 그대로"      # done 으로 가면 현황판 「재권님이 하실 것」 에서 숨는다(12-08 되풀이 막기 카드 12:11 물음)
+        elif sure and best.get("column") == "doing" and loop_state(best.get("memo") or ""):
+            tail = " · 끝의 정의 덜 참 — 열 그대로"   # 「지시받은 일은 끝의 정의를 다 채우고 다 잰 뒤에 끝난다」
         elif sure and best.get("column") == "doing":
             to = "done" if branch == "main" else "review"
             best["column"] = to
