@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# 우리말 이름: 시작 훅 — 룰 문서 · 룰 책이 이 이름으로 부른다(이 줄이 대응의 한 곳)
 """SessionStart 훅 — 세션이 열리면(처음 · 이어서 · /clear 뒤 · 압축 뒤) 「new-session 스킬을 읽으십시오」 를 띄운다
 (2026-10-02 지시 — 「응 해줘」).
 
@@ -175,6 +176,9 @@ def close_clear_asks(bc, doc, label):
     return done
 
 
+NO_CARD_SKIP = ("토론", "작업우선순위", "홈페이지_정리", "qa")   # 카드 0 장 /clear 에도 안 깨우는 창 — 대화 창 · 배분 자리 자신 · 창구 · qa(늘 받는 쪽)
+
+
 def idle_line(root, bc, n, how, sid):
     """/clear · 압축 뒤 진행 중 카드가 있으면 logs/idle.log 에 깨우기 줄 — 세션 밖 주기 작업(tools/wake-sessions.py)이 그 창을 깨우고,
     그 작업이 안 돌면 작업우선순위의 빈 창 알림 읽기(tools/hook-idle-notify.py)가 집는다 — 「이어 갈 카드가 남았으면 「없습니다」 로 끝내지 않는다」 4번.
@@ -191,8 +195,9 @@ def idle_line(root, bc, n, how, sid):
     try:
         name = bc.session_name() or "?"
         with open(os.path.join(logs_root, "logs", "idle.log"), "a", encoding="utf-8") as f:
-            f.write("%s %s 새로 시작(%s) · 열린 카드 %d — 깨워 주십시오(이어 갈 카드가 있음 · 후보 여쭐 일 아님) [세션 %s]\n"
-                    % (time.strftime("%Y-%m-%d %H:%M"), name, "/clear" if how == "clear" else "압축", n, sid or "?"))
+            tail = "이어 갈 카드가 있음 · 후보 여쭐 일 아님" if n else "이어 갈 카드 없음 · 다음 일 청함"
+            f.write("%s %s 새로 시작(%s) · 열린 카드 %d — 깨워 주십시오(%s) [세션 %s]\n"
+                    % (time.strftime("%Y-%m-%d %H:%M"), name, "/clear" if how == "clear" else "압축", n, tail, sid or "?"))
     except Exception:
         return
     if how == "clear" and sid:
@@ -264,8 +269,8 @@ def open_work(root, src="", sid=""):
                 after.append("%s — %s" % (title[:50], ls[-1].split("뒤에 진행:", 1)[1].strip()))
     if src in ("clear", "compact"):
         left = left_cards(root, bc, doc, label)
-        if left:
-            idle_line(root, bc, len(left), src, sid)
+        if left or (src == "clear" and label not in NO_CARD_SKIP):
+            idle_line(root, bc, len(left), src, sid)   # 카드 0 장 /clear 도 깨워 작업우선순위에 다음 일을 받게 한다 · 없으면 대기
     print("[열린 일 · %s] 보드에서 읽음 — 하던 일과 걸린 물음을 이것으로 잇는다" % label)
     for c in closed:
         print("  · /clear 청함 물음을 닫음(답: 쳤음) — 카드 「%s」" % c)
