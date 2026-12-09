@@ -44,11 +44,36 @@ def main():
     print("  · 재권님이 답하실 것은 맨 아래 하나 · 한국어로만 · 숫자에는 뜻 — 「응답 규칙」")
     # 재시작마다 SendMessage 이름이 바뀌어 세션끼리 주소를 잃었다(2026-10-02 지시 「재발 안하게 룰 만들어줘」)
     print("  · 세션 간 메시지는 보낼 때마다 주소를 센다 — `python3 tools/session-addr.py`(세션 이름 → 지금 주소). 기억한 이름을 쓰지 않는다 · 첫 줄에 내 세션 이름")
+    playbook_head(root)
     if src in ("compact", "clear"):
         open_work(root, src, data.get("session_id") or "")
     memory_index(root)
     sweep_line(root)
     return 0
+
+
+PLAYBOOK = "docs/플레이북.md"
+PLAYBOOK_PARTS = ("## 0.", "## 3.")      # 세션마다 넣는 장 — 목표 · 판정 규칙(1장 · 2장은 그 일을 할 때 연다)
+
+
+def playbook_head(root):
+    """플레이북 맨 위 한 장의 목표 · 판정 규칙 장을 넣는다 — 세션 폴더가 뒤처져도 개발 폴더(main) 판을 읽는다. 못 읽으면 한 줄."""
+    import subprocess
+    try:
+        text = subprocess.run(["git", "-C", root, "show", "main:" + PLAYBOOK], capture_output=True, text=True, timeout=3).stdout
+    except Exception:
+        text = ""
+    if not text:
+        print("[플레이북] 못 읽음 — `git show main:%s` 로 직접 여십시오" % PLAYBOOK)
+        return
+    keep, on = [], False
+    for line in text.splitlines():
+        if line.startswith("## "):
+            on = line.startswith(PLAYBOOK_PARTS)
+        if on:
+            keep.append(line)
+    print("[플레이북 — 회사 맨 위 한 장 · 루트 설명서도 이긴다 · 본문 %s] 목표 · 판정 규칙 두 장" % PLAYBOOK)
+    print("\n".join(keep))
 
 
 def memory_index(root):
