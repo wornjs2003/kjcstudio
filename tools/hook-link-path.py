@@ -185,6 +185,35 @@ def glued(text):
     return box, body, long_
 
 
+HANDWORK_CMD = re.compile(r"`!\s*([^`]+)`")
+HANDWORK_WHY = re.compile(r"권한|허용|막혀|막힘|막혔|설치(?!했|됐|되었|돼)")   # 「허락」 · 「설치했습니다」 는 뺌(qa 시뮬 헛걸림 둘)
+HANDWORK_OK = re.compile(r"비밀번호|로그인|인증|토큰|메일")   # 재권님만 하실 수 있는 일 — 「시킨 방식이 안 되면 바꾸지 말고 말한다」 손일 줄
+
+
+def handwork(text):
+    """권한에 막힌 설치 · 명령을 재권님께 `! …` 로 쳐 달라 청한 답이면 그 명령들 — 「총칙 — 보고」 원칙 2 · 착수 손일 줄(알리기만 · 하루 센 뒤 막기 여쭘)."""
+    ls = (text or "").splitlines()
+    cmds = []
+    for i, l in enumerate(ls):                    # 명령 줄과 그 앞 글 두 줄(빈 줄 건너뜀) 안에서만 본다 — 글 다른 데 「토큰 · 메일」 로 빠지지 않게(qa 시뮬 헛통과 둘)
+        found = HANDWORK_CMD.findall(l)
+        prev = [x for x in ls[max(0, i - 4):i] if x.strip()][-2:]   # 빈 줄은 건너뛰고 앞 글 두 줄 — 명령을 빈 줄 다음에 따로 두는 실제 꼴(qa 재생 12 중 3 → 셈)
+        win = " ".join(prev) + " " + l
+        near = " ".join(prev[-1:]) + " " + l       # 빼는 낱말(재권님만 하실 일)은 바로 앞 글 한 줄까지만 — 두 줄 위 딴 말로 빠지지 않게(qa 시뮬 헛통과)
+        if found and HANDWORK_WHY.search(win) and not HANDWORK_OK.search(near):
+            cmds += found
+    if not cmds:
+        return []
+    try:
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        os.makedirs(os.path.join(root, "logs"), exist_ok=True)
+        import time
+        with open(os.path.join(root, "logs", "handwork-ask.log"), "a", encoding="utf-8") as f:
+            f.write("%s\t%s\t%s\n" % (time.strftime("%Y-%m-%d %H:%M"), os.path.basename(os.getcwd()), " · ".join(c.strip() for c in cmds[:3])))
+    except Exception as e:
+        sys.stderr.write("손일 기록 못 씀: %s\n" % type(e).__name__)
+    return cmds
+
+
 def main():
     try:
         data = json.load(sys.stdin)
@@ -207,9 +236,13 @@ def main():
                   + "\n".join("  · " + u for u in gbox[:5]))
         print(json.dumps({"decision": "block", "reason": _retry.add(reason) if _retry else reason}, ensure_ascii=False))
         return 0
+    hw = handwork(text)
+    hw_note = ("권한에 막힌 설치 · 명령을 재권님께 쳐 달라고 청했습니다 — " + " · ".join("`! " + c.strip() + "`" for c in hw[:2]) +
+               ". 세션이 할 수 있는데 막힌 일은 청하지 않고 「무엇이 · 왜 · 무엇이 멈췄나 · 다음」 으로 알리고 카드에 「막힘 — 까닭」"
+               "(CLAUDE.md 「총칙 — 보고」 원칙 2 · 착수 「시킨 방식이 안 되면 바꾸지 말고 말한다」 · 재권님만 하실 일이면 지나가도 됩니다).") if hw else ""
     hits = find(text)
     if not hits:
-        notes = []
+        notes = [hw_note] if hw_note else []
         # 홀딩스 종목 화면 링크 — 알리기만 (2026-10-07 지시 · CLAUDE.md 「홀딩스 작업은 홈 첫 화면으로 보여 드린다」).
         # 종목 화면 자체를 고친 때는 맞는 링크라 막지 않는다
         if any(CONFIRM.match(l) and "holdings/stock.html" in l for l in (text or "").splitlines()):
@@ -246,6 +279,8 @@ def main():
               "`http://localhost:<포트>/temp/<세션이름>-<무엇>.png` 꼴로 백틱에 감싸 그 ▶ 줄만 고쳐 주십시오 "
               "(개발 폴더 세션은 8765 · 외부접속이면 파일을 보내고 그 말은 본문에).\n"
               + "\n".join("  · " + h for h in hits[:5]))
+    if hw_note:
+        reason += "\n" + hw_note
     if MODE == "block":
         print(json.dumps({"decision": "block", "reason": _retry.add(reason) if _retry else reason}, ensure_ascii=False))
     else:
