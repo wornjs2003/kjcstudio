@@ -33,6 +33,8 @@ LOG = os.path.join(LOGS, "keep-going.log")
 WAIT = re.compile(r"대기|청함|뒤에 진행|홀딩|기다림|기다리|거둠|돌려보냄")
 AFTER = re.compile(r"뒤에 진행:\s*(.+)$")
 ORDER = re.compile(r"재권님[^「\n]{0,20}「")
+PROMISE = re.compile(r"(그\s*사이|그동안|기다리는\s*동안|기다리며)([^.。\n]{0,80}?)(겠습니다|(?<![가-힣])(?:준비|만들|시작|이어\s*가|이어\s*갑|손대|손을\s*대|고치|고칩)[가-힣]*니다)")   # 한 문장 안에서 앞으로 할 자기 일을 말로 미룬 꼴(qa 시뮬 12-09 — 「겠습니다」 는 움직씨 무엇이든 · 낱말 목록은 「…니다」 로 끝날 때만 · 낱말 앞이 한글이면 안 셈 「재시작」)
+NEG = re.compile(r"않|(?<![가-힣])안\s|(?<![가-힣])못|었|았|했")   # 「동안」 의 「안」 은 안 셈       # 부정 · 지난 일이 그 문장에 있으면 안 셈
 TODO_FRESH_H = 24                                # todo 는 이만큼 안에 손댄 것만 — 묵은 todo 수십 장이 늘 걸리지 않게(12-08 개념정의 todo 87)
 
 
@@ -78,12 +80,17 @@ def after_done(ll, cards):
     return True
 
 
+def mine(bc, t, who):
+    """담당 라벨이 줄임 이름이든 온 이름(「주식페이지_개발2」)이든 같은 세션으로 셈(qa 시뮬 12-09 — 온 이름 카드가 빠졌다)."""
+    return short(bc.who_of(t) or "") == who
+
+
 def left_cards(bc, doc, who):
     """이어 갈 카드 이름들 — doing(기다림 아님) · 재권님 지시 todo(미룸 아님 · 미룸이 풀린 것)."""
     out = []
     cards = bc.tasks(doc)
     for t in cards:
-        if bc.who_of(t) != who:
+        if not mine(bc, t, who):
             continue
         col, ll = t.get("column"), last_line(t)
         if col == "todo" and after_done(ll, cards):
@@ -101,6 +108,25 @@ def judge(text, cb):
     """답 끝이 「없습니다」 인가(▶ 없음 · 걸린 물음 끝줄 아님)."""
     tail = (text or "")[-400:]
     return bool(cb.NONE_RE.search(tail)) and not cb.box_lines(text or "") and not cb.HELD_RE.search(tail)
+
+
+def held_without_ask(text, cb, bc, doc, who):
+    """「답 기다림」 끝줄인데 그 세션 카드에 답이 안 붙은 「묻는 중:」 이 하나도 없다 — 재권님께 걸린 물음이 없는데 그 꼴로 끝냄(12-09).
+    「답 기다림」 끝줄은 재권님께 이미 여쭌 물음이 걸려 있을 때만 쓴다(「재권님께 여쭙는 글은 읽기 쉽게」 6번 끝줄)."""
+    tail = (text or "")[-400:]
+    if not cb.HELD_RE.search(tail) or cb.box_lines(text or ""):
+        return False
+    return not any(mine(bc, t, who) and t.get("column") != "done" and bc.open_question(t.get("memo") or "")
+                   for t in bc.tasks(doc))
+
+
+def promised(text):
+    """답 끝 몇 줄에 「그사이 ○○ 준비합니다」 꼴 — 말한 일은 그 턴 안에 손을 댄다(턴이 끝나면 아무도 안 한다)."""
+    tail = re.sub(r"「[^」\n]*」", "", (text or "")[-500:])   # 낫표 안은 인용 — 룰을 설명하며 그 꼴을 든 글은 안 셈(12-09 헛걸림)
+    for m in PROMISE.finditer(tail):
+        if not NEG.search(m.group(0)):
+            return m.group(0)
+    return None
 
 
 def main():
@@ -121,20 +147,35 @@ def main():
     try:
         cb = load("confirm_box", "hook-confirm-box.py")
         text = data.get("last_assistant_message") or cb.last_text(data.get("transcript_path") or "") or ""
-        if not judge(text, cb):
-            return 0
+        said = promised(text)
+        maybe_held = bool(cb.HELD_RE.search((text or "")[-400:]))
+        if not (said or maybe_held or judge(text, cb)):
+            return 0                                 # 보드는 걸릴 꼴일 때만 읽는다 — 턴마다 8765 를 부르지 않게(창구 검토 12-09)
         bc = load("board_card", "board-card.py")
         doc, _ = bc.read()
+        held = maybe_held and held_without_ask(text, cb, bc, doc, short(me))
+        if not (said or held or judge(text, cb)):
+            return 0
         left = left_cards(bc, doc, short(me))
     except Exception as e:
         log("%s 못 셈 %s" % (me, type(e).__name__))
         return 0
+    if said:
+        log("%s 말로 미룸 — %s" % (me, said))
+        reason = ("답 끝에 「%s」 처럼 자기 일을 말로 미루고 턴을 끝냈습니다 — 턴이 끝나면 그 일은 아무도 안 합니다. "
+                  "그 일에 지금 손을 대고(첫 도구 호출) 그 결과로 끝내십시오. 정말 다른 답을 기다려야 시작할 수 있으면 무엇을 기다리는지만 적고 "
+                  "「그사이 …」 는 빼십시오(CLAUDE.md 「다만 답을 기다리며 멈춰 있지는 않는다」 · 「이어 갈 카드가 남았으면」)." % said)
+        print(json.dumps({"decision": "block", "reason": reason} if MODE == "block"
+                         else {"systemMessage": "[열린 일 이어 가기 · 알리기만] " + reason}, ensure_ascii=False))
+        return 0
+    if held and not left:
+        left = [("걸린 물음 없음", "답 기다림 끝줄인데 카드에 열린 물음이 없음")]
     if not left:
         return 0
     names = " · ".join("%s 「%s」" % x for x in left[:3])
     log("%s 걸림 %d — %s" % (me, len(left), names))
-    reason = ("이어 갈 카드가 남았는데 「지금 답하실 것은 없습니다」 로 끝냈습니다 — %s. 그 일을 이어 가십시오. "
-              "다른 일 · 답을 기다리는 것이면 카드에 `--after \"<무엇> 뒤\"` 를 적거나 todo 로 내리고, 재권님 답을 기다리면 ▶ 나 「걸린 물음」 끝줄로 끝냅니다"
+    reason = ("이어 갈 카드가 남았는데 「지금 답하실 것은 없습니다」 · 걸린 물음 없는 「답 기다림」 으로 끝냈습니다 — %s. 그 일을 이어 가십시오. "
+              "다른 일 · 답을 기다리는 것이면 카드를 todo 로 내리고 `--after \"<무엇> 뒤\"` 를 적고, 재권님 답을 기다리면 ▶ 나 「걸린 물음」 끝줄로 끝냅니다 — 물음을 이 턴에 처음 냈으면 끝줄 전에 카드에 `--ask` 를 먼저 적습니다"
               "(CLAUDE.md 「다만 답을 기다리며 멈춰 있지는 않는다」)." % names)
     if MODE == "block":
         print(json.dumps({"decision": "block", "reason": reason}, ensure_ascii=False))
