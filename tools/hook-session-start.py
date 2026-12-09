@@ -83,6 +83,28 @@ def playbook_head(root):
             keep.append(line)
     print("[플레이북 — 회사 맨 위 한 장 · 루트 설명서도 이긴다 · 본문 %s] 목표 · 판정 규칙 두 장" % PLAYBOOK)
     print("\n".join(keep))
+    my_seat(root, text)
+
+
+def my_seat(root, text):
+    """플레이북 4장 「자리」 표에서 이 세션 줄만 넣는다 — 표 전부는 안 싣는다(그 장을 Read). 못 찾으면 「못 잼」 한 줄."""
+    name = _session(root)
+    head, rows, on = None, [], False
+    for line in text.splitlines():
+        if line.startswith("## "):
+            on = line.startswith("## 4.")
+            continue
+        if on and line.startswith("|"):
+            if head is None:
+                head = line
+            elif name and "`%s`" % name in line:
+                rows.append(line)
+    if not name or head is None or not rows:
+        print("[자리] 못 잼 — 플레이북 4장 「자리」 표에서 이 세션 줄을 못 찾음(세션 %s) · `git show main:%s` 4장을 여십시오" % (name or "이름 못 얻음", PLAYBOOK))
+        return
+    print("[자리 · %s] 플레이북 4장 「자리」 표의 이 세션 줄 — 자리 밖 일은 되묻는다(루트 「내 레인 밖의 일을 시키시면 — 하지 않고 되묻는다」)" % name)
+    print(head)
+    print("\n".join(rows))
 
 
 def memory_index(root):
