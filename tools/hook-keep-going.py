@@ -28,7 +28,7 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 MODE = os.environ.get("KJC_KEEPGO_HOOK", "look")
-SKIP = ("토론", "작업우선순위", "홈페이지_정리", "qa")   # 대화만 하는 창 · 상시 카드로 받는 쪽 · 창구 · qa(hook-idle-notify 와 같은 셋 · 작업우선순위 검토 12-08)
+SKIP = ("토론", "작업우선순위", "홈페이지_정리", "qa")   # 대화만 하는 창 · 상시 카드로 받는 쪽 · 창구 · qa — 빈 창 알림 훅도 이 목록을 가져다 쓴다
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOGS = os.environ.get("KJC_KEEPGO_LOGDIR") or os.path.join(os.path.dirname(HERE), "logs")
 LOG = os.path.join(LOGS, "keep-going.log")
