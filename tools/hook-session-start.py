@@ -21,6 +21,14 @@ if hasattr(sys.stdout, "reconfigure"):
 
 def main():
     try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("hook_main_copy", os.path.join(os.path.dirname(os.path.abspath(__file__)), "hook_main_copy.py"))
+        hm = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hm)
+        hm.run_main_copy(__file__)          # 세션 폴더 판이 낡아도 개발 폴더 판으로 돈다 — 플레이북 · 깨우기 줄 · 매일 점검 기록이 다 개발 폴더 것이다
+    except Exception:
+        pass
+    try:
         data = json.load(sys.stdin)
     except Exception:
         data = {}
