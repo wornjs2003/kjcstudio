@@ -512,7 +512,7 @@ Cloudflare 는 origin 의 `Cache-Control` 이 그 설정보다 **짧으면 덮�
 **옮길 때마다 「대조 줄 없는 룰 문서 커밋」 을 센다 (2026-12-08 「룰 문서에 들어간 글은 「응」 하신 문안과 대 본다」 1번 · 막지 않음).** 룰 문서 main 직행은 옮기기에
 통째로 딸려 메인 룰 책(Playbook)에도 나간다 — 대조 줄 전에 어긋난 글이 메인까지 갈 수 있다.
 
-    git log --format=%h service..main -- '*CLAUDE.md' '*SKILL.md' '.claude/rules/*.md'      이번 옮기기에 딸려 가는 룰 문서 커밋
+    git log --format=%h service..main -- '*CLAUDE.md' '*SKILL.md' ':(glob).claude/rules/**/*.md' ':(glob).claude/work/**/*.md' ':(glob).claude/playbook/**/*.md' 'docs/플레이북.md'      이번 옮기기에 딸려 가는 룰 문서 커밋
     그 해시가 적힌 카드마다 「확인(작업우선순위) … 문안 … 어긋남 없음」 줄이 있나 — 없는 수를 옮긴 카드 줄 끝에 「대조 줄 없는 룰 문서 커밋 N(<일 이름>)」 · 없으면 「0」
     「어긋남」 줄이 있는데 고친 커밋이 아직 없으면 옮기기 전에 쓴 세션 · 작업우선순위에 한 줄(고친 커밋을 얹은 뒤 옮긴다 — 그 룰 1번)
     범위는 `tools/hook-rule-sync.py` 의 셈과 같다 — 거기가 바뀌면 이 줄의 경로도 따라 고친다
