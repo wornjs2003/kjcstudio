@@ -19,7 +19,7 @@
   ③ 화면 줄 — 화면 차례의 종목이 다 판 줄(`td[data-co]`)에 보이는가
   누를 것은 화면에서 센다(목록을 박지 않는다) · 저장 단추(data-setsave)는 안 누른다
   단추는 순서 번호가 아니라 표지(종류 · data 칸 · 글)로 다시 찾는다 — 되돌린 화면에서 번호가 밀려도 같은 단추
-  빈 수치 칸은 칸 안내 값(placeholder — 서버 기본)을 넣고, 그것도 없으면 1
+  빈 수치 칸은 칸 안내 값(placeholder — 서버 기본) + 1 을 넣고, 안내 값이 없으면 1
 
 판정 — 통과 · 걸림 · 못 잼 셋. 셈 한 벌이 못 하는 갈래(out.unsupported) · 그날 산 것 0 · 화면이 안 뜸은 「못 잼」 이다(0 으로 안 냄).
 종료 0 다 통과 · 1 걸림 있음 · 2 못 잼만 있거나 못 엶.
@@ -42,6 +42,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 SETTLE_MS = 800          # 화면이 이만큼 안 바뀌면 다 그린 것으로 본다(그리기 박자 · 서버 주기 아님)
 STEP_WAIT_MS = 20000     # 한 단추 뒤 기다리는 끝
+FIND_WAIT_MS = 8000      # 되돌린 화면에서 그 단추가 다시 그려지기까지(없는 단추면 이만큼 버림)
 OPEN_WAIT_MS = 90000     # 처음 판 줄이 그려지기까지(판이 커서 수십 초 — 12-09 18:10 잼)
 
 JS = r"""
@@ -124,6 +125,8 @@ try {
   const baseSet = JSON.stringify(out.base && out.base.set);
   const lim = P.max > 0 ? Math.min(n, P.max) : n;
   for (let i = 0; i < lim; i++) {
+    // 조합 표 체크 칸처럼 나중에 받아 그리는 칸이 있어, 되돌린 화면에서는 그 표지가 나올 때까지 기다린다(12-09 19:3x — 안 기다려 사라짐 99)
+    await page.waitForFunction((key) => !!window.__dt30find(key), KEYS[i], { timeout: P.findWait }).catch(() => null);
     const before = await page.evaluate(() => JSON.stringify(window.__dt30probe.state().set));
     const did = await page.evaluate((key) => {
       const e = window.__dt30find(key); if (!e) return { what: "사라짐", key };
@@ -131,10 +134,11 @@ try {
       const attrs = [...e.attributes].filter((a) => a.name.startsWith("data-") && a.name !== "data-tip").map((a) => `${a.name}=${a.value}`).join(" ").slice(0, 60);
       if (e.matches("input[data-set]")) {
         const v = String(e.value || "").replace(/,/g, "").trim();
-        // 빈 칸이면 칸 안내 값(placeholder — 서버 기본) · 그것도 없으면 1 · 숫자가 아니면(시각 칸 등) 안내 값 그대로
+        // 빈 칸은 서버 기본값(칸 안내 값 placeholder)으로 셈하므로 기본값 + 1 을 넣어야 셈이 바뀐다(qa 12-09 — 기본값 그대로는 「바뀜 없음」) · 안내 값이 없으면 1
         const ph = String(e.placeholder || "").replace(/,/g, "").trim();
         if (v !== "" && !Number.isFinite(Number(v))) return { what: "칸", name, attrs, skip: "숫자 아닌 칸 — 넣을 값을 못 고름" };
-        e.value = v === "" ? (ph !== "" ? ph : "1") : String(Number(v) + 1); e.dispatchEvent(new Event("change", { bubbles: true })); return { what: "칸", name, attrs, put: e.value };
+        const phN = Number(ph);
+        e.value = v === "" ? (ph !== "" && Number.isFinite(phN) ? String(phN + 1) : "1") : String(Number(v) + 1); e.dispatchEvent(new Event("change", { bubbles: true })); return { what: "칸", name, attrs, put: e.value };
       }
       e.click(); return { what: e.matches("input") ? "체크" : "단추", name, attrs, active: e.classList.contains("is-active") };
     }, KEYS[i]);
@@ -197,7 +201,7 @@ def main():
         return 2
     os.makedirs(a.out, exist_ok=True)
     rpath = os.path.abspath(os.path.join(a.out, ".dt30검증-%d.raw.json" % os.getpid()))
-    args = {"port": a.port, "day": a.day, "settle": SETTLE_MS, "stepWait": STEP_WAIT_MS, "openWait": OPEN_WAIT_MS, "resultPath": rpath, "max": a.max}
+    args = {"port": a.port, "day": a.day, "settle": SETTLE_MS, "stepWait": STEP_WAIT_MS, "openWait": OPEN_WAIT_MS, "findWait": FIND_WAIT_MS, "resultPath": rpath, "max": a.max}
     script = JS.replace("__ARGS__", json.dumps(args))
     try:
         p = subprocess.run(["ego-browser", "nodejs"], input=script, capture_output=True, text=True, timeout=1800)
