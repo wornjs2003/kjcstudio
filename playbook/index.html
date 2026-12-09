@@ -34,7 +34,7 @@ h1{font-size:clamp(24px,3.5vw,30px);font-weight:700;letter-spacing:-0.035em;line
 .pj.on{background:var(--pj-accent-faint);color:var(--pj-accent)}
 .pj.on .dot{background:var(--pj-accent)}
 .panel{background:var(--pj-bg-card);border-radius:var(--pj-radius-lg);padding:22px 22px 20px;min-height:240px}
-.p-path{font-size:12.5px;font-weight:600;color:var(--pj-text-muted);margin-bottom:2px}
+.p-path{font-size:var(--kh-fs-md);font-weight:600;color:var(--pj-text-muted);margin-bottom:2px}
 .p-name{font-size:21px;font-weight:700;letter-spacing:-0.03em;margin-bottom:14px}
 .p-empty{background:var(--pj-bg);border-radius:var(--pj-radius-md);padding:28px 16px;text-align:center;color:var(--pj-text-dim);font-size:13px;font-weight:500}
 /* 「참고」 갈래 — 룰이 아니라 룰을 만들 때 대 본 문서 목록(재권님 12-08 「룰책 맨 하위에 참고 라고 만들고」). 누르면 그 문서를 새 탭으로 */
@@ -61,7 +61,7 @@ a.rf:hover .rf-t{color:var(--pj-accent)}
 .rb-b{font-size:13.5px;color:var(--pj-text-secondary);padding:0 6px 14px;overflow-wrap:anywhere}
 .rb-b.body{white-space:pre-wrap;font-size:13px}
 .rb-b strong{font-weight:700;color:var(--pj-text-primary)}
-.rb-b code{font-family:inherit;font-size:12.5px;color:var(--pj-accent)}
+.rb-b code{font-family:inherit;font-size:var(--kh-fs-md);color:var(--pj-accent)}
 .rb-fold>summary{font-size:12px;font-weight:600;color:var(--pj-text-muted);padding:0 6px 8px;cursor:pointer}
 /* 덩어리 안 줄 — 번호 줄 · 점 줄은 내어쓰기로 이어진 글줄이 머리 글 아래에 맞는다 */
 .rb-part{font-size:13px;line-height:1.65}
@@ -94,8 +94,8 @@ a.rf:hover .rf-t{color:var(--pj-accent)}
 /* 총칙 칸 — 절마다 칸 · 원칙 카드는 누르면 모달 */
 a.task{display:block;color:inherit;text-decoration:none}
 a.task:hover .task-text b{color:var(--pj-accent)}
-.rb-dl{font-size:12.5px;color:var(--pj-text-secondary);line-height:1.5;margin-top:5px;overflow-wrap:anywhere}
-.rb-veil{position:fixed;inset:0;background:var(--pj-scrim);display:flex;align-items:center;justify-content:center;z-index:150}
+.rb-dl{font-size:var(--kh-fs-md);color:var(--pj-text-secondary);line-height:1.5;margin-top:5px;overflow-wrap:anywhere}
+.rb-veil{position:fixed;inset:0;background:var(--pj-scrim);display:flex;align-items:center;justify-content:center;z-index:var(--z-overlay)}
 .rb-veil[hidden]{display:none}
 .rb-modal{background:var(--pj-bg-card);width:100%;height:100%;display:flex;flex-direction:column;padding:16px;overflow:auto}
 .rb-mh{display:flex;align-items:flex-start;gap:12px;margin-bottom:6px}
