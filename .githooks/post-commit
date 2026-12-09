@@ -99,6 +99,10 @@ if [ "$branch" = "main" ]; then
     if [ $? -eq 0 ]; then
       echo "  ── staging 에도 내렸습니다 (fast-forward) ─────────────"
       echo "     세션 폴더들이 이제 받을 수 있습니다."
+    elif printf '%s' "$err" | grep -qiE "diverging|not possible to fast-forward"; then
+      # staging 에는 창구 자기 머지 · 홀딩 커밋이 있어 앞으로 감기가 늘 안 되는 자리 — 창구가 merge 로 받는다
+      echo "  ── staging 은 창구가 받습니다(merge) — 알림만 ──────────"
+      echo "     앞으로 감기는 안 됨(staging 에 창구 머지가 있음) · 따로 알릴 것 없음"
     else
       echo "  ── staging 에 못 내렸습니다 ───────────────────────────"
       echo ""
