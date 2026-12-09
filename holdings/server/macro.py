@@ -514,9 +514,19 @@ def calendar():
         row["kst"] = kst.strftime("%Y-%m-%d %H:%M") if kst else None
         row["kstDate"] = kst.strftime("%Y-%m-%d") if kst else (ev.get("endDate") or ev.get("date"))
         out.append(row)
+    # 받은 미국 실적(M7 · 반도체 · 앞 2주 · us_earnings.py) — 응답에만 더한다 · 파일 줄에 같은 날 같은 symbol 이 있으면 파일 줄을 쓴다
+    import us_earnings
+    import us_universe
+    names = {s: (v or {}).get("name_ko") for s, v in us_universe.symbol_map().items()}
+    got, earn_meta = us_earnings.events(names, _release_at)
+    have = {(r.get("date"), r.get("symbol")) for r in out if r.get("symbol")}
+    added = [r for r in got if (r["date"], r["symbol"]) not in have]
+    out.extend(added)                      # 파일 줄 뒤에 붙인다 — 날짜순은 화면(market-cal.js)이 정렬한다
+    earn_meta["added"] = len(added)
     return {"ok": True, "data": out,
             "meta": {"count": len(out), "withKst": sum(1 for r in out if r["kst"]),
-                     "source": "holdings/data/market-calendar.json", "checkedAt": cal.get("확인일")}}
+                     "source": "holdings/data/market-calendar.json", "checkedAt": cal.get("확인일"),
+                     "usEarnings": earn_meta}}
 
 
 def releases():
