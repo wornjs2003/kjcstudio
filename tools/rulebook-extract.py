@@ -440,9 +440,10 @@ def build():
     work, w6 = work_cards()
     if w6:
         why["업무 카드"] = w6
+    pmd = project_md(set(sections))
     body = json.dumps({"source": "CLAUDE.md", "docs": docs, "sections": sections, "sources": sources,
                        "cards": {"section": CARD_SECTION, "list": cards} if cards else None,
-                       "referenceDocs": refs, "work": work, "workWhy": w6}, ensure_ascii=False, indent=1)   # 이름 — docs[].refs(칸 가리킴)와 갈라 둠(qa 12-08)
+                       "referenceDocs": refs, "work": work, "workWhy": w6, "projectMd": pmd}, ensure_ascii=False, indent=1)   # 이름 — docs[].refs(칸 가리킴)와 갈라 둠(qa 12-08)
     text = ("/* tools/rulebook-extract.py 가 룰 문서(CLAUDE.md)에서 뽑는다 — 손으로 고치지 않는다 · 룰 문서를 고쳤으면 다시 뽑는다 */\n"
             "const RULEBOOK_DOCS = " + body + ";\n")
     return text, docs, why
@@ -451,6 +452,45 @@ def build():
 
 REFS = os.path.join(ROOT, "data", "rulebook-refs.json")
 WORK_DIR = os.path.join(ROOT, ".claude", "work")
+CONFIG_JS = os.path.join(ROOT, "projects", "data", "config.js")
+
+
+def project_md(section_ids):
+    """룰 책 갈래마다 걸린 설명서(md) → {경로: {title, sections:[{title, plain, rules, id}], why}} — 데이터에서는 RULEBOOK_DOCS.projectMd(개발3 12-09 꼴).
+    경로 목록은 config.js RULEBOOK_PROJECTS 의 md 칸 한 곳(여기 박지 않는다) · 절은 ## · ### 제목(머리 덩어리 밖) · plain 은 「쉬운 말로」 줄 · rules 는 번호 줄 수 · id 는 룰 책 sections 열쇠(파일#제목)가 있으면."""
+    try:
+        cfg = open(CONFIG_JS, encoding="utf-8").read()
+    except OSError:
+        return {}
+    blk = cfg[cfg.find("RULEBOOK_PROJECTS"):]
+    blk = blk[:blk.find("];") + 1] if "];" in blk else blk
+    paths = []
+    for m in re.finditer(r"md\s*:\s*\[([^\]]*)\]", blk):
+        paths += re.findall(r"[\"']([^\"']+)[\"']", m.group(1))
+    out = {}
+    for rel in dict.fromkeys(paths):
+        try:
+            ls = open(os.path.join(ROOT, rel), encoding="utf-8").read().splitlines()
+        except OSError as e:
+            out[rel] = {"title": None, "sections": None, "why": "못 읽음 — " + type(e).__name__}
+            continue
+        title = next((l[2:].strip() for l in ls if l.startswith("# ")), None)
+        secs, cur = [], None
+        for l in ls:
+            m = re.match(r"^(#{2,3}) (.+)$", l)
+            if m:
+                cur = {"title": m.group(2).strip(), "plain": None, "rules": 0}
+                cur["id"] = (rel + "#" + cur["title"]) if (rel + "#" + cur["title"]) in section_ids else None
+                secs.append(cur)
+                continue
+            if cur is None:
+                continue
+            if cur["plain"] is None and l.startswith("**쉬운 말로 — "):
+                cur["plain"] = l.strip("* ").replace("쉬운 말로 — ", "", 1).rstrip("*").strip()
+            if re.match(r"^\d+\. ", l):
+                cur["rules"] += 1
+        out[rel] = {"title": title, "sections": secs, "why": None}
+    return out
 
 
 def work_cards():
