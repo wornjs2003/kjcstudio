@@ -1,6 +1,6 @@
 #!/bin/sh
 # 우리말 이름: 지도 고침 훅
-# 룰 · 훅 · 서버 동작을 바꾼 커밋은 루트 지도(CLAUDE.md) · 한 장(docs/지금.md)을 함께 고치거나
+# 룰 · 훅 · 서버 동작을 바꾼 커밋은 루트 지도(CLAUDE.md) · 플레이북(docs/플레이북.md)을 함께 고치거나
 # 커밋 메시지에 「지도: …」 줄(바뀔 것 없음 · 룰팀에 알림)을 둔다 — 「어긋나면 누가 이기나」 4번 · 묶음 ⑧ 둘째 장치
 # (재권님 「응」 2026-12-09 15:05). 처음은 알리기만 — 커밋을 막지 않는다(종료 0). 막기는 하루 걸린 수를 잰 뒤 여쭌다.
 #
@@ -16,7 +16,7 @@ FILES=$(git -c core.quotepath=false diff --cached --name-only 2>/dev/null)   # �
 HIT=$(printf '%s\n' "$FILES" | grep -E '^(\.claude/(rules|work|playbook|commands)/|tools/|\.githooks/|holdings/server/|launchd/)' | head -5)
 [ -z "$HIT" ] && exit 0
 
-printf '%s\n' "$FILES" | grep -qxE 'CLAUDE\.md|docs/지금\.md' && exit 0
+printf '%s\n' "$FILES" | grep -qxE 'CLAUDE\.md|docs/플레이북\.md' && exit 0
 grep -q '^지도:' "$MSG_FILE" 2>/dev/null && exit 0
 grep -qE '지도: (바뀔 것 없음|룰팀에 알림)' "$MSG_FILE" 2>/dev/null && exit 0   # 줄 가운데는 두 꼴만 — 「루트 지도: 안 봄」 헛통과 막음(qa 시뮬 12-09)
 

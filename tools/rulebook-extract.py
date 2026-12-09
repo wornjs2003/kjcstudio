@@ -191,7 +191,7 @@ def resolve(text, hint, heads, files):
     return {"file": rel, "title": raw, "body": text, "children": kids}, line, None
 
 
-_WORK_PTR = re.compile(r"본문은 (?:업무 파일|플레이북) `\.claude/(work|playbook)/([^`]+)\.md`")   # 플레이북(12-08 루트를 지도로)도 같은 꼴
+_WORK_PTR = re.compile(r"본문은 (?:업무 파일|플레이북|룰북) `\.claude/(work|playbook)/([^`]+)\.md`")   # 룰북(12-08 루트를 지도로)도 같은 꼴
 
 _CORE_BLOCK = re.compile(r"<!-- 핵심 줄: .*?<!-- /핵심 줄 -->\n?", re.S)
 
@@ -226,7 +226,7 @@ def follow_work(text, title, files):
     if add:
         # 루트 핵심 줄 덩어리(<!-- 핵심 줄: … --> … <!-- /핵심 줄 -->)는 이어 붙일 본문에 글자 그대로 있으니 빼서 두 번 안 보이게(12-08 · 작업우선순위 검토)
         text = _CORE_BLOCK.sub("", text).strip("\n")
-        text += "\n\n— 업무 파일 · 플레이북에서 이어 붙임 —\n\n" + "\n\n".join(a for a in add if a)
+        text += "\n\n— 업무 파일 · 룰북에서 이어 붙임 —\n\n" + "\n\n".join(a for a in add if a)
     return text
 
 
@@ -486,13 +486,13 @@ def project_md(section_ids):
             if cur is None:
                 continue
             if l.strip() and not (l.startswith("|") or "본문은" in l or l.startswith("상세 —") or l.startswith("경위(그날")):
-                cur["pointer"] = False                # 가리킴 줄 · 표만 있는 절(지도 꼴)은 pointer True — 같은 제목이 플레이북에 있어 카드가 두 번 나옴(개발3 12-09)
+                cur["pointer"] = False                # 가리킴 줄 · 표만 있는 절(지도 꼴)은 pointer True — 같은 제목이 룰북에 있어 카드가 두 번 나옴(개발3 12-09)
             if cur["plain"] is None and l.startswith("**쉬운 말로 — "):
                 cur["plain"] = l.strip("* ").replace("쉬운 말로 — ", "", 1).rstrip("*").strip()
             if re.match(r"^\d+\. ", l):
                 cur["rules"] += 1
         out[rel] = {"title": title, "sections": secs, "why": None}
-    seen = {}                                     # 같은 제목 절이 앞 경로에 이미 있으면 dupOf — 설명서와 플레이북 두 벌(개발3 12-09 · 카드가 두 번 나옴) · 화면은 하나만 보임
+    seen = {}                                     # 같은 제목 절이 앞 경로에 이미 있으면 dupOf — 설명서와 룰북 두 벌(개발3 12-09 · 카드가 두 번 나옴) · 화면은 하나만 보임
     for rel, v in out.items():
         for x in v["sections"] or []:
             x["dupOf"] = seen.get(x["title"])

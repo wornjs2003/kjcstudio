@@ -32,6 +32,8 @@ LOGS = os.environ.get("KJC_WAKE_LOGDIR") or os.path.join(os.path.dirname(HERE), 
 IDLE_LOG = os.path.join(LOGS, "idle.log")
 STATE = os.path.join(LOGS, "wake-state.json")
 WAKE_LOG = os.path.join(LOGS, "wake.log")
+ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+DIM = re.compile(r"\x1b\[2m.*?(?:\x1b\[(?:0|22)?m|$)")   # 흐린 글 한 토막 — 끝 표시(0m · 22m · m)까지
 LINE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) (\S+) 새로 시작\((/clear|압축)\) · 열린 카드 (\d+) — 깨워 주십시오.*?(?:\[세션 ([0-9a-f-]+)\])?\s*$")
 
 
@@ -110,10 +112,15 @@ def transcript_mtime(sid):
 
 def input_empty(pane):
     """창 입력 칸이 비었나 — True · False · None(못 잼). 입력 줄은 「❯」 로 시작한다."""
-    out = herdr(["pane", "read", pane, "--source", "visible", "--lines", "30"])
+    out = herdr(["pane", "read", pane, "--source", "visible", "--lines", "30", "--format", "ansi"])
     if out is None:
         return None
-    rows = [l.strip() for l in out.splitlines() if l.strip().startswith("❯")]
+    rows = []
+    for l in out.splitlines():
+        l = DIM.sub("", l)                  # 흐린 글(입력 칸의 추천 문구)은 친 글이 아니다
+        l = ANSI.sub("", l).strip()
+        if l.startswith("❯"):
+            rows.append(l)
     if not rows:
         return None
     return rows[-1] == "❯"

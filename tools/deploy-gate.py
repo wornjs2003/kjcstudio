@@ -81,7 +81,7 @@ def board_cards():
 # 급한 고침은 「대조 줄 없이 — 재권님 「…」」 줄이 대신한다. 지금은 알리기만 — 종료코드를 안 바꾼다
 CHECK_LINE = re.compile(r"^\s*(?:\d{1,2}:\d{2}\s+){0,2}(?:확인\(작업우선순위\)|대조 줄 없이 — 재권님)")
 RULE_NAMES = ("CLAUDE.md", "SKILL.md")          # 룰 문서 셈은 tools/hook-rule-sync.py 의 NAMES · RULE_DIRS 와 같게
-RULE_DIRS = (".claude/rules/", ".claude/work/")
+RULE_DIRS = (".claude/rules/", ".claude/work/", "docs/플레이북.md")   # 플레이북 한 장도 룰 문서
 
 
 def is_rule_doc(path):
