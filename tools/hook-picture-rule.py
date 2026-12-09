@@ -18,7 +18,7 @@ if hasattr(sys.stdout, "reconfigure"):
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORK = os.path.join(ROOT, ".claude", "work", "보여드리기.md")
 HEAD = "## 그림으로 답할 때는 띄운 세션이 물음 칸을 대 본다"
-TOOLS = re.compile(r"tools/(shot|show-window)\.py")
+TOOLS = re.compile(r"(?:^|[;&|]\s*|\s)(?:python3?|\S*run-py\.sh)\s+(?:\S*/)?(?:shot|show-window)\.py\b(?![^;&|\n]*--help)")   # 부르는 꼴만 · 도움말 · grep · heredoc 글은 뺌(qa 시뮬 12-09 헛걸림 셋 · 헛통과 cd tools && python3 shot.py)
 EVERY_SEC = 30 * 60
 STATE = os.path.join(tempfile.gettempdir(), "claude-picture-rule")
 
