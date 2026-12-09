@@ -152,7 +152,14 @@ def left_cards(bc, doc, who):
             out.append(("doing", t.get("text", "")[:50]))
         elif col in ("doing", "review") and bc.loop_state(t.get("memo") or ""):   # 셈은 카드 도구 한 곳
             st, n = bc.loop_state(t.get("memo") or "")
-            out.append(("끝의 정의 덜 참 · %d번째" % n if st == "덜" else "막힘 보고 — 세 번 돌아도 덜 참", t.get("text", "")[:50]))
+            memo = t.get("memo") or ""
+            if st == "막힘":
+                label = "막힘 보고 — 세 번 돌아도 덜 참"
+            elif bc.UNTIL.search(memo) and n % bc.LOOP_MAX == 0:
+                label = "진행 보고 — 「해결될 때까지」 · %d번째(멈추지 않음)" % n
+            else:
+                label = "끝의 정의 덜 참 · %d번째" % n
+            out.append((label, t.get("text", "")[:50]))
     seen = {x[1] for x in out}
     out += [("다음 카드 · " + c, n) for c, n in next_cards(bc, doc, who, cards) if n not in seen]
     return sorted(out, key=lambda x: x[0] != "doing")

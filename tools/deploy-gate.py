@@ -128,6 +128,35 @@ def check_notes(commits, need, cards, orig):
         print("  카드 못 찾음 — %s" % " · ".join(c[:7] for c in nocard[:8]))
 
 
+LOOP_PART = re.compile(r"끝의 정의\s*(\d+)\s*중\s*(\d+)")
+
+
+def loop_notes(need, cards, orig):
+    """옮길 커밋이 든 카드마다 가장 늦은 검수 통과 줄의 「끝의 정의 N 중 M」 을 본다 — 덜 참 · 토막 없음을 알리기만
+    (「지시받은 일은 끝의 정의를 다 채우고 다 잰 뒤에 끝난다」 3번 · 처음 하루 알리기만 — 막기는 걸린 수를 본 뒤)."""
+    short = {c[:7] for c, _ in need} | {orig[c][:7] for c, _ in need if orig.get(c)}
+    part, none = [], []
+    for t in cards:
+        memo = t.get("memo") or ""
+        if not any(("커밋 %s" % h) in memo for h in short):
+            continue
+        lines = [ln for ln in memo.splitlines() if QA in ln or DEF in ln]
+        if not lines:
+            continue
+        m = LOOP_PART.search(lines[-1])
+        title = str(t.get("title") or t.get("text") or "?")[:60]
+        if not m:
+            none.append(title)
+        elif int(m.group(1)) < int(m.group(2)):
+            part.append("%s(%s 중 %s)" % (title, m.group(1), m.group(2)))
+    if part or none:
+        print("알림 — 끝의 정의(막지 않음 · 처음 하루): 덜 참 %d · 토막 없음(못 셈) %d" % (len(part), len(none)))
+        for x in part:
+            print("  덜 참 — " + x)
+        for x in none[:8]:
+            print("  못 셈 — " + x)
+
+
 def main(argv):
     rng = argv[0] if argv else "service..main"
     if ".." not in rng:
@@ -314,6 +343,7 @@ def main(argv):
             bad.append((c, hit, who, miss))
 
     check_notes(commits, need, cards, orig)
+    loop_notes(need, cards, orig)
     if not bad:
         print("통과 — 서비스에 닿는 커밋 %d 개 모두 검수 통과 줄이 있다(%s)" % (len(need), rng))
         return 0
