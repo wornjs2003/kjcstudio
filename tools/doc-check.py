@@ -23,7 +23,7 @@ if hasattr(sys.stdout, "reconfigure"):
 
 DOTS_MAX = 3          # 한 줄 가운뎃점 문턱 — hook-readable 의 ③ 과 같은 값(4개부터 걸림)
 SENT_MAX = 40         # 한 문장 글자 문턱 — 룰 3번 · 짐작 값
-INDENT_MAX = 2        # 목록 아래 한 단까지 — 들여쓰기 칸(2칸 = 한 단)
+INDENT_MAX = 4        # 목록 아래 한 단까지 — 아래 단은 두~네 칸(번호 목록 아래는 세 칸) · 다섯 칸부터 두 단으로 셈 · 뽑기 도구 SUB 와 같은 값
 QUOTE = re.compile(r"「[^」]*」")
 
 

@@ -25,6 +25,9 @@ def table(rows):
     h += "".join("<tr>" + "".join("<td>%s</td>" % inline(c) for c in r) + "</tr>" for r in body)
     return h + "</tbody></table>"
 
+SUB = re.compile(r"^ {2,4}- ")   # 아래 단 목록 줄 — md 에서 두 칸(번호 목록 아래는 세 칸)까지
+
+
 def block(lines):
     out, i = [], 0
     while i < len(lines):
@@ -35,17 +38,23 @@ def block(lines):
             j = i
             while j < len(lines) and lines[j].startswith("|"): j += 1
             out.append(table(lines[i:j])); i = j; continue
-        if re.match(r"\s*- ", l):
+        for head, tag in ((r"- ", "ul"), (r"\d+\. ", "ol")):
+            if not re.match(head, l):
+                continue
+            # 목록 한 단 + 그 아래 한 단(룰 8번) — 줄 앞 두 칸 이상 「- 」 는 바로 위 항목 안의 아래 단으로 그린다(전에는 한 단으로 눌렀다 · 12-09)
             j = i; items = []
-            while j < len(lines) and re.match(r"\s*- ", lines[j]):
-                items.append("<li>%s</li>" % inline(re.sub(r"^\s*- ", "", lines[j]))); j += 1
-            out.append("<ul>%s</ul>" % "".join(items)); i = j; continue
-        if re.match(r"\d+\. ", l):
-            j = i; items = []
-            while j < len(lines) and re.match(r"\d+\. ", lines[j]):
-                items.append("<li>%s</li>" % inline(re.sub(r"^\d+\. ", "", lines[j]))); j += 1
-            out.append("<ol>%s</ol>" % "".join(items)); i = j; continue
-        out.append("<p>%s</p>" % inline(l)); i += 1
+            while j < len(lines) and (re.match(head, lines[j]) or (items and SUB.match(lines[j]))):
+                if SUB.match(lines[j]):
+                    items[-1][1].append("<li>%s</li>" % inline(SUB.sub("", lines[j])))
+                else:
+                    items.append([inline(re.sub("^" + head, "", lines[j])), []])
+                j += 1
+            out.append("<%s>%s</%s>" % (tag, "".join("<li>%s%s</li>" % (t, "<ul>%s</ul>" % "".join(sub) if sub else "") for t, sub in items), tag))
+            i = j
+            break
+        else:
+            out.append("<p>%s</p>" % inline(l)); i += 1
+        continue
     return "".join(out)
 
 if len(sys.argv) < 2:
@@ -93,6 +102,9 @@ body{background:var(--bg);color:var(--text-primary);margin:0}
 .doc-fold summary{cursor:pointer;font-size:var(--kh-fs-lg);font-weight:600}
 .doc-body{margin-top:10px}
 .doc p,.doc li{font-size:var(--kh-fs-lg);line-height:1.7;color:var(--text-secondary)}
+.doc p{margin:6px 0}
+.doc ul,.doc ol{margin:4px 0;padding-left:24px}   /* 목록은 머리 글보다 한 단 들어가 보이고 기호가 카드 글 칸 밖으로 안 나간다(문서 룰 8번 · 12-09) */
+.doc li ul{margin:2px 0;padding-left:20px}             /* 아래 단은 한 단 더 */
 .doc strong{color:var(--text-primary)}
 .doc-table td,.doc-table th{padding:6px 8px;border-bottom:1px solid var(--border)}
 .doc code{font-size:var(--kh-fs-md);background:var(--bg-surface);border-radius:var(--kh-radius-sm);padding:1px 6px}
