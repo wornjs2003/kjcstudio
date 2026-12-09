@@ -386,6 +386,73 @@ def c_main_ok_log():
     return "KJC_MAIN_OK=1 사용 기록 (허락받고 쓴 것인지 재권님이 보신다)", 1, [l[:150] for l in lines[-10:]], LOOK, (지시, "「메인쪽은 내 허락없이 절대 건들면 안되는곳」 — 쓴 자국을 남긴다")
 
 
+def c_root_moved():
+    """루트 절 ↔ 하위 md 두 벌 대조(묶음 ⑦ · 재권님 「하위 md 로 뺄 부분도 체크 · 동작에 오류가 없게」 12-09 15:2x) · 봐야 할 자리. 두 갈래를 함께 본다.
+
+    ① 지금 — 루트 절과 같은 제목 절이 플레이북 · 업무 파일 · 경로 룰에 있으면 루트에만 있는 문장을 센다(두 벌이 갈림).
+    ② 지운 줄 — 루트에서 지운 줄(장바구니 diff + 루트를 고친 마지막 커밋 diff 의 - 줄)이 하위 md 셋 어디에도 없으면 센다 — 옮기다 잃은 글.
+       ① 만으로는 지운 문장이 셈에서 사라져 잃는 순간 초록이 된다(qa 시뮬 12-09).
+    문장은 번호 · 목록 표 · 굵게 · 앞뒤 빈칸을 빼고 댄다(rule-sentences 와 같은 결 · qa 시뮬 헛걸림 셋). 가리킴 줄 · 주석 · 가로줄 · 경위 줄은 뺀다(표 줄은 ② 만 셈).
+    ② 의 하위 md 는 장바구니 판으로 읽는다 · 루트 안에서 고쳐 쓴 줄은 뺀다. 「마지막 루트 커밋」 은 다음 루트 커밋까지 같은 커밋이라 일부러 지운 줄도 그때까지 뜬다(봐야 할 자리 · 막지 않음).
+    """
+    def norm(x):
+        x = re.sub(r"^\s*(?:[-*]|\d+\.)\s+", "", x.strip())
+        return x.replace("**", "").strip()
+    def keep(x):
+        return len(x) > 8 and not x.startswith(("|", "<!--", "---", "#")) and "본문은" not in x and not x.startswith("경위(그날")
+    def secs(t):
+        out, cur = {}, None
+        for l in t.splitlines():
+            m = re.match(r"^#{2,4} (.+)", l)
+            if m:
+                cur = m.group(1).strip(); out[cur] = []
+            elif cur:
+                out[cur].append(l)
+        return out
+    def sent(ls):
+        return {y for y in (norm(x) for x in ls) if keep(y)}
+    rt = rd(os.path.join(ROOT, "CLAUDE.md"))
+    root = secs(rt)
+    other, subtxt = {}, []
+    for d in (".claude/playbook", ".claude/work", ".claude/rules"):
+        p = os.path.join(ROOT, d)
+        if os.path.isdir(p):
+            for f in sorted(os.listdir(p)):
+                if f.endswith(".md"):
+                    t = rd(os.path.join(p, f))
+                    r = subprocess.run(["git", "-C", ROOT, "show", ":%s/%s" % (d, f)], capture_output=True, text=True, encoding="utf-8")
+                    staged = r.stdout if r.returncode == 0 else ""   # 장바구니 판 — 옮긴 줄을 안 담고 루트 지움만 담은 커밋을 잡으려(qa 다시 시뮬 (라))
+                    subtxt.append(" ".join(norm(x) for x in staged.splitlines()))
+                    for k, v in secs(t).items():
+                        other.setdefault(k, set()).update(sent(v))
+    subtxt = " ".join(subtxt)
+    hits, n = [], 0
+    for k, v in root.items():
+        if k not in other:
+            continue
+        n += 1
+        only = sent(v) - other[k]
+        if only:
+            hits.append("① CLAUDE.md 「%s」 — 루트에만 있는 문장 %d: %s" % (k[:40], len(only), sorted(only)[0][:50]))
+    gone, added = set(), []
+    for args in (["diff", "--cached", "-U0", "--", "CLAUDE.md"], ["log", "-1", "-p", "-U0", "--format=", "--", "CLAUDE.md"]):
+        r = subprocess.run(["git", "-C", ROOT, "-c", "core.quotepath=false"] + args, capture_output=True, text=True, encoding="utf-8")
+        gone |= {norm(l[1:]) for l in r.stdout.splitlines() if l.startswith("-") and not l.startswith("---")}
+        added += [set(norm(l[1:]).split()) for l in r.stdout.splitlines() if l.startswith("+") and not l.startswith("+++")]
+    now = rt
+    def rewritten(x):                             # 루트 안에서 고쳐 쓴 줄 — 더한 줄과 낱말 절반 넘게 겹치면 옮김이 아니다(qa 다시 시뮬 (가))
+        w = set(x.split())
+        return bool(w) and any(len(w & a) * 2 > len(w) for a in added)
+    def keep2(x):                                 # 표 줄도 센다 — 루트 표를 옮기다 비는 자리(qa 다시 시뮬 (다)) · 구분 줄 · 짧은 칸은 뺀다
+        return keep(x) or (x.startswith("|") and len(x.strip("|- ")) > 8)
+    lost = sorted(x for x in gone if keep2(x) and x not in now and x not in subtxt and not rewritten(x))   # 하위 md 는 이어 붙인 글에서 찾는다 — 두 줄을 한 줄로 이어 옮긴 것(qa 다시 시뮬 (나))
+    for x in lost[:5]:
+        hits.append("② 루트에서 지운 줄이 하위 md 에 없음: " + x[:60])
+    if len(lost) > 5:
+        hits.append("② … 그 밖 %d줄" % (len(lost) - 5))
+    return "루트 절 · 하위 md 두 벌 대조(같은 제목 %d / 루트 절 %d · 지운 줄 %d)" % (n, len(root), len(gone)), n + len(gone), hits, LOOK, (지시, "묶음 ⑦ 루트 줄이기 — 재권님 「동작에 오류가 없게」 (2026-12-09)")
+
+
 def c_doc_head():
     """룰 파일 머리 칸 넷이 있나 · 상태가 셋 중 하나인가 — 「룰 파일 머리」(2026-12-09) · 묶음 ⑧ 첫째 장치(재권님 「응」 15:05) · 처음은 봐야 할 자리.
 
@@ -404,6 +471,9 @@ def c_doc_head():
             continue
         h = t[t.index("**머리**"):]
         h = h[:re.search(r"\n(#|\*\*[^머])|\Z", h[8:]).start() + 8]   # 머리 칸만 본다 — 본문 예시 줄로 지나가지 않게(qa 시뮬 12-09)
+        k = h.find("\n- **")
+        if k >= 0 and h.find("\n\n", k) >= 0:
+            h = h[:h.find("\n\n", k)]                 # 머리 목록 뒤 빈 줄에서 끊는다 — 맨 글 문단의 예시 줄을 머리로 안 읽게(qa 다시 시뮬 12-09)
         miss = [k for k in ("상태", "만든 날", "드는 길", "요약") if ("- **%s** —" % k) not in h]
         if "- **한 줄** —" in h:                  # 업무 꼴 — 상태 · 드는 길은 꼭 · 만든 날 · 요약은 한 줄이 대신(qa 시뮬 12-09 헛통과 (가)(나))
             miss = [k for k in miss if k in ("상태", "드는 길")]
@@ -1124,7 +1194,7 @@ def c_long_new_func():
 
 
 CHECKS = [c_bat_nonascii, c_py_encoding, c_send_error_korean,
-          c_scrollbar, c_common_css_link, c_bat_timeout, c_modal_links, c_hook_exec, c_nav_gutter, c_shared_css, c_main_guard, c_rule_sync, c_rule_text, c_main_ok_log, c_doc_head, c_screen_timers,
+          c_scrollbar, c_common_css_link, c_bat_timeout, c_modal_links, c_hook_exec, c_nav_gutter, c_shared_css, c_main_guard, c_rule_sync, c_rule_text, c_main_ok_log, c_doc_head, c_root_moved, c_screen_timers,
           c_glossary, c_glossary_copy, c_same_source, c_alert_links, c_old_place_names, c_secret_in_repo, c_late_open_hours, c_rule_sentences, c_core_copy, c_broad_except, c_long_new_func, c_comment_history]
 
 
