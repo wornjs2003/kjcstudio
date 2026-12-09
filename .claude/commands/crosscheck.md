@@ -426,6 +426,10 @@ Cloudflare 는 origin 의 `Cache-Control` 이 그 설정보다 **짧으면 덮�
         서버 코드(holdings/server · launchd)는 「서버 일 카드가 아닌 카드」 가 담았을 때(서버 일 카드를 받은 세션이 그 동안 서버팀 · 재권님 「가」 12-08 19:4x) · 룰 문서 · 도구 · 훅은 룰팀(개념정의) 밖 카드가 담았을 때
     git show <해시> -- '*.js' '*.css' '*.html' | grep '^+' | grep -cE '#[0-9a-fA-F]{3,6}\b|rgb\('   더한 줄 색 박힘 — 0 이어야 한다
     git merge-base --is-ancestor staging <해시> && echo 예                 올리기 직전 staging 을 받았나
+        거짓이면 곧바로 돌려보내지 않고 둘을 센다(2026-12-09 개념정의 정함 — 창구가 main 직행을 받아 staging 이 한 칸 앞선 헛걸림이 그날 셋):
+        ① `git log --format=%h <해시>..staging` 의 커밋이 다 main 의 조상인가(`git merge-base --is-ancestor <각 해시> main`) — 세션 커밋이 끼면 돌려보냄
+        ② `git diff --name-only <해시>...staging` 과 `git show --name-only --format= <해시>` 가 겹치나 — 겹치면 돌려보냄(충돌은 세션 자리에서 — 「동기화는 중간서버에서 받는다」)
+        둘 다 지나면 합치고 검수 청 메시지에 「합친 까닭 — main 직행만 앞섬 · 겹침 0」 한 토막(검수 쪽이 같은 셈을 다시 안 하게)
     python3 tools/check-rules.py ; echo $?                                 종료 0 — 파이프 뒤에서 읽지 않는다
     python3 -m py_compile holdings/server/<파일>                           서버 파일이 들어 있으면
     git log --oneline staging..main | wc -l                                staging 이 main 을 다 받았나(머지 전 `git merge --ff-only main`)
