@@ -30,7 +30,6 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 MODE = os.environ.get("KJC_IDLE_HOOK", "look")
-SKIP = ("작업우선순위", "홈페이지_정리", "qa")     # 받는 쪽 · 창구 · qa 는 안 적는다(작업우선순위 안)
 READER = "작업우선순위"
 NEXT_MARK = "다음 카드 있음"   # 쓰는 쪽 · 읽는 쪽이 같은 표시로 가른다
 DOING_FRESH_H = 3        # 이만큼 안 고친 doing 카드는 「들고 있는 것」 으로 안 센다(시간) — 카드 updatedAt 셈
@@ -77,8 +76,13 @@ def short(name):
     return name[len("주식페이지_"):] if name.startswith("주식페이지_") else name
 
 
+def skip():
+    """뺀 창 목록 — tools/hook-keep-going.py 의 SKIP 한 곳에서 가져온다."""
+    return load("keep_going", "hook-keep-going.py").SKIP
+
+
 def writer(data, me):
-    if me in SKIP:
+    if me in skip():
         return
     cb = load("confirm_box", "hook-confirm-box.py")
     text = data.get("last_assistant_message") or cb.last_text(data.get("transcript_path") or "") or ""
