@@ -404,6 +404,9 @@ def c_doc_head():
             continue
         h = t[t.index("**머리**"):]
         h = h[:re.search(r"\n(#|\*\*[^머])|\Z", h[8:]).start() + 8]   # 머리 칸만 본다 — 본문 예시 줄로 지나가지 않게(qa 시뮬 12-09)
+        k = h.find("\n- **")
+        if k >= 0 and h.find("\n\n", k) >= 0:
+            h = h[:h.find("\n\n", k)]                 # 머리 목록 뒤 빈 줄에서 끊는다 — 맨 글 문단의 예시 줄을 머리로 안 읽게(qa 다시 시뮬 12-09)
         miss = [k for k in ("상태", "만든 날", "드는 길", "요약") if ("- **%s** —" % k) not in h]
         if "- **한 줄** —" in h:                  # 업무 꼴 — 상태 · 드는 길은 꼭 · 만든 날 · 요약은 한 줄이 대신(qa 시뮬 12-09 헛통과 (가)(나))
             miss = [k for k in miss if k in ("상태", "드는 길")]
