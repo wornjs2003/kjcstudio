@@ -24,6 +24,19 @@
 
 files=$(git -c core.quotepath=false diff --cached --name-only)   # 한글 경로를 따옴표 꼴(\355…)로 내면 아래 개체 번호 견주기가 둘 다 빈 값이 되어 빠졌다(qa 시뮬 12-01 · 이 기계는 false 지만 새 클론 기본값은 켜짐)
 
+# ── 디자인 커밋에 두 디자인 파일 밖 화면 코드 — 알리기만 (업무 디자인 「디자인 일 흐름」 · 「하지 않는 것」) ──
+design=$(printf '%s\n' "$files" | grep -xE 'assets/css/(theme|parts)\.css')
+if [ -n "$design" ]; then
+  other=$(printf '%s\n' "$files" | grep -E '\.(html|css|js)$' | grep -vxE 'assets/css/(theme|parts)\.css' | grep -v '^projects/data/')
+  if [ -n "$other" ]; then
+    echo ""
+    echo "  ── 디자인 값 · 공용 부품과 화면 코드가 한 커밋에 듭니다(알리기만) ──────"
+    printf '%s\n' "$other" | head -6 | sed 's/^/      /'
+    echo "  부품 고침과 그 부품을 거는 화면 고침은 커밋을 나눕니다(업무 디자인 「하지 않는 것」)."
+    echo ""
+  fi
+fi
+
 # ── 일은 보드에서 시작한다 (2026-10-01 지시) — ③ 이 세션의 doing 카드가 없으면 막는다 ──
 #
 # ①(편집 전 훅)은 auto 모드에서 거의 안 뜬다(Bash 로 고치는 일이 많다). 그래서 이것이 주다.
