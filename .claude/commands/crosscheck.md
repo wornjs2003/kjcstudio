@@ -336,7 +336,7 @@ CSS 는 부모가 정한다. 요소만 떼어내 재현하면 **반대 결론이
   (실제 사고 2026-09-14: 로컬에서 확인하고 "됩니다" 로 넘겼는데 배포본은 깨져 있었다.
    지금은 **메인(회사 페이지 · 옛 서비스방) 옮기기(`service-deploy.command`)가 끝난 뒤**가 그 자리다 —
    8764 는 KIS 를 8765 로 넘기므로 **서버 쪽 고침은 8765 재시작까지 있어야** 외부접속에 든다)
-- `thekjcstudio.com` 은 **Cloudflare Access 뒤에 있어 내 `curl` 은 302 로 돌아온다.**
+- 메인 주소(`MAIN_URL` · `grep -m1 '^MAIN_URL' holdings/server/dart.py`)는 **앞문 비밀번호 뒤라 내 `curl` 은 401 · 옛 주소(thekjcstudio.com)는 Cloudflare 로그인이라 302 — 둘 다 실패가 아니다**(업무 재시작과옮기기 「배포 확인」 · 2026-12-09). 맥미니 안에서 재는 자리는 `localhost:8764` 다.
   배포본 확인은 재권님 브라우저로만 된다. 주소를 띄워드리고, **무엇이 보이면 정상인지**
   판정표를 함께 드린다. 내가 확인한 것처럼 적지 않는다
 
@@ -472,7 +472,8 @@ Cloudflare 는 origin 의 `Cache-Control` 이 그 설정보다 **짧으면 덮�
 
 ### ② staging 에 합치고 검수 요청
 
-    git merge -q --ff-only main ; git merge -q <해시> -m "staging 에 <세션> <해시>(무엇) 합침" ; git push -q origin HEAD
+    git merge -q --ff-only main ; git merge -q --no-ff <해시> -m "staging 에 <세션> <해시>(무엇) 합침" ; git push -q origin HEAD
+        `--no-ff` 를 빼면 안 된다 — 기계 검사가 「staging 이 <해시> 의 조상」 을 요구하므로 그냥 `git merge` 는 늘 빨리감기가 되어 자기 머지가 안 생긴다(2026-12-09 6b3be84 · 되돌려 다시 합침 · 플레이북 대청소 잼)
 
 개념정의(저장소 룰 · 전체) · qa(돌려 보기 · 화면 · 못 본 것)에 **같은 글**을 보낸다 — 해시 · 세션 · 무엇 · 파일 목록 · 서버 파일 여부.
 **보내기 전에 그 커밋이 닿는 쪽 룰 파일을 읽기 도구(Read)로 나눠 읽는다 (2026-11-24 · 룰 문서 나눔)** — 화면(html · css · js) → `.claude/rules/screen.md` ·
@@ -482,7 +483,7 @@ Cloudflare 는 origin 의 `Cache-Control` 이 그 설정보다 **짧으면 덮�
 둘은 범위가 달라 동시에 본다. 각자 카드에 「검수 통과(개념정의)」 · 「검수 통과(qa)」 를 적고 창구에 한 줄. 하나만 왔으면 카드 마지막 줄에
 「검수 대기(누구)」. **「못 쟀다」 · 「못 본 것」 이 남으면 통과가 아니다.**
 
-**세션 가지의 「Merge branch 'staging' into w-*」 머지는 `--ff-only` 로 받지 않는다 — 위 `git merge <해시>` 그대로(staging 자기 머지)
+**세션 가지의 「Merge branch 'staging' into w-*」 머지는 `--ff-only` 로 받지 않는다 — 위 `git merge --no-ff <해시>` 그대로(staging 자기 머지)
 (2026-11-03).** ff 로 받으면 staging 이력의 첫 부모가 세션 가지가 되어, 뒤에 그 묶음을 `git revert -m 1` 로 되돌릴 때 **staging 쪽
 변경이 지워진다**(그날 1ae44fb · 푸시까지 갔다가 취소) · `deploy-gate.py` 도 뿌리 머지의 첫 부모로 묶음을 세어 어긋난다. 되돌리기 전에
 `git log --format=%p -1 <머지>` 로 부모 차례를 본다 — 창구가 만든 머지만 첫 부모가 staging 이다.
@@ -499,7 +500,7 @@ Cloudflare 는 origin 의 `Cache-Control` 이 그 설정보다 **짧으면 덮�
 - 줄이 안 오면 그 창에 한 줄 청한다 · 「지금 깨져 있음」 을 재권님이 먼저 올리라 하시면 대조 줄 없이 옮기고 카드에 「대조 줄 없이 — 재권님 「…」(시각)」
 - 룰 문서 · tools · .claude 의 main 직행은 들지 않는다(deploy-gate 와 같은 범위)
   다만 옮길 때 그 옮김에 딸려 가는 룰 문서 main 직행 중 「응」 뒤 대조 줄(rule-docs 「「응」 문안과 대 본다」 1번 · 작업우선순위)이 없는 커밋 수를 옮긴 카드 줄에 「대조 줄 없는 룰 문서 커밋 N」 으로 적는다(막지 않음 · 0 이면 「0」 · 못 셌으면 「못 셈」).
-  셈: `git log --oneline service..main -- CLAUDE.md '**/CLAUDE.md' '.claude/rules/*.md' '.claude/work/*.md' '**/SKILL.md'` 의 해시마다 보드에서 「확인(작업우선순위)」 줄에 그 해시가 있나
+  셈은 아래 「옮길 때마다 「대조 줄 없는 룰 문서 커밋」 을 센다」 한 곳(경로는 룰 동기화 훅 셈과 같게 · 두 벌로 두지 않는다 — 플레이북 대청소 12-09)
   (2026-12-08 창구 정정 — 그날 옮김 셋에서 이 줄을 안 적음 · 새게 한 것: 룰 문서에만 있고 이 절차서에 없었음 · gate 가 같은 셈을 찍게 개념정의에 청함)
   12-08 17:3x 부터 deploy-gate 가 「알림 — 지시 대조 줄 없음: 카드 N · 카드 못 찾은 커밋 N · 그중 룰 문서 N」 을 찍는다(알리기만 · 종료코드 안 바뀜) — 옮길 때마다 그 줄을 옮김 카드에 그대로 옮겨 적는다(막기로 올릴 근거 · 위 손셈은 그 줄로 갈음)
   gate 한 번이 5분 넘게 걸린다 — 뒤에서 돌리고 끝 알림을 기다린다(파이프 뒤 종료코드를 읽지 않는다)
@@ -507,7 +508,9 @@ Cloudflare 는 origin 의 `Cache-Control` 이 그 설정보다 **짧으면 덮�
 
 허락의 주인은 재권님이다 — 2026-10-14 에 「검수되면 서비스에 올린다」 로 **미리 주신 지시**라 그 자리에서 묻지 않는다.
 
-    (KJCStudio) git merge -q --ff-only staging ; git push -q origin main
+    (KJCStudio) git cherry-pick -x <staging 해시 …> ; git push -q origin main      옮길 커밋만 짝으로 — staging 통째 받기(ff · merge)는 쓰지 않는다
+        staging 에는 홀딩 · 검수 대기 커밋이 늘 있어 staging 은 main 의 조상이 아니다(`git merge-base --is-ancestor staging main` 거짓 · 12-09 잼) — ff 는 실패하고 merge 는 홀딩까지 싣는다
+        충돌(종료 1)이면 `git cherry-pick --abort` 로 멈추고 그 세션에 「main 받고 다시」 를 청한다(업무 합치기와옮기기 「한 단계씩」)
     (KJCStudio) KJC_MAIN_OK=1 ./service-deploy.command                    옮기기 · 서버 코드면 8764 재시작까지
     서버 코드면 8765 도 함께 바로 — 그 전에 「재시작은 커밋 안 된 코드도 로드한다」 의 둘: git status --porcelain holdings/server/ 가 비었나 · py_compile
     재시작 · 옮기기 전에 python3 tools/board-card.py --measuring-list — 8765 · 8764 열린 측정이 있으면 그 세션에 먼저 알리고 기다리거나 재시작 시각을 그 카드에 메모 한 줄
