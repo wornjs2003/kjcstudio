@@ -146,7 +146,16 @@ FORCE = False       # --force — 안 끝난 하위 항목이 있어도 열을 �
 
 def label_of(name):
     forced = FORCED_LABEL or os.environ.get("KJC_BOARD_LABEL", "").strip()
-    return forced or name.replace("주식페이지_", "").strip()
+    return forced or own_label(name)
+
+
+def own_label(name):
+    """세션 자기 라벨 — 강제 라벨(--label · KJC_BOARD_LABEL)을 안 거친다(배분 줄 셈이 「남의 카드인가」 를 가를 때 · qa 시뮬 12-09)."""
+    return (name or "").replace("주식페이지_", "").strip()
+
+
+def is_taskpriority():
+    return session_name() == "작업우선순위"
 
 
 # ── 보드 읽기 · 쓰기 ─────────────────────────────────────────
@@ -396,6 +405,10 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
             old_label = who_of(t)
             if new_label != "미배분" and not t.get("work") and NO_WORK_LINE not in (t.get("memo") or ""):
                 need_work(work, "배분(--assign)")
+            if is_taskpriority() and new_label not in ("미배분", own_label(session_name())) \
+                    and ASSIGNED_MARK not in (line or "") and ASSIGNED_MARK not in (t.get("memo") or ""):
+                sys.exit("작업우선순위가 배분할 때는 메모 줄에 「%s — 재권님 「…」」 를 함께 적습니다 — `--assign <담당> \"%s — 재권님 「…」\"`"
+                         % (ASSIGNED_MARK, ASSIGNED_MARK))
             if old_label != new_label:
                 if m:
                     t["text"] = "[%s] [%s] %s" % (m.group(1), new_label, t["text"][m.end():].strip())
@@ -544,7 +557,7 @@ def cmd_new(text, line, todo, work=None):
         print("알림 — [미배분] 카드에 업무 칸이 없습니다 · 배분할 때(--assign) 채웁니다")
     else:
         need_work(work, "카드 만들기")
-    if session_name() == "작업우선순위" and label != label_of(session_name()) and label != "미배분" and ASSIGNED_MARK not in (line or ""):
+    if is_taskpriority() and label != own_label(session_name()) and label != "미배분" and ASSIGNED_MARK not in (line or ""):
         sys.exit("작업우선순위가 남의 카드를 만들 때는 메모 줄에 「%s — 재권님 「…」」 를 넣습니다(이어 가기 훅이 그 줄로 다음 카드를 셉니다)" % ASSIGNED_MARK)
     if work == NO_WORK:
         line = (line + " · " if line else "") + NO_WORK_LINE
