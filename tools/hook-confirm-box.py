@@ -327,7 +327,7 @@ def main():
     closed = check_run()
     if closed:
         notes.append("재권님 손일 물음이 재는 명령으로 닫혔습니다(" + " · ".join(closed) + ") — 다음 답부터 그 물음은 「답 기다림」 에서 뺍니다"
-                     "(「걸린 물음을 그대로 다시 쓰지 않는다」 3번 아래 손일 줄)")
+                     "(「재권님이 확인하실 것은 맨 아래에 둔다」 8번 손일 줄)")
     if REPEAT_MODE != "off":
         try:
             rep = repeated(text or "", data.get("transcript_path") or "")
