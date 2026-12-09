@@ -7,8 +7,8 @@
 룰 — 루트 「일은 보드에서 시작한다」(첫 행동으로 보드 카드) · 「다만 답을 기다리며 멈춰 있지는 않는다」(물음을 처음 내면 끝줄 전에 카드에 --ask).
 
 무엇을 세나 — 마지막 답(last_assistant_message)의
-  ① 끝줄 「답 기다림(HH:MM · 카드 X)」 의 X 가 그 세션 담당 카드 제목에 없다
-  ② ▶ 확인란이 있는데 그 세션 담당 카드 가운데 답이 안 붙은 물음(「묻는 중:」)이 든 카드가 없다
+  ① 끝줄 「답 기다림(HH:MM · 카드 X)」 의 X 가 보드의 안 끝난 카드 제목 어디에도 없다(누구 카드든 — 배분 자리는 남의 카드를 말한다)
+  ② ▶ 확인란이 있는데 그 세션 담당 카드에도, 방금(RECENT_MIN 분 안) 물음을 적은 남의 카드에도 답 안 붙은 「묻는 중:」 이 없다
 세션 이름 · 보드 읽기 · 물음 셈은 보드 도구(board-card.py) 한 곳 · 턴 가름(재권님 말씀 턴인가)은 초안 검사 훅과 같은 셈.
 `stop_hook_active` 면 지나간다. 보드를 못 읽거나 세션 이름을 못 얻으면 막지 않는다(못 잰 것으로 막지 않는다).
 `KJC_CARD_FIRST=block|look|off` · 기본 look · block 이어도 재권님 말씀 턴만 막는다. 걸린 것은 logs/card-first.log 한 줄.
@@ -38,16 +38,34 @@ def load(name, path):
     return mod
 
 
-def findings(text, cards, bc):
-    """걸린 것 목록 — cards 는 그 세션 담당의 안 끝난 카드."""
+RECENT_MIN = 30   # 남의 카드에 적은 물음을 「방금 적은 것」 으로 볼 분 — 작업우선순위가 남의 카드에 --ask 를 적고 여쭙는 길(재권님 「작업우선순위가 만든카드는??」 19:1x)
+
+
+def recent_ask(memo, now_min):
+    """답 안 붙은 마지막 「묻는 중」 줄이 RECENT_MIN 분 안에 적혔나."""
+    last = None
+    for ln in (memo or "").splitlines():
+        m = re.match(r"^\s*(\d{1,2}):(\d{2})\s+묻는 중:", ln)
+        if m:
+            last = int(m.group(1)) * 60 + int(m.group(2))
+    return last is not None and 0 <= now_min - last <= RECENT_MIN
+
+
+def findings(text, cards, bc, all_cards=None):
+    """걸린 것 목록 — cards 는 그 세션 담당의 안 끝난 카드 · all_cards 는 보드의 안 끝난 카드 전부(남의 카드를 말하는 배분 자리를 위해)."""
     out = []
-    titles = [t.get("text", "") for t in cards]
+    every = all_cards if all_cards is not None else cards
+    titles = [t.get("text", "") for t in every]          # 카드 이름은 누구 카드든 보드에 있으면 된다(작업우선순위는 남의 카드를 끝줄에 적는다)
     for name in WAIT.findall(text or ""):
-        key = name.strip()
+        key = name.strip().strip("「」『』").strip()     # 낫표로 감싼 카드 이름도 받는다(qa 시뮬 12-09 · 진짜 끝줄 140 중 7)
         if key and not any(key in tt for tt in titles):
-            out.append("끝줄 카드 「%s」 가 내 카드에 없습니다" % key[:40])
-    if BOX.search(text or "") and not any(bc.open_question(t.get("memo") or "") for t in cards):
-        out.append("▶ 로 묻는데 내 카드에 답이 안 붙은 물음(--ask)이 없습니다")
+            out.append("끝줄 카드 「%s」 가 보드에 없습니다" % key[:40])
+    if BOX.search(text or ""):
+        now_min = time.localtime().tm_hour * 60 + time.localtime().tm_min
+        mine = any(bc.open_question(t.get("memo") or "") for t in cards)
+        fresh = any(bc.open_question(t.get("memo") or "") and recent_ask(t.get("memo"), now_min) for t in every)
+        if not (mine or fresh):
+            out.append("▶ 로 묻는데 내 카드에도, 방금 적은 남의 카드에도 답이 안 붙은 물음(--ask)이 없습니다")
     return out
 
 
@@ -76,10 +94,11 @@ def main():
         if not label:
             return 0
         doc, _ = bc.read()
-        cards = [t for t in bc.tasks(doc) if bc.who_of(t) == label and t.get("column") != "done"]
+        alive = [t for t in bc.tasks(doc) if t.get("column") != "done"]
+        cards = [t for t in alive if bc.who_of(t) == label]
     except Exception:
         return 0                                  # 보드 · 이름을 못 읽으면 막지 않는다
-    hits = findings(last, cards, bc)
+    hits = findings(last, cards, bc, alive)
     if not hits:
         return 0
     log(len(hits), " / ".join(hits))
