@@ -456,7 +456,7 @@ CONFIG_JS = os.path.join(ROOT, "projects", "data", "config.js")
 
 
 def project_md(section_ids):
-    """룰 책 갈래마다 걸린 설명서(md) → {경로: {title, sections:[{title, plain, rules, id}], why}} — 데이터에서는 RULEBOOK_DOCS.projectMd(개발3 12-09 꼴).
+    """룰 책 갈래마다 걸린 설명서(md) → {경로: {title, sections:[{title, plain, rules, id, pointer, dupOf}], why}} — dupOf 는 같은 제목 절이 앞 경로에 있으면 그 경로 · pointer 는 가리킴 줄 · 표만 있는 지도 꼴 절 · 데이터에서는 RULEBOOK_DOCS.projectMd(개발3 12-09 꼴).
     경로 목록은 config.js RULEBOOK_PROJECTS 의 md 칸 한 곳(여기 박지 않는다) · 절은 ## · ### 제목(머리 덩어리 밖) · plain 은 「쉬운 말로」 줄 · rules 는 번호 줄 수 · id 는 룰 책 sections 열쇠(파일#제목)가 있으면."""
     try:
         cfg = open(CONFIG_JS, encoding="utf-8").read()
@@ -479,17 +479,24 @@ def project_md(section_ids):
         for l in ls:
             m = re.match(r"^(#{2,3}) (.+)$", l)
             if m:
-                cur = {"title": m.group(2).strip(), "plain": None, "rules": 0}
+                cur = {"title": m.group(2).strip(), "plain": None, "rules": 0, "pointer": True}
                 cur["id"] = (rel + "#" + cur["title"]) if (rel + "#" + cur["title"]) in section_ids else None
                 secs.append(cur)
                 continue
             if cur is None:
                 continue
+            if l.strip() and not (l.startswith("|") or "본문은" in l or l.startswith("상세 —") or l.startswith("경위(그날")):
+                cur["pointer"] = False                # 가리킴 줄 · 표만 있는 절(지도 꼴)은 pointer True — 같은 제목이 플레이북에 있어 카드가 두 번 나옴(개발3 12-09)
             if cur["plain"] is None and l.startswith("**쉬운 말로 — "):
                 cur["plain"] = l.strip("* ").replace("쉬운 말로 — ", "", 1).rstrip("*").strip()
             if re.match(r"^\d+\. ", l):
                 cur["rules"] += 1
         out[rel] = {"title": title, "sections": secs, "why": None}
+    seen = {}                                     # 같은 제목 절이 앞 경로에 이미 있으면 dupOf — 설명서와 플레이북 두 벌(개발3 12-09 · 카드가 두 번 나옴) · 화면은 하나만 보임
+    for rel, v in out.items():
+        for x in v["sections"] or []:
+            x["dupOf"] = seen.get(x["title"])
+            seen.setdefault(x["title"], rel)
     return out
 
 
