@@ -35,8 +35,7 @@ LOG = os.path.join(LOGS, "keep-going.log")
 WAIT = re.compile(r"대기|청함|뒤에 진행|홀딩|기다림|기다리|거둠|돌려보냄")
 AFTER = re.compile(r"뒤에 진행:\s*(.+)$")
 ORDER = re.compile(r"재권님[^「\n]{0,20}「")
-ASSIGNED = re.compile(r"배분\(작업우선순위\)")      # 다음 카드 표시 줄 — 작업우선순위가 카드를 만들거나 담당을 정할 때 적는다
-GUESS_WORD = re.compile(r"배분")                    # 표시 줄을 다 달 때까지 낱말 짐작 — 재권님 말씀 줄 + 이 낱말(작업우선순위가 다 달았다고 알리면 걷는다)
+ASSIGNED = re.compile(r"^\s*(?:\d\d:\d\d\s+)*배분\(작업우선순위\)\s*—\s*재권님[^\n]*「", re.M)   # 다음 카드 표시 줄 — 줄머리 꼴 + 재권님 말씀(줄 가운데 「배분(작업우선순위) 줄이 없음」 같은 글은 안 셈)
 HOLD = re.compile(r"홀딩|거둠|멈춰|나중에")
 AFTER_STALE_H = 24                               # 카드가 아닌 기다림(「룰 정리 뒤」 꼴)은 이만큼 지나면 다시 센다 — 풀렸는지는 작업우선순위가 봄
 PROMISE = re.compile(r"(그\s*사이|그동안|기다리는\s*동안|기다리며)([^.。\n]{0,80}?)(겠습니다|(?<![가-힣])(?:준비|만들|시작|이어\s*가|이어\s*갑|손대|손을\s*대|고치|고칩)[가-힣]*니다)")   # 한 문장 안에서 앞으로 할 자기 일을 말로 미룬 꼴(qa 시뮬 12-09 — 「겠습니다」 는 움직씨 무엇이든 · 낱말 목록은 「…니다」 로 끝날 때만 · 낱말 앞이 한글이면 안 셈 「재시작」)
@@ -67,6 +66,19 @@ def last_line(t):
     return ((t.get("memo") or "").strip().splitlines() or [""])[-1]
 
 
+STATE = re.compile(r"홀딩|스톱|뒤에 진행|거둠")          # 상태 줄 — 뒤에 정리 줄(업무 칸 · 배분 줄)이 붙어도 살아 있다
+RELEASE = re.compile(r"풀림|홀딩 풀|재개|다시 진행|열 todo → doing")
+
+
+def state_line(t):
+    """카드 상태를 가르는 줄 — 상태 줄 · 풀림 줄 중 마지막 것 · 둘 다 없으면 마지막 줄. 없음은 빈 글."""
+    lines = (t.get("memo") or "").strip().splitlines()
+    for ln in reversed(lines):
+        if STATE.search(ln) or RELEASE.search(ln):
+            return ln
+    return lines[-1] if lines else ""
+
+
 def after_state(ll, cards):
     """「뒤에 진행: X」 의 X 가 어떤가 — "done"(X 카드가 다 done · 기다림 풀림) · "wait"(X 카드가 아직 안 끝남 · 재권님 · 홀딩)
     · "free"(X 가 카드가 아닌 기다림) · None(뒤에 진행 줄 아님)."""
@@ -92,8 +104,8 @@ def after_done(ll, cards):
 
 
 def is_next(memo):
-    """다음 업무 카드인가 — 재권님 지시로 작업우선순위가 정의(배분)한 카드. 표시 줄 · 아니면 낱말 짐작(재권님 말씀 줄 + 「배분」)."""
-    return bool(ASSIGNED.search(memo) or (ORDER.search(memo) and GUESS_WORD.search(memo)))
+    """다음 업무 카드인가 — 재권님 지시로 작업우선순위가 정의(배분)한 카드 · 표시 줄로만 센다(배분 줄 메움이 끝나 낱말 짐작은 걷음)."""
+    return bool(ASSIGNED.search(memo))
 
 
 def next_cards(bc, doc, who, cards=None):
@@ -108,8 +120,8 @@ def next_cards(bc, doc, who, cards=None):
         col = t.get("column")
         if col not in ("todo", "doing") or not mine(bc, t, who) or not is_next(memo):
             continue
-        ll = last_line(t)
-        if HOLD.search(ll) or bc.open_question(memo):
+        ll = state_line(t)
+        if (HOLD.search(ll) and not RELEASE.search(ll)) or HOLD.search(last_line(t)) or bc.open_question(memo):
             continue
         st = after_state(ll, cards)
         if st == "wait":

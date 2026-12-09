@@ -97,16 +97,16 @@ def writer(data, me):
         # 묵은 doing 은 안 센다 — 카드를 안 닫고 멈춘 세션이 많아 그대로 세면 이 훅이 영영 안 돈다(qa 재생 11-20 — 44 번 자리 · 0 번 적힘)
         fresh = time.time() * 1000 - DOING_FRESH_H * 3600 * 1000
         doing = sum(1 for t in bc.mine(doc, short(me)) if (t.get("updatedAt") or 0) >= fresh)
+        kg = load("keep_going", "hook-keep-going.py")       # 다음 업무 카드 셈 · 상태 줄 셈은 이어 가기 훅 한 곳
         todo = []                               # 후보 — 그 담당 todo 중 미뤄 둔 것(「뒤에 진행」 · 「홀딩」) 빼고 · 차례 번호 먼저(작업우선순위 검토 11-20)
         for t in bc.tasks(doc):
             if t.get("column") != "todo" or bc.who_of(t) != short(me):
                 continue
-            last = ((t.get("memo") or "").strip().splitlines() or [""])[-1]
-            if "뒤에 진행" in last or "홀딩" in last:
+            last = kg.state_line(t)
+            if kg.STATE.search(last) and not kg.RELEASE.search(last):
                 continue
             todo.append((t.get("rank") if isinstance(t.get("rank"), (int, float)) else 1e9, t.get("text", "")[:40]))
         todo = [x[1] for x in sorted(todo)[:3]]
-        kg = load("keep_going", "hook-keep-going.py")       # 다음 업무 카드 셈은 이어 가기 훅 한 곳
         nxt = kg.next_cards(bc, doc, short(me))
     except Exception as e:
         note("보드 못 읽음 %s %s" % (me, type(e).__name__))
