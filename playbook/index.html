@@ -19,9 +19,9 @@
    룰 문서가 있는 갈래(총칙 아래)는 원칙 카드 셋, 그 밖 갈래는 위 룰 카드 줄 → 아래 업무 네 칸(보드 카드 읽기만). */
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 body{background:var(--pj-bg);color:var(--pj-text-primary);font-family:var(--pj-font-body);line-height:1.6;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
-.wrap{padding:calc(var(--nav-height) + 20px) var(--nav-gutter) 20px;
-  --rb-side:260px;--rb-gap:16px;
-  --rb-c1:250px;--rb-c2:440px;--rb-c3:640px}   /* 원칙 카드 셋의 폭 — 이 한 곳 */
+:root{--rb-side:260px;--rb-gap:16px;
+  --rb-c1:250px;--rb-c2:440px;--rb-c3:640px}   /* 원칙 카드 셋의 폭 — 이 한 곳(판과 원칙 모달이 함께 읽는다) */
+.wrap{padding:calc(var(--nav-height) + 20px) var(--nav-gutter) 20px}
 h1{font-size:clamp(24px,3.5vw,30px);font-weight:700;letter-spacing:-0.035em;line-height:1.25;margin-bottom:6px}
 .subtitle{color:var(--pj-text-secondary);font-size:14px}
 .head-block{margin-bottom:22px;padding-left:2px}
@@ -91,6 +91,18 @@ a.rf:hover .rf-t{color:var(--pj-accent)}
 .rb-none{background:var(--pj-bg-card);border-radius:var(--pj-radius-md);padding:24px 14px;text-align:center;color:var(--pj-text-dim);font-size:13px;font-weight:500;margin:0 6px}
 .doc-src{font-size:12px;color:var(--pj-text-dim);margin-top:12px}
 
+/* 총칙 칸 — 절마다 칸 · 원칙 카드는 누르면 모달 */
+a.task{display:block;color:inherit;text-decoration:none}
+a.task:hover .task-text b{color:var(--pj-accent)}
+.rb-dl{font-size:12.5px;color:var(--pj-text-secondary);line-height:1.5;margin-top:5px;overflow-wrap:anywhere}
+.rb-veil{position:fixed;inset:0;background:var(--pj-scrim);display:flex;align-items:center;justify-content:center;z-index:150}
+.rb-veil[hidden]{display:none}
+.rb-modal{background:var(--pj-bg-card);width:100%;height:100%;display:flex;flex-direction:column;padding:16px;overflow:auto}
+.rb-mh{display:flex;align-items:flex-start;gap:12px;margin-bottom:6px}
+.rb-mh>div{flex:1;min-width:0}
+.rb-mx{flex:none;font:inherit;font-size:13px;font-weight:600;border:0;border-radius:var(--pj-radius-pill);padding:7px 14px;cursor:pointer;background:var(--pj-bg-elevated);color:var(--pj-text-secondary)}
+.rb-mb{flex:1;min-height:0;display:flex;flex-direction:column}
+
 /* 업무 판 — 위 룰 카드 줄 → 아래 업무 네 칸. 칸 이름 · 색은 보드 설정 COLUMNS 한 곳 */
 .sec-h{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--pj-text-strong);margin:0 2px 10px}
 .sec-h .c{font-size:12px;color:var(--pj-text-dim)}
@@ -142,6 +154,10 @@ a.rf:hover .rf-t{color:var(--pj-accent)}
   .panel.bd-on .lane{overflow:auto}
   .panel.bd-on>.rules{height:300px;overflow:auto;align-content:start}   /* 룰 카드 줄은 늘 같은 높이 — 카드가 늘면 그 안에서 스크롤 · 업무 칸 자리가 갈래마다 같다 */
   .panel.bd-on .lane-head{position:sticky;top:-12px;z-index:1}
+  .panel.bd-on>.rb-lanes{grid-auto-columns:minmax(240px,1fr)}
+  .rb-modal{width:min(1400px,94vw);height:min(88vh,980px);border-radius:var(--pj-radius-xl);padding:20px 22px}
+  .rb-mb .rb-cols{flex:1;min-height:0;display:flex;align-items:stretch}
+  .rb-mb .rb-c3{flex:1 1 var(--rb-c3)}   /* 모달에서는 셋째 칸이 남는 폭을 쓴다 */
 }
 </style>
 </head>
@@ -152,6 +168,7 @@ a.rf:hover .rf-t{color:var(--pj-accent)}
   <nav class="side wheel-stop" id="side" aria-label="프로젝트"></nav>
   <section class="panel" id="panel"></section>
 </div>
+<div class="rb-veil" id="rb-veil" hidden></div>
 <script src="../projects/data/config.js"></script>
 <script src="../projects/data/rulebook-docs.js"></script>
 <script>
@@ -199,6 +216,7 @@ function refsBody(empty) {
 function docBody(p) {
   const empty = t => `<div class="p-empty">${t}</div>`;
   if (p.refs) return refsBody(empty);
+  if (!("doc" in p) && kids(p.id).some(k => "doc" in k || k.refs)) return chapterBody(p, empty);
   if (!("doc" in p)) return boardBody(p, empty);
   if (!p.doc) return empty("아직 문안 없음");
   if (typeof RULEBOOK_DOCS === "undefined" || !RULEBOOK_DOCS.docs) return empty("룰 문서 표를 못 읽었습니다");
@@ -315,6 +333,48 @@ function secBody(ref) {
   return `<div class="rb-t">${md(sec.title || ref.t)}</div><div class="rb-h">${esc(sec.file || "")}</div>` + inner +
     (Array.isArray(sec.children) && sec.children.length ? `<div class="rb-h">아래 절</div><div class="rb-b">${sec.children.map(c => md(c)).join("<br>")}</div>` : "");
 }
+/* 총칙처럼 아래 갈래가 룰 문서 절인 위 갈래 — 아래 갈래마다 칸 하나 · 칸 안에 그 절의 원칙 카드를 펼친 채.
+   카드는 그 원칙을 여는 주소(?g=<아래 갈래>&p=<차례>)를 든 링크 — 누르면 그 자리에서 모달로 연다(새 탭 · 직접 주소는 원칙 카드 셋 화면) */
+function chapterBody(p, empty) {
+  const D = typeof RULEBOOK_DOCS !== "undefined" ? RULEBOOK_DOCS : null;
+  const lane = k => {
+    let cards = "", n = 0;
+    const doc = k.doc && D && D.docs ? D.docs[k.doc] : null;
+    if (!k.doc) cards = `<div class="lane-empty">아직 문안 없음</div>`;
+    else if (!doc || !Array.isArray(doc.rows) || !doc.cols) cards = `<div class="lane-empty">룰 문서에서 「${esc(k.doc)}」 절의 표를 못 뽑았습니다</div>`;
+    else {
+      const c = doc.cols, nm = c.name == null ? 0 : c.name;
+      n = doc.rows.length;
+      cards = doc.rows.map((row, i) => {
+        const subs = c.refs == null ? null : refsOf(doc, i).length;
+        return `<a class="task rb-open" href="?g=${encodeURIComponent(k.id)}&p=${i}" data-og="${esc(k.id)}" data-op="${i}"><div class="task-text"><b>${md(row[nm])}</b></div>` +
+          (c.decide != null && row[c.decide] ? `<div class="rb-dl">${md(row[c.decide])}</div>` : "") +
+          (subs != null ? `<div class="task-mini"><span class="mini rule">그 아래 절 ${subs}</span></div>` : "") + `</a>`;
+      }).join("");
+    }
+    return `<div class="lane wheel-stop"><div class="lane-head"><span class="lane-title">${esc(k.title)}</span><span class="lane-count">${n}</span></div>${cards}</div>`;
+  };
+  const ks = kids(p.id).filter(k => "doc" in k);
+  return ks.length ? `<div class="sec-h">절 <span class="c">${ks.length}</span></div><div class="lanes rb-lanes">${ks.map(lane).join("")}</div>` : empty("아래 절이 없습니다");
+}
+/* 원칙 모달 — 그 갈래의 원칙 카드 셋(원칙 → 결정 · 그 아래 절 → 절 본문)을 크게. 화면의 고른 원칙 · 절(pi · si)은 건드리지 않는다 */
+let mo = null;   // { g, p, s } — 모달이 보는 자리
+function modalHtml() {
+  const k = P.find(x => x.id === mo.g), sp = pi, ss = si;
+  pi = mo.p; si = mo.s;
+  const body = docBody(k);
+  pi = sp; si = ss;
+  return `<div class="rb-modal" role="dialog" aria-modal="true" aria-label="${esc(k.title)}"><div class="rb-mh"><div><div class="p-path">총칙</div><div class="p-name">${esc(k.title)}</div></div>` +
+    `<button type="button" class="rb-mx" data-close="1">닫기</button></div><div class="rb-mb">${body}</div></div>`;
+}
+function openModal(g, p) {
+  mo = { g, p, s: 0 };
+  const v = document.getElementById("rb-veil");
+  v.innerHTML = modalHtml(); v.hidden = false;
+  v.querySelector(".rb-mx").focus();
+}
+function closeModal() { const v = document.getElementById("rb-veil"); v.hidden = true; v.innerHTML = ""; mo = null; }
+
 /* 업무 판 — 보드 카드를 읽기만 해 이 갈래에 든 것을 네 칸에. 갈래는 config 의 files · words 로 열 때 짐작하고 저장하지 않는다.
    CARDS: null = 아직 받는 중 · false = 못 읽음 · 배열 = 받음 */
 let CARDS = null, doneOpen = false;
@@ -386,9 +446,18 @@ document.getElementById("side").addEventListener("click", e => {
 });
 document.getElementById("panel").addEventListener("click", e => {
   const a = e.target.closest("[data-p]"), b = e.target.closest("[data-s]");
+  const o = e.target.closest("[data-og]");
+  if (o) { e.preventDefault(); openModal(o.dataset.og, +o.dataset.op); return; }
   if (a) { pi = +a.dataset.p; si = null; panel(); } else if (b) { si = +b.dataset.s; panel(); }
   else if (e.target.closest("[data-old]")) { doneOpen = !doneOpen; panel(); }
 });
+document.getElementById("rb-veil").addEventListener("click", e => {
+  if (e.target.id === "rb-veil" || e.target.closest("[data-close]")) return closeModal();
+  const a = e.target.closest("[data-p]"), b = e.target.closest("[data-s]");
+  if (a) { mo.p = +a.dataset.p; mo.s = 0; } else if (b) { mo.s = +b.dataset.s; } else return;
+  document.getElementById("rb-veil").innerHTML = modalHtml();
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && mo) closeModal(); });
 side(); panel();
 fetch("/api/board/doc/projects").then(r => r.ok ? r.json() : null).then(b => {
   const pj = b && b.data && Array.isArray(b.data.projects) ? b.data.projects : null;
