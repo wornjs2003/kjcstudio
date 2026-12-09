@@ -160,8 +160,8 @@ def no_answer_cell(text):
     t = text or ""
     if "답 칸" in t:
         return []
-    # 룰 문안 보기 · qa 검수 그림은 물음에 답하는 그림이 아니다(qa 재생 12-09 — 사흘 걸림 51 중 대부분이 그 꼴) — 이름으로 뺀다
-    return [u for u in PIC_URL.findall(t) if not re.search(r"문안|%EB%AC%B8%EC%95%88|/temp/qa-", u)]
+    # 룰 문안 보기 · qa 검수 · 보드 그림은 물음에 답하는 그림이 아니다(qa 재생 12-09 — 사흘 51 → 33 · 남은 헛걸림이 개념정의- · 개발3- 이름) — 이름으로 뺀다
+    return [u for u in PIC_URL.findall(t) if not re.search(r"문안|%EB%AC%B8%EC%95%88|/temp/(?:qa|개념정의|개발3|%EA%B0%9C%EB%85%90%EC%A0%95%EC%9D%98|%EA%B0%9C%EB%B0%9C3)-", u)]
 
 
 def glued(text):
