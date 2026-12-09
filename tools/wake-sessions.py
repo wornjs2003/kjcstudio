@@ -10,6 +10,11 @@
 세션 안에서 돌지 않는 까닭 — 깨울 쪽이 세션이면 그 세션이 멈췄을 때 아무도 안 깨운다(작업우선순위 자기 /clear).
 `KJC_WAKE=send` 일 때만 넣는다 · 그 밖은 넣을 것을 기록에만 적는다(기본 · 시험).
 종료 0 돎 · 2 herdr 를 못 읽음.
+
+    python3 tools/wake-sessions.py --now <세션 id>   시작 훅이 /clear 때 띄운다 — NOW_STEP 초 뒤부터 그 세션 줄만 본다(NOW_S 초까지)
+
+/clear 는 보고 있는 창이어도 넣는다 — 손으로 친 /clear 는 늘 보고 있는 창이라 「보는 창 건너뜀」 에 늘 걸린다.
+입력 칸이 차 있으면(치는 중) 넣지 않는 것은 그대로다.
 """
 import glob
 import importlib.util
@@ -26,12 +31,15 @@ if hasattr(sys.stdout, "reconfigure"):
 WAKE_MARK = "[자동 깨우기"          # 넣는 줄의 머리 — 확인란 훅 · 빈 창 알림 훅이 이것으로 재권님 말씀과 가른다
 GIVEUP_MIN = 30                     # 이만큼 못 넣으면 그만둔다(분) — 그 사이 재권님이나 다른 세션이 깨웠을 것
 QUIET = ("idle", "done")            # herdr 창 상태 중 「입력을 기다림」 — 턴을 마친 창은 done 으로 뜬다
+NOW_S = 30                          # --now 가 그 세션 줄을 보는 길이(초) — 지나면 1분 주기 작업에 맡긴다
+NOW_STEP = 2                        # --now 가 처음 기다림 · 다시 보는 간격(초)
 ALIVE_S = 180                       # 마지막으로 돈 뒤 이만큼 안이면 「돌고 있다」(초) — 빈 창 알림 훅이 깨우기 줄을 넘길지 가른다
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOGS = os.environ.get("KJC_WAKE_LOGDIR") or os.path.join(os.path.dirname(HERE), "logs")
 IDLE_LOG = os.path.join(LOGS, "idle.log")
 STATE = os.path.join(LOGS, "wake-state.json")
 WAKE_LOG = os.path.join(LOGS, "wake.log")
+LOCK = os.path.join(LOGS, "wake.lock")   # 1분 주기 작업과 --now 가 상태 파일을 함께 쓰지 않게
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 DIM = re.compile(r"\x1b\[(?:[0-9]+;)*2(?:;[0-9]+)*m.*?(?:\x1b\[(?:0|22)?m|$)")   # 흐린 글 한 토막 — 끝 표시(0m · 22m · m)까지
 LINE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) (\S+) 새로 시작\((/clear|압축)\) · 열린 카드 (\d+) — 깨워 주십시오.*?(?:\[세션 ([0-9a-f-]+)\])?\s*$")
@@ -179,8 +187,10 @@ def message(p):
             % (WAKE_MARK, time.strftime("%H:%M"), p["how"], p["cards"]))
 
 
-def step(p, panes, send):
-    """기다리는 줄 하나를 본다 — 「끝」 이면 목록에서 뺀다 · 「기다림」 이면 남긴다."""
+def step(p, panes, send, now=False):
+    """기다리는 줄 하나를 본다 — 「끝」 이면 목록에서 뺀다 · 「기다림」 이면 남긴다.
+    now — /clear 직후 판: 기록 시각 대신 「조용해진 뒤 다시 바빠졌나」 로 움직였는지 가른다
+    (/clear 직후에는 시작 훅 글이 기록에 붙어 고친 시각이 늘어 「움직였음」 으로 잘못 읽힌다)."""
     age_min = (time.time() - time.mktime(time.strptime(p["at"], "%Y-%m-%d %H:%M"))) / 60
     if age_min > GIVEUP_MIN:
         return "끝", "그만둠 — %d분 넘게 못 넣음" % GIVEUP_MIN
@@ -194,13 +204,20 @@ def step(p, panes, send):
     mt = transcript_mtime(hit[0][0])
     if mt is None:
         return "기다림", "기록 파일 못 찾음"
-    if p["seen"] is None:
+    if now:
+        if status not in QUIET:
+            if p.get("quiet_seen"):
+                return "끝", "그만둠 — 조용해진 뒤 그 세션이 다시 움직였음"
+            return "기다림", "창 상태 %s" % status
+        p["quiet_seen"] = True
+        p["seen"] = mt                      # 넘긴 뒤 1분 주기 작업이 이어 볼 기준 — 조용해진 때의 기록 시각
+    elif p["seen"] is None:
         p["seen"] = mt
     elif mt > p["seen"]:
         return "끝", "그만둠 — 깨우기 줄 뒤로 그 세션이 움직였음"
     if status not in QUIET:
         return "기다림", "창 상태 %s" % status
-    if focused:
+    if focused and p["how"] != "/clear":
         return "기다림", "재권님이 보고 계신 창"
     empty = input_empty(pane)
     if empty is not True:
@@ -213,8 +230,36 @@ def step(p, panes, send):
     return "끝", "넣음 — 창 %s" % pane
 
 
+def locked(fn, *a):
+    """상태 파일을 쓰는 한 판을 잠금 안에서 — 1분 주기 작업과 --now 가 겹쳐도 같은 줄을 두 번 넣지 않는다."""
+    import fcntl
+    os.makedirs(LOGS, exist_ok=True)
+    with open(LOCK, "w") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        return fn(*a)
+
+
 def main():
+    if len(sys.argv) > 2 and sys.argv[1] == "--now":
+        return now_main(sys.argv[2])
+    return locked(run_once, os.environ.get("KJC_WAKE") == "send")
+
+
+def now_main(sid):
+    """/clear 직후 — NOW_STEP 초마다 그 세션 줄만 본다. 넣었거나 그만두면 끝 · NOW_S 초가 지나면 1분 주기 작업에 맡긴다."""
     send = os.environ.get("KJC_WAKE") == "send"
+    end = time.time() + NOW_S
+    while True:
+        time.sleep(NOW_STEP)
+        left = locked(run_once, send, sid)
+        if left == 0 or time.time() > end:
+            if left:
+                log("--now %s — %d초 안에 못 넣음 · 1분 주기 작업에 맡김" % (sid[:8], NOW_S))
+            return 0
+
+
+def run_once(send, only=None):
+    """한 판 — only(세션 id)가 있으면 그 세션 줄만 보고 그 세션의 남은 줄 수를 · 없으면 종료 코드(0 · 2)를 돌려준다."""
     state = jload(STATE, {})
     state.setdefault("pending", [])
     read_new(state)
@@ -223,10 +268,14 @@ def main():
         log("herdr 못 읽음 — 이번 판 건너뜀(기다리는 줄 %d)" % len(state["pending"]))
         state["ran"] = time.time()
         jsave(STATE, state)
-        return 2
+        return 1 if only else 2
     keep = []
     for p in state["pending"]:
-        kind, why = step(p, panes, send)
+        mine = bool(only) and (p["sid"] or "").startswith(only[:8])
+        if only and not mine:
+            keep.append(p)
+            continue
+        kind, why = step(p, panes, send, now=mine)
         last = p.get("why")
         if kind == "끝" or why != last:
             log("%s %s(%s %s) — %s" % (p["name"], p["how"], p["at"][11:], p["sid"][:8], why))
@@ -234,6 +283,9 @@ def main():
         if kind == "기다림":
             keep.append(p)
     state["pending"] = keep
+    if only:
+        jsave(STATE, state)                 # 「ran」 은 1분 주기 작업 것 — 빈 창 알림 훅이 그 작업이 도는지 이것으로 본다
+        return sum(1 for p in keep if (p["sid"] or "").startswith(only[:8]))
     try:
         limit_wake(state, panes, send)
     except Exception as e:
