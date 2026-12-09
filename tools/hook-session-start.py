@@ -112,14 +112,34 @@ def memory_index(root):
         pass
 
 
+SWEEP_HAND = "작업우선순위"   # launchd 등록 전 매일 점검을 손으로 돌리는 세션(12-08 11:33 그 세션이 정함)
+
+
+def _session(root):
+    """이 세션 이름 — 보드 도구의 셈 한 곳 · 못 얻으면 빈 글."""
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("board_card_s", os.path.join(root, "tools", "board-card.py"))
+        bc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bc)
+        return bc.session_name() or ""
+    except Exception:
+        return ""
+
+
 def sweep_line(root):
     """매일 점검(tools/daily-sweep.py)의 마지막 요약이 오늘 것이고 걸림 · 못 잼 · 보드 못 봄이 있으면 한 줄 (하네스 ① · 2026-12-08).
     세션 메시지는 받는 세션이 떠 있어야 닿으므로 로그가 원천이고, 몇 시에 뜨든 여기서 받는다(작업우선순위 검토 ②). 못 읽으면 조용히."""
     try:
         import datetime
         log = os.path.join(root, "logs", "daily-sweep.log")
-        last = [l for l in open(log, encoding="utf-8", errors="replace") if l.startswith("[요약]")][-1].strip()
         today = datetime.datetime.now().strftime("%Y-%m-%d")
+        runs = [l for l in open(log, encoding="utf-8", errors="replace") if l.startswith("[요약]")] if os.path.exists(log) else []
+        if not any(today in l[:20] for l in runs) and _session(root) == SWEEP_HAND:
+            # launchd 등록이 막혀 있는 동안 아침 손 돌림은 작업우선순위 몫(12-08 11:33 정함) — 안 돌았다는 말이 없어 12-09 에 빠졌다(재권님 「원래는 어떻게 되었지?」)
+            print("[매일 점검] 오늘 아직 안 돎 — launchd 등록이 막혀 있는 동안 작업우선순위가 손으로 `python3 tools/daily-sweep.py`(12-08 정함 · 등록되면 그만둠)")
+            return
+        last = runs[-1].strip()
         if today in last[:20] and ("걸린 것:" in last or "못 봄" in last or " 못 잼 0 " not in last + " "):
             print("[매일 점검] " + last[5:] + " — 걸린 것은 [미배분] 카드 · 배분은 작업우선순위")
     except Exception:
