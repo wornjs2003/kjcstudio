@@ -27,6 +27,7 @@
 넷째 — 백틱 없는 맨 주소(본문 줄 · 2026-12-09 재권님 「링크가 파란색으로 안보여지고」 · 작업우선순위 잼). 확인란 ▶ 줄은
   hook-confirm-box 의 「백틱 없는 http」 가 보고, 본문 줄은 두 훅이 서로 미뤄 어느 쪽에도 안 걸렸다 — 이 훅이 본문 줄을 알리기만.
   초안 검사(answer-check.py)도 같은 함수(bare)를 불러 내기 전에 잡는다.
+  2026-12-09 재권님 「고친뒤에 나가게」 — 이 갈래만 기본 막기(KJC_LINK_BARE=block · qa 재생 사흘 1,377 글 헛걸림 0). 같은 턴 두 번은 안 막는다.
 
 걸리면 턴을 끝내지 않고(decision: block) 「http 주소로 다시」 를 돌려준다. 같은 턴에 두 번 막지 않는다
 (`stop_hook_active`). `KJC_LINK_HOOK=block|look|off` — 기본은 알리기만.
@@ -44,6 +45,8 @@ except Exception:
     _retry = None
 
 MODE = os.environ.get("KJC_LINK_HOOK", "look")
+# 본문 맨 주소 갈래만 따로 — 기본 막기(2026-12-09 재권님 「고친뒤에 나가게」 · qa 재생 헛걸림 0) · off 면 알리기만
+BARE_MODE = os.environ.get("KJC_LINK_BARE", "block")
 CONFIRM = re.compile(r"^\s*(?:[-*>]\s*)?(?:\*\*)?▶")    # 확인란 줄 — 목록 · 인용 · 굵게 꼴도
 # 앞이 글자 · 콜론 · 슬래시 · 점이면 주소 안의 경로다(http://localhost:8771/temp/x.png 의 /temp/x.png) — 안 센다
 PATH = re.compile(r"(?<![\w:/.])(?:file://)?(?:~|/)[^\s`'\"()<>]*?\.(?:png|jpe?g|gif|webp|svg|html?)\b", re.I)
@@ -177,6 +180,13 @@ def main():
     if MODE == "off" or data.get("stop_hook_active"):
         return 0
     text = data.get("last_assistant_message") or last_text(data.get("transcript_path") or "")
+    nb0 = bare(text)
+    if nb0 and BARE_MODE == "block":
+        reason = ("본문에 백틱 없는 주소가 있습니다 — 재권님 창에서 파랗게(누르는 주소로) 안 보입니다. 그 주소만 백틱으로 감싸고 닫는 백틱 뒤를 한 칸 띄워 "
+                  "걸린 줄만 다시 내 주십시오(CLAUDE.md 「재권님이 확인하실 것은 맨 아래에 둔다」 의 「주소는 백틱으로 감싼다」).\n"
+                  + "\n".join("  · " + u for u in nb0[:5]))
+        print(json.dumps({"decision": "block", "reason": _retry.add(reason) if _retry else reason}, ensure_ascii=False))
+        return 0
     gbox, gbody, glong = glued(text)
     if gbox and MODE == "block":
         reason = ("확인란 주소 바로 뒤에 글자가 붙어 있습니다 — 누르면 그 글자까지 주소로 잡혀 안 열립니다. 닫는 백틱 뒤를 한 칸 띄우거나 "
