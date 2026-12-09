@@ -22,6 +22,7 @@
   빈 수치 칸은 칸 안내 값(placeholder — 서버 기본) + 1 을 넣고, 안내 값이 없으면 1
 
 판정 — 통과 · 걸림 · 못 잼 셋. 셈 한 벌이 못 하는 갈래(out.unsupported) · 그날 산 것 0 · 화면이 안 뜸은 「못 잼」 이다(0 으로 안 냄).
+셈 칸이 안 바뀐 단추도 가른다 — 이미 켜진 단추 · 셈 칸 밖 보기 단추는 차례가 셈 한 벌과 같으면 통과 · 값을 안 받은 칸은 걸림.
 종료 0 다 통과 · 1 걸림 있음 · 2 못 잼만 있거나 못 엶.
 
 결과 — <out>/시황분석-dt30검증-<시각>.json · .md(표) · .html(결과 보기 — 저장소 안이면 끝 줄에 그 포트 주소). --out 은 폴더만.
@@ -42,19 +43,19 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 SETTLE_MS = 800          # 화면이 이만큼 안 바뀌면 다 그린 것으로 본다(그리기 박자 · 서버 주기 아님)
 STEP_WAIT_MS = 20000     # 한 단추 뒤 기다리는 끝
-RUN_LIMIT_S = 5400      # 다 누르는 데 드는 끝(되돌릴 때마다 정말 새로고침 · 12-09)
+RUN_LIMIT_S = 5400      # 다 누르는 데 드는 끝(되돌릴 때마다 새로고침)
 FIND_WAIT_MS = 8000      # 되돌린 화면에서 그 단추가 다시 그려지기까지(없는 단추면 이만큼 버림)
-OPEN_WAIT_MS = 90000     # 처음 판 줄이 그려지기까지(판이 커서 수십 초 — 12-09 18:10 잼)
+OPEN_WAIT_MS = 90000     # 처음 판 줄이 그려지기까지(판이 커서 수십 초)
 
 JS = r"""
 const P = __ARGS__;
 const task = await taskSpace("단타 판 검증 " + new Date().toISOString().slice(11, 19));
 const page = task.page("p1");
 const out = { port: P.port, day: P.day, at: new Date().toISOString(), open: null, writesBlocked: 0, base: null, steps: [], domCheck: null };
-// 화면 열기 — 쓰기 막기 · 엿보기 · 판 줄 · (날을 주면) 그 날까지. 셈 칸을 바꾼 단추 뒤에도 이것으로 저장값 화면으로 되돌린다(저장 안 한 고침은 새로고침하면 사라짐 · 12-08)
+// 화면 열기 — 쓰기 막기 · 엿보기 · 판 줄 · (날을 주면) 그 날까지. 셈 칸을 바꾼 단추 뒤에도 이것으로 저장값 화면으로 되돌린다(저장 안 한 고침은 새로고침하면 사라짐)
 let LS = null;   // 처음 연 때 이 브라우저 저장값(보는 달 · 펼침 등) — 단추가 바꿔 남긴 것을 되돌릴 때 씀
 const boot = async () => {
-  // 같은 주소(#dt)로 다시 가면 새로고침이 안 된다 — 빈 페이지를 거쳐야 저장 안 한 고침이 사라진다(12-09 19:5x 잼 · 그 전엔 179번 되돌림이 다 헛돌았음)
+  // 같은 주소(#dt)로 다시 가면 새로고침이 안 된다 — 빈 페이지를 거쳐야 저장 안 한 고침이 사라진다
   if (LS !== null) await page.goto("about:blank");
   await page.goto(`http://localhost:${P.port}/company-setup/strategy.html#dt`, { timeout: 60000 });
   if (LS === null) LS = await page.evaluate(() => JSON.stringify({ ...localStorage }));
@@ -130,7 +131,7 @@ try {
   const baseSet = JSON.stringify(out.base && out.base.set);
   const lim = P.max > 0 ? Math.min(n, P.max) : n;
   for (let i = 0; i < lim; i++) {
-    // 조합 표 체크 칸처럼 나중에 받아 그리는 칸이 있어, 되돌린 화면에서는 그 표지가 나올 때까지 기다린다(12-09 19:3x — 안 기다려 사라짐 99)
+    // 조합 표 체크 칸처럼 나중에 받아 그리는 칸이 있어, 되돌린 화면에서는 그 표지가 나올 때까지 기다린다
     await page.waitForFunction((key) => !!window.__dt30find(key), KEYS[i], { timeout: P.findWait }).catch(() => null);
     const before = await page.evaluate(() => JSON.stringify(window.__dt30probe.state().set));
     const did = await page.evaluate((key) => {
@@ -139,20 +140,25 @@ try {
       const attrs = [...e.attributes].filter((a) => a.name.startsWith("data-") && a.name !== "data-tip").map((a) => `${a.name}=${a.value}`).join(" ").slice(0, 60);
       if (e.matches("input[data-set]")) {
         const v = String(e.value || "").replace(/,/g, "").trim();
-        // 빈 칸은 서버 기본값(칸 안내 값 placeholder)으로 셈하므로 기본값 + 1 을 넣어야 셈이 바뀐다(qa 12-09 — 기본값 그대로는 「바뀜 없음」) · 안내 값이 없으면 1
+        // 빈 칸은 서버 기본값(칸 안내 값 placeholder)으로 셈하므로 기본값 + 1 을 넣어야 셈이 바뀐다 · 안내 값이 없으면 1
         const ph = String(e.placeholder || "").replace(/,/g, "").trim();
         if (v !== "" && !Number.isFinite(Number(v))) return { what: "칸", name, attrs, skip: "숫자 아닌 칸 — 넣을 값을 못 고름" };
-        const phN = Number(ph);
-        e.value = v === "" ? (ph !== "" && Number.isFinite(phN) ? String(phN + 1) : "1") : String(Number(v) + 1); e.dispatchEvent(new Event("change", { bubbles: true })); return { what: "칸", name, attrs, put: e.value };
+        const phN = Number(ph), hm = /^(\d{1,2}):(\d{2})$/.exec(ph);   // 시각 칸(매도 시각 — 안내 값 「15:20」 꼴)은 30분 앞 시각을 같은 꼴로
+        const tAgo = (h, m) => { const t = Math.max(0, h * 60 + m - 30); return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; };
+        e.value = v === "" ? (hm ? tAgo(+hm[1], +hm[2]) : ph !== "" && Number.isFinite(phN) ? String(phN + 1) : "1") : String(Number(v) + 1); e.dispatchEvent(new Event("change", { bubbles: true })); return { what: "칸", name, attrs, put: e.value };
       }
-      e.click(); return { what: e.matches("input") ? "체크" : "단추", name, attrs, active: e.classList.contains("is-active") };
+      const was = e.classList.contains("is-active");   // 누르기 전에 켜져 있었나 — 다시 누르면 그대로가 맞는 단추
+      e.click(); return { what: e.matches("input") ? "체크" : "단추", name, attrs, active: was };
     }, KEYS[i]);
     if (did.skip || did.what === "사라짐") { out.steps.push({ i, ...did, verdict: "못 잼", why: did.skip || "되돌린 화면에 같은 표지의 단추가 없음 — 저장값에 따라 생기는 단추" }); continue; }
     await settle();
     const m = await measure();
     const changed = before !== JSON.stringify(m.set);
     let verdict, why;
-    if (!changed) { verdict = "바뀜 없음"; why = "누른 뒤 셈 칸이 그대로 — 이미 켜진 단추 · 메뉴만 여는 단추 · 안 듣는 단추 중 하나(못 가름)"; }
+    const same = m.calc && !m.calc.note && JSON.stringify(m.calc.full) === JSON.stringify(m.full) && JSON.stringify(m.calc.order) === JSON.stringify(m.order);
+    if (!changed && did.what === "칸") { verdict = "걸림"; why = `넣은 값 ${did.put} 을 셈 칸이 안 받음 — 저장 전 셈 칸이 그대로`; }
+    else if (!changed && did.active) { verdict = same ? "통과" : "걸림"; why = same ? `이미 켜진 단추 — 셈 칸 그대로가 맞음 · 차례 ${m.full.length} 종목 = 셈 한 벌` : "이미 켜진 단추인데 차례가 셈 한 벌과 다름"; }
+    else if (!changed) { verdict = same ? "통과" : "걸림"; why = same ? `셈 칸 밖 단추(보기 · 열기) — 셈 칸 · 차례 그대로 · 차례 ${m.full.length} 종목 = 셈 한 벌` : "셈 칸은 그대로인데 화면 차례가 셈 한 벌과 다름"; }
     else if (!m.calc || m.calc.note) { verdict = "못 잼"; why = (m.calc && m.calc.note) || "셈 없음"; }
     else if (JSON.stringify(m.calc.full) !== JSON.stringify(m.full) || JSON.stringify(m.calc.order) !== JSON.stringify(m.order)) { verdict = "걸림";
       const df = JSON.stringify(m.calc.full) !== JSON.stringify(m.full);
