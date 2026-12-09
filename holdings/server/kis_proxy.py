@@ -1208,6 +1208,8 @@ def usage_stats():
         # 칩 종목 1분봉 바퀴 · 감시 목록 하루치 쌓기 · 거래대금 쌓기 — 바퀴 시각 · 종목 수 · 걸린 초(qa 덧 11-23 「잴 상태 주소가 없다」)
         "chipLive": chip_live.status(),
         "turnover": turnover.status(),
+        # 통합이 잘라 줘 KRX 로 되물은 횟수 · 이긴 쪽(12-09 · `bars_alt_stats`)
+        "barsAlt": bars_alt_stats(),
     }
 
 
@@ -6074,6 +6076,35 @@ def _bars_once(cfg, code, period, date_from, date_to, market):
     return out
 
 
+# 통합이 잘라 줘 KRX 로 되물은 횟수 — 「이긴 쪽을 기억해 되묻기를 줄일까」 를 재기 위한 셈(카드 「KRX 가 이긴 종목·주기를 기억해 되묻기를 줄인다」 · 12-09).
+# asked 되물음 · altWon KRX 가 더 많이 와서 그쪽을 씀 · unKept 통합 그대로 · failed 되묻다 실패 · won 은 이긴 「종목 주기」 마다 횟수.
+# 서버를 다시 켜면 0 부터 센다(저장 안 함) · since 가 센 시작 시각.
+_bars_alt_stat = {"since": None, "asked": 0, "altWon": 0, "unKept": 0, "failed": 0, "won": {}}
+_bars_alt_lock = threading.Lock()
+
+
+def _note_bars_alt(code, period, outcome):
+    with _bars_alt_lock:
+        s = _bars_alt_stat
+        if s["since"] is None:
+            s["since"] = datetime.now(KST).strftime("%m-%d %H:%M")
+        s["asked"] += 1
+        s[outcome] += 1
+        if outcome == "altWon":
+            k = "%s %s" % (code, period)
+            s["won"][k] = s["won"].get(k, 0) + 1
+
+
+def bars_alt_stats():
+    """stats 의 barsAlt 칸 — 되물은 횟수와 KRX 가 이긴 「종목 주기」(많이 이긴 순 20개 · 가짓수는 wonKinds)."""
+    with _bars_alt_lock:
+        s = dict(_bars_alt_stat)
+        won = sorted(s.pop("won").items(), key=lambda kv: -kv[1])
+    s["wonKinds"] = len(won)
+    s["wonTop"] = won[:20]
+    return s
+
+
 def fetch_bars_from_kis(cfg, code, period, date_from, date_to):
     """일/주/월/년봉. 같은 API 에서 기간 구분 코드만 바뀐다 (한 번에 최대 100개).
 
@@ -6090,9 +6121,12 @@ def fetch_bars_from_kis(cfg, code, period, date_from, date_to):
         try:
             alt = _bars_once(cfg, code, period, date_from, date_to, MARKET_DIV_BARS_ALT)
         except Exception:
+            _note_bars_alt(code, period, "failed")
             return rows              # 되묻다 실패하면 처음 받은 것을 쓴다
         if len(alt) > len(rows):
+            _note_bars_alt(code, period, "altWon")
             return alt
+        _note_bars_alt(code, period, "unKept")
     return rows
 
 
