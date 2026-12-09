@@ -58,14 +58,24 @@ def body(name):
 
 
 def standing(session):
-    """세션 이름 → 늘 하는 업무 목록. 레인 표(main 판 CLAUDE.md)의 「늘 하는 업무」 칸에서 읽는다 · 못 읽으면 None."""
-    doc = _git("show", "main:CLAUDE.md")
-    if doc is None:
-        try:
-            doc = open(os.path.join(ROOT, "CLAUDE.md"), encoding="utf-8").read()
-        except OSError:
-            return None
-    col = None
+    """세션 이름 → 늘 하는 업무 목록. 플레이북 4장 자리 표(main 판)의 「늘 하는 업무」 칸에서 읽고, 그 표에 없으면 루트 「세션 역할 분담」 표(옮기는 동안) · 못 읽으면 None."""
+    got = None
+    for rel in ("docs/플레이북.md", "CLAUDE.md"):
+        doc = _git("show", "main:" + rel)
+        if doc is None:
+            try:
+                doc = open(os.path.join(ROOT, rel), encoding="utf-8").read()
+            except OSError:
+                continue
+        got = _standing_in(doc, session)
+        if got:
+            return got
+    return got
+
+
+def _standing_in(doc, session):
+    """표 글 한 벌에서 그 세션 줄의 「늘 하는 업무」 칸 — 줄이 없으면 빈 목록."""
+    col = name_col = None
     for ln in doc.split("\n"):
         if not ln.startswith("|"):
             col = None if not ln.strip() else col
@@ -73,12 +83,13 @@ def standing(session):
         cells = [c.strip() for c in ln.strip().strip("|").split("|")]
         if "늘 하는 업무" in cells:
             col = cells.index("늘 하는 업무")
+            name_col = cells.index("세션") if "세션" in cells else 0   # 플레이북 4장은 세션이 셋째 칸 · 루트 표는 첫 칸
             continue
-        if col is None or len(cells) <= col:
+        if col is None or len(cells) <= max(col, name_col):
             continue
-        who = re.findall(r"`([^`]+)`", cells[0])
+        who = re.findall(r"`([^`]+)`", cells[name_col])
         if session and session in who:
-            return [w.strip() for w in re.split(r"[·,]", cells[col]) if w.strip() and w.strip() not in ("—", "-")]
+            return [w.strip() for w in re.split(r"[·,]", cells[col]) if w.strip() and not w.strip().startswith(("—", "-"))]
     return []
 
 

@@ -243,15 +243,28 @@ def locked(fn, *a):
         return fn(*a)
 
 
+def real_place():
+    """개발 폴더(첫 작업 트리) 판으로 돌 때만 참 — 시험 사본 · 세션 폴더 판은 진짜 창에 넣지 않는다(12-09 qa 재생 사본이 진짜 창에 넣음)."""
+    if os.environ.get("KJC_WAKE_LOGDIR"):
+        return False
+    try:
+        out = subprocess.run(["git", "-C", os.path.dirname(HERE), "worktree", "list", "--porcelain"],
+                             capture_output=True, text=True, timeout=5).stdout
+    except Exception:
+        return False
+    first = next((l[len("worktree "):] for l in out.splitlines() if l.startswith("worktree ")), "")
+    return bool(first) and os.path.realpath(first) == os.path.realpath(os.path.dirname(HERE))
+
+
 def main():
     if len(sys.argv) > 2 and sys.argv[1] == "--now":
         return now_main(sys.argv[2])
-    return locked(run_once, os.environ.get("KJC_WAKE") == "send")
+    return locked(run_once, os.environ.get("KJC_WAKE") == "send" and real_place())
 
 
 def now_main(sid):
     """/clear 직후 — NOW_STEP 초마다 그 세션 줄만 본다. 넣었거나 그만두면 끝 · NOW_S 초가 지나면 1분 주기 작업에 맡긴다."""
-    send = os.environ.get("KJC_WAKE") == "send"
+    send = os.environ.get("KJC_WAKE") == "send" and real_place()
     end = time.time() + NOW_S
     while True:
         time.sleep(NOW_STEP)

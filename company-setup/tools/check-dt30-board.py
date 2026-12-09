@@ -42,6 +42,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 SETTLE_MS = 800          # 화면이 이만큼 안 바뀌면 다 그린 것으로 본다(그리기 박자 · 서버 주기 아님)
 STEP_WAIT_MS = 20000     # 한 단추 뒤 기다리는 끝
+RUN_LIMIT_S = 5400      # 다 누르는 데 드는 끝(되돌릴 때마다 정말 새로고침 · 12-09)
 FIND_WAIT_MS = 8000      # 되돌린 화면에서 그 단추가 다시 그려지기까지(없는 단추면 이만큼 버림)
 OPEN_WAIT_MS = 90000     # 처음 판 줄이 그려지기까지(판이 커서 수십 초 — 12-09 18:10 잼)
 
@@ -53,10 +54,13 @@ const out = { port: P.port, day: P.day, at: new Date().toISOString(), open: null
 // 화면 열기 — 쓰기 막기 · 엿보기 · 판 줄 · (날을 주면) 그 날까지. 셈 칸을 바꾼 단추 뒤에도 이것으로 저장값 화면으로 되돌린다(저장 안 한 고침은 새로고침하면 사라짐 · 12-08)
 let LS = null;   // 처음 연 때 이 브라우저 저장값(보는 달 · 펼침 등) — 단추가 바꿔 남긴 것을 되돌릴 때 씀
 const boot = async () => {
+  // 같은 주소(#dt)로 다시 가면 새로고침이 안 된다 — 빈 페이지를 거쳐야 저장 안 한 고침이 사라진다(12-09 19:5x 잼 · 그 전엔 179번 되돌림이 다 헛돌았음)
+  if (LS !== null) await page.goto("about:blank");
   await page.goto(`http://localhost:${P.port}/company-setup/strategy.html#dt`, { timeout: 60000 });
   if (LS === null) LS = await page.evaluate(() => JSON.stringify({ ...localStorage }));
-  else if (await page.evaluate((ls) => { if (JSON.stringify({ ...localStorage }) === ls) return false; localStorage.clear(); for (const [k, v] of Object.entries(JSON.parse(ls))) localStorage.setItem(k, v); return true; }, LS))
-    await page.goto(`http://localhost:${P.port}/company-setup/strategy.html#dt`, { timeout: 60000 });
+  else if (await page.evaluate((ls) => { if (JSON.stringify({ ...localStorage }) === ls) return false; localStorage.clear(); for (const [k, v] of Object.entries(JSON.parse(ls))) localStorage.setItem(k, v); return true; }, LS)) {
+    await page.goto("about:blank");
+    await page.goto(`http://localhost:${P.port}/company-setup/strategy.html#dt`, { timeout: 60000 }); }
   await page.evaluate(() => {
     window.__dt30blocked = 0;
     const f0 = window.fetch.bind(window);
@@ -80,8 +84,9 @@ const boot = async () => {
   await page.evaluate(() => { window.__dt30ctl = () => { const box = document.querySelector("#dt-pnl"); if (!box) return [];
     return [...box.querySelectorAll("button, input[type=checkbox], input[data-set]")].filter((e) => !e.closest("[data-setsave]") && !e.closest("[role=tab]")); };   // 보기 탭(날 · 달 고르기)은 셈 칸이 아니라 뺌
     // 표지 — 순서 번호가 아니라 이것으로 다시 찾는다(다시 그려 수가 바뀌어도 같은 단추) · 같은 표지가 여럿이면 몇째인지 덧붙임
-    window.__dt30key = (e) => [e.tagName, e.type || "", ...[...e.attributes].filter((a) => a.name.startsWith("data-") && a.name !== "data-tip").map((a) => a.name + "=" + a.value).sort(),
-      (e.textContent || "").trim().slice(0, 30)].join("|");
+    // data 칸이 있으면 그것만 · 없을 때만 글(장 단추처럼 글에 종목 수가 붙어 바뀌는 단추가 있음)
+    window.__dt30key = (e) => { const D = [...e.attributes].filter((a) => a.name.startsWith("data-") && a.name !== "data-tip").map((a) => a.name + "=" + a.value).sort();
+      return [e.tagName, e.type || "", ...D, D.length ? "" : (e.textContent || "").trim().slice(0, 30)].join("|"); };
     window.__dt30keys = () => { const seen = {}; return window.__dt30ctl().map((e) => { const k = window.__dt30key(e); seen[k] = (seen[k] || 0) + 1; return k + "#" + seen[k]; }); };
     window.__dt30find = (key) => { const L = window.__dt30ctl(), K = window.__dt30keys(), i = K.indexOf(key); return i < 0 ? null : L[i]; };
   });
@@ -204,7 +209,7 @@ def main():
     args = {"port": a.port, "day": a.day, "settle": SETTLE_MS, "stepWait": STEP_WAIT_MS, "openWait": OPEN_WAIT_MS, "findWait": FIND_WAIT_MS, "resultPath": rpath, "max": a.max}
     script = JS.replace("__ARGS__", json.dumps(args))
     try:
-        p = subprocess.run(["ego-browser", "nodejs"], input=script, capture_output=True, text=True, timeout=1800)
+        p = subprocess.run(["ego-browser", "nodejs"], input=script, capture_output=True, text=True, timeout=RUN_LIMIT_S)
     except (OSError, subprocess.TimeoutExpired) as e:
         print("못 잼 — 에고 브라우저를 못 돌림: %s" % type(e).__name__)
         return 2

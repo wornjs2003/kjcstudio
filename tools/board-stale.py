@@ -109,6 +109,7 @@ def cmd_standing(key, off):
     return 0
 
 
+DESIGN_OK = re.compile(r"(?m)^\s*(?:\d\d:\d\d\s+)*답:\s*(?:응|가|좋아|맞아)")   # 그림 물음에 받은 「응」 — 디자인 카드의 (ㅅ) 셈
 PLAN = re.compile(r"계획:? ?`?(docs/일/[^\s·`]+?\.md)")   # 「계획 docs/…」 · 「계획: docs/…」 · 백틱 꼴(qa 시뮬 12-09)
 
 
@@ -197,6 +198,11 @@ def main(argv):
         for pl in PLAN.findall(memo):
             if _plan_state(pl).startswith("끝남"):   # 「살아 있음 — 아직 안 끝남」 헛걸림 막음(qa 시뮬 12-09)
                 why.append("(ㅂ) 계획 문서 %s 는 「끝남」 인데 카드가 %s — 닫거나 계획 머리를 고친다" % (pl, col))
+        # (ㅅ) 디자인 카드가 그림 「응」 을 받았는데 그 카드를 가리키는 만드는 카드가 없음 — 「디자인 일 흐름」 7번 · 알리기만
+        if t.get("work") == "디자인" and DESIGN_OK.search(memo):
+            key = re.sub(r"^(\[[^\]]+\]\s*)+", "", t.get("text") or "")[:20]
+            if key and not any(key in (o.get("memo") or "") for o in bc.tasks(doc) if o is not t):
+                why.append("(ㅅ) 그림 「응」 을 받았는데 이 카드를 가리키는 만드는 카드가 없음 — 작업우선순위가 만드는 카드(첫 줄에 이 카드 · 「응」 시각 · 보기 주소)")
         # (ㄷ) 은 doing · review 만 · 마지막 「커밋 …」 줄 뒤에 「검수 통과」 가 아닌 메모가 붙었으면 뺀다 — 「남은 것: …」 처럼 일이 이어지는 카드 ·
         # 본 일은 main 에 가고 남은 하위로 todo 에 내린 카드가 날마다 다시 떴다(qa 11-11 시뮬 · 33 중 약 10)
         ls = _lines(memo)
