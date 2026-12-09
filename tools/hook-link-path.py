@@ -186,15 +186,20 @@ def glued(text):
 
 
 HANDWORK_CMD = re.compile(r"`!\s*([^`]+)`")
-HANDWORK_WHY = re.compile(r"권한|허락|허용|막혀|막힘|막혔|설치")
+HANDWORK_WHY = re.compile(r"권한|허용|막혀|막힘|막혔|설치(?!했|됐|되었|돼)")   # 「허락」 · 「설치했습니다」 는 뺌(qa 시뮬 헛걸림 둘)
 HANDWORK_OK = re.compile(r"비밀번호|로그인|인증|토큰|메일")   # 재권님만 하실 수 있는 일 — 「시킨 방식이 안 되면 바꾸지 말고 말한다」 손일 줄
 
 
 def handwork(text):
     """권한에 막힌 설치 · 명령을 재권님께 `! …` 로 쳐 달라 청한 답이면 그 명령들 — 「총칙 — 보고」 원칙 2 · 착수 손일 줄(알리기만 · 하루 센 뒤 막기 여쭘)."""
-    t = text or ""
-    cmds = HANDWORK_CMD.findall(t)
-    if not cmds or not HANDWORK_WHY.search(t) or HANDWORK_OK.search(t):
+    ls = (text or "").splitlines()
+    cmds = []
+    for i, l in enumerate(ls):                    # 명령 줄과 그 앞 한 줄 안에서만 본다 — 글 다른 데 「토큰 · 메일」 로 빠지지 않게(qa 시뮬 헛통과 둘)
+        found = HANDWORK_CMD.findall(l)
+        win = (ls[i - 1] if i else "") + " " + l
+        if found and HANDWORK_WHY.search(win) and not HANDWORK_OK.search(win):
+            cmds += found
+    if not cmds:
         return []
     try:
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
