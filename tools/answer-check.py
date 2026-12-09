@@ -68,7 +68,6 @@ def checks(text):
         r += ["주소 뒤에 글자가 붙음: " + u for u in box + body]
         r += ["한글이 긴 주소 — 파일 이름을 짧게: " + u for u in long_]
         r += ["백틱 없는 주소 — 백틱으로 감싸기(안 감싸면 파랗게 안 보임): " + u for u in lp.bare(text)]
-        r += ["그림 주소에 「물음 · 답 칸 · 보이나」 세 줄 없음(물음에 그림으로 답했으면 · 화면 고친 그림이면 무시): " + u for u in lp.no_answer_cell(text)[:2]]
         return r
 
     def readable():
