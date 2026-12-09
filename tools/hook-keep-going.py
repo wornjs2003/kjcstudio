@@ -169,6 +169,10 @@ def promised(text):
 
 def main():
     try:
+        load("hook_main_copy", "hook_main_copy.py").run_main_copy(__file__)   # 세션 폴더 판이 낡아도 개발 폴더 판으로 돈다
+    except Exception:
+        pass
+    try:
         data = json.load(sys.stdin)
     except Exception:
         return 0
