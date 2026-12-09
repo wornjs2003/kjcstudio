@@ -140,8 +140,8 @@ def bare(text):
         if l.lstrip().startswith("```"):
             fence = not fence
             continue
-        if fence or CONFIRM.match(l):
-            continue
+        if fence or CONFIRM.match(l) or l.startswith("    ") or l.startswith("\t"):
+            continue                    # 네 칸 들여쓴 줄은 코드 덩어리라 원래 안 눌린다(한국어 훅과 같은 셈 · qa 재생 12-09)
         line = re.sub(r"「[^」]*」", "", l)
         line = re.sub(r"`[^`]*`", "", line)
         out += BARE.findall(line)
