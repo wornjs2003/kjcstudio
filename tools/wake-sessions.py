@@ -119,20 +119,45 @@ def input_empty(pane):
     return rows[-1] == "❯"
 
 
+def idle_logs():
+    """깨우기 줄이 적힐 수 있는 기록 — 개발 폴더 것 + 작업 폴더마다(옛 시작 훅은 자기 폴더 logs/ 에 적는다). 폴더 목록은 git 이 센다."""
+    out = [IDLE_LOG]
+    lst = subprocess.run(["git", "-C", os.path.dirname(HERE), "worktree", "list", "--porcelain"],
+                         capture_output=True, text=True, timeout=5).stdout if not os.environ.get("KJC_WAKE_LOGDIR") else ""
+    for l in lst.splitlines():
+        if l.startswith("worktree "):
+            p = os.path.join(l[len("worktree "):], "logs", "idle.log")
+            if p not in out and os.path.exists(p):
+                out.append(p)
+    return out
+
+
 def read_new(state):
-    """idle.log 에서 지난번 뒤 새로 붙은 깨우기 줄을 기다리는 목록에 더한다. 처음 돌 때는 끝부터 읽는다(지난 줄로 깨우지 않음)."""
+    """기록마다 지난번 뒤 새로 붙은 깨우기 줄을 기다리는 목록에 더한다. 처음 보는 기록은 끝부터 읽는다(지난 줄로 깨우지 않음)."""
+    pos = state.get("pos")
+    if not isinstance(pos, dict):
+        state["pos"] = pos = {IDLE_LOG: pos} if isinstance(pos, int) else {}
     try:
-        size = os.path.getsize(IDLE_LOG)
+        paths = idle_logs()
+    except Exception:
+        paths = [IDLE_LOG]
+    for path in paths:
+        read_one(state, pos, path)
+
+
+def read_one(state, pos, path):
+    try:
+        size = os.path.getsize(path)
     except OSError:
         return
-    pos = state.get("pos")
-    if pos is None or pos > size:
-        state["pos"] = size
+    at = pos.get(path)
+    if at is None or at > size:
+        pos[path] = size
         return
-    with open(IDLE_LOG, "rb") as f:
-        f.seek(pos)
+    with open(path, "rb") as f:
+        f.seek(at)
         new = f.read().decode("utf-8", "ignore")
-    state["pos"] = size
+    pos[path] = size
     for l in new.splitlines():
         m = LINE.match(l.strip())
         if not m:
@@ -202,9 +227,94 @@ def main():
         if kind == "기다림":
             keep.append(p)
     state["pending"] = keep
+    try:
+        limit_wake(state, panes, send)
+    except Exception as e:
+        log("한도 깨우기 못 셈 %s" % type(e).__name__)
     state["ran"] = time.time()
     jsave(STATE, state)
     return 0
+
+
+LIMIT = re.compile(r"hit your .{0,40}limit", re.I)
+MODEL_CMD = "<command-name>/model</command-name>"
+RESET = re.compile(r"resets (\w{3}) (\d{1,2}) at (\d{1,2})(?::(\d{2}))?\s*(am|pm)", re.I)
+MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
+
+
+def tail_records(sid, nbytes=400_000):
+    """세션 기록 끝 몇백 KB 의 줄들(JSON) — 두 계정 폴더 중 새것 · 못 읽으면 []."""
+    hits = glob.glob(os.path.expanduser("~/.claude*/projects/*/%s.jsonl" % sid))
+    if not hits:
+        return []
+    path = max(hits, key=os.path.getmtime)
+    with open(path, "rb") as f:
+        f.seek(0, 2)
+        f.seek(max(0, f.tell() - nbytes))
+        lines = f.read().decode("utf-8", "ignore").splitlines()
+    out = []
+    for l in lines:
+        try:
+            out.append(json.loads(l))
+        except ValueError:
+            continue
+    return out
+
+
+def text_of(r):
+    c = (r.get("message") or {}).get("content")
+    if isinstance(c, list):
+        c = " ".join(x.get("text") or "" for x in c if isinstance(x, dict))
+    return c if isinstance(c, str) else ""
+
+
+def limit_stuck(recs, now):
+    """사용 한도 답으로 멈춘 세션이 지금 다시 돌 수 있나 — (한도 답 시각, 까닭) · 아니면 None.
+    마지막 답이 한도 답이고, 그 뒤 모델을 바꿨거나(/model) 풀리는 시각이 지났을 때만."""
+    last_ai = None
+    for i, r in enumerate(recs):
+        if r.get("type") == "assistant" and text_of(r).strip():
+            last_ai = i
+    if last_ai is None or not LIMIT.search(text_of(recs[last_ai])):
+        return None
+    after = recs[last_ai + 1:]
+    if any(MODEL_CMD in text_of(r) for r in after if r.get("type") == "user"):
+        return recs[last_ai].get("timestamp", ""), "모델을 바꿈"
+    m = RESET.search(text_of(recs[last_ai]))
+    if m:
+        mon, day, hh, mm, ap = m.groups()
+        hh = int(hh) % 12 + (12 if ap.lower() == "pm" else 0)
+        lt = time.localtime(now)
+        try:
+            reset = time.mktime((lt.tm_year, MONTHS.index(mon.lower()[:3]) + 1, int(day), hh, int(mm or 0), 0, 0, 0, -1))
+        except ValueError:
+            return None
+        if now >= reset:
+            return recs[last_ai].get("timestamp", ""), "한도가 풀림"
+    return None
+
+
+def limit_wake(state, panes, send):
+    """사용 한도로 멈췄다가 다시 돌 수 있게 된 세션의 창에 「받아 둔 메시지를 다시 읽고 이어 가십시오」 한 줄 — 한 번만(한도 답 시각으로)."""
+    done = state.setdefault("limit_done", {})
+    now = time.time()
+    for sid, pane, status, focused in panes:
+        if not sid or status not in QUIET or focused:
+            continue
+        hit = limit_stuck(tail_records(sid), now)
+        if not hit or done.get(sid) == hit[0]:
+            continue
+        if input_empty(pane) is not True:
+            continue
+        msg = ("%s · %s] 사용 한도로 멈춘 동안 받은 메시지가 있을 수 있습니다(%s) — 이 창 기록에서 한도 답 뒤로 온 메시지를 다시 읽고 "
+               "답할 것은 답한 뒤 열린 카드를 이어 가십시오(세션 밖 주기 작업 tools/wake-sessions.py 가 넣은 줄 · 재권님이 치신 말이 아닙니다)"
+               % (WAKE_MARK, time.strftime("%H:%M"), hit[1]))
+        if send:
+            if herdr(["agent", "prompt", pane, msg]) is None:
+                log("한도 깨우기 넣기 실패 — 창 %s" % pane)
+                continue
+        log("한도 깨우기 %s — 창 %s(%s · %s)" % ("넣음" if send else "넣을 것(시험)", pane, sid[:8], hit[1]))
+        done[sid] = hit[0]
 
 
 if __name__ == "__main__":

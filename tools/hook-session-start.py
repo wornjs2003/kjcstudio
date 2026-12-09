@@ -127,9 +127,17 @@ def idle_line(root, bc, n, how, sid):
     그 작업이 안 돌면 작업우선순위의 빈 창 알림 읽기(tools/hook-idle-notify.py)가 집는다 — 「이어 갈 카드가 남았으면 「없습니다」 로 끝내지 않는다」 4번.
     검수만 기다리는 카드(review)는 이어 갈 일이 없어 세지 않는다. 못 쓰면 조용히 지나간다."""
     import time
+    import importlib.util
+    try:
+        spec = importlib.util.spec_from_file_location("hook_main_copy", os.path.join(root, "tools", "hook_main_copy.py"))
+        hm = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hm)
+        logs_root = hm.main_root(root) or root   # 깨우는 주기 작업은 개발 폴더 기록만 읽는다 — 어느 폴더 세션이든 그 한 곳에 적는다
+    except Exception:
+        logs_root = root
     try:
         name = bc.session_name() or "?"
-        with open(os.path.join(root, "logs", "idle.log"), "a", encoding="utf-8") as f:
+        with open(os.path.join(logs_root, "logs", "idle.log"), "a", encoding="utf-8") as f:
             f.write("%s %s 새로 시작(%s) · 열린 카드 %d — 깨워 주십시오(이어 갈 카드가 있음 · 후보 여쭐 일 아님) [세션 %s]\n"
                     % (time.strftime("%Y-%m-%d %H:%M"), name, "/clear" if how == "clear" else "압축", n, sid or "?"))
     except Exception:
