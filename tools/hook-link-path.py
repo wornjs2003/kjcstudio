@@ -22,7 +22,11 @@
 셋째 — 주소 바로 뒤에 붙은 글자(2026-11-06 재권님 「…market.html로 이렇게 주면 링크열때 에러나잖아」 · 「주소는 백틱으로 감싼다」 아래 줄).
   확인란 줄 — 백틱으로 감싼 http 주소의 닫는 백틱 바로 뒤가 띄어쓰기 · 줄 끝이 아니면 막는다(괄호 · 마침표 · 쉼표도 · 누르면 그 글자까지 주소로 잡힌다).
   본문 줄 — 같은 꼴을 알리기만. 긴 한글 주소(한글 GLUE_HANGUL 자 넘게)는 줄이 꺾여 앞부분만 눌릴 수 있어 알리기만.
-  안 세는 것 — 코드블록 안 · 「 」 인용 안 · 백틱 없는 맨 주소(hook-confirm-box 의 「백틱 없는 http」 가 잡는다).
+  안 세는 것 — 코드블록 안 · 「 」 인용 안.
+
+넷째 — 백틱 없는 맨 주소(본문 줄 · 2026-12-09 재권님 「링크가 파란색으로 안보여지고」 · 작업우선순위 잼). 확인란 ▶ 줄은
+  hook-confirm-box 의 「백틱 없는 http」 가 보고, 본문 줄은 두 훅이 서로 미뤄 어느 쪽에도 안 걸렸다 — 이 훅이 본문 줄을 알리기만.
+  초안 검사(answer-check.py)도 같은 함수(bare)를 불러 내기 전에 잡는다.
 
 걸리면 턴을 끝내지 않고(decision: block) 「http 주소로 다시」 를 돌려준다. 같은 턴에 두 번 막지 않는다
 (`stop_hook_active`). `KJC_LINK_HOOK=block|look|off` — 기본은 알리기만.
@@ -126,6 +130,25 @@ TICK_URL = re.compile(r"`(https?://[^`\s]+)`")
 GLUE_HANGUL = 20                # 주소 안 한글이 이만큼 넘으면 줄이 꺾여 앞부분만 눌릴 수 있다(10-14 「긴 한글 주소는 403」)
 
 
+BARE = re.compile(r"(?<![`\w/])https?://[^\s`<>」)]+")
+
+
+def bare(text):
+    """본문 줄에서 백틱 없이 놓인 http 주소 — 코드블록 · 「 」 인용 · ▶ 줄 · 마크다운 링크 [..](..) 는 뺀다."""
+    out, fence = [], False
+    for l in (text or "").splitlines():
+        if l.lstrip().startswith("```"):
+            fence = not fence
+            continue
+        if fence or CONFIRM.match(l):
+            continue
+        line = re.sub(r"「[^」]*」", "", l)
+        line = re.sub(r"`[^`]*`", "", line)
+        line = re.sub(r"\]\([^)]*\)", "]", line)
+        out += BARE.findall(line)
+    return out
+
+
 def glued(text):
     """(확인란 줄 붙은 주소, 본문 줄 붙은 주소, 긴 한글 주소) — 코드블록 · 「 」 안은 뺀다."""
     from urllib.parse import unquote
@@ -173,6 +196,10 @@ def main():
                          "(CLAUDE.md 「홀딩스 작업은 홈 첫 화면으로 보여 드린다」).")
         if gbox or gbody:
             notes.append("주소 바로 뒤에 글자가 붙어 있습니다 — " + " · ".join((gbox + gbody)[:3]) + ". 한 칸 띄우거나 주소를 줄 끝에 두십시오.")
+        nb = bare(text)
+        if nb:
+            notes.append("본문에 백틱 없는 주소가 있습니다 — 재권님 창에서 파랗게(누르는 주소로) 안 보입니다. 백틱으로 감싸고 닫는 백틱 뒤를 한 칸 띄우십시오: "
+                         + " · ".join(nb[:3]) + " (CLAUDE.md 「재권님이 확인하실 것은 맨 아래에 둔다」 의 「주소는 백틱으로 감싼다」).")
         if glong:
             notes.append("한글이 긴 주소가 있습니다 — 줄이 꺾여 앞부분만 눌릴 수 있습니다(403). 파일 이름을 짧게 해 주십시오: " + " · ".join(glong[:2]))
         sv = stock_views(text)
