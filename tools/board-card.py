@@ -860,6 +860,9 @@ def main(argv):
     line = argv[1] if len(argv) > 1 and not argv[1].startswith("--") else ""
     sub = done = column = assign = title = rank = tag = kind = work = None
     if "--measured" in argv:
+        i = argv.index("--measured")
+        if i + 1 < len(argv) and not argv[i + 1].startswith("--"):   # 뒤에 글을 주면 말없이 버려지던 자리 — 그 글은 메모 줄로 따로
+            sys.exit("--measured 는 「측정 끝」 표시만 합니다 — 뒤의 글은 버려집니다. 메모 줄은 `board-card.py \"<카드>\" \"<줄>\"` 로 따로 적으십시오")
         argv = [a for a in argv if a != "--measured"]
         if line:
             sys.exit("--measured 는 메모 줄과 따로 적으십시오")
