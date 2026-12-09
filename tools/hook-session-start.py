@@ -194,8 +194,9 @@ def idle_line(root, bc, n, how, sid):
     try:
         name = bc.session_name() or "?"
         with open(os.path.join(logs_root, "logs", "idle.log"), "a", encoding="utf-8") as f:
-            f.write("%s %s 새로 시작(%s) · 열린 카드 %d — 깨워 주십시오(이어 갈 카드가 있음 · 후보 여쭐 일 아님) [세션 %s]\n"
-                    % (time.strftime("%Y-%m-%d %H:%M"), name, "/clear" if how == "clear" else "압축", n, sid or "?"))
+            tail = "이어 갈 카드가 있음 · 후보 여쭐 일 아님" if n else "이어 갈 카드 없음 · 다음 일 청함"
+            f.write("%s %s 새로 시작(%s) · 열린 카드 %d — 깨워 주십시오(%s) [세션 %s]\n"
+                    % (time.strftime("%Y-%m-%d %H:%M"), name, "/clear" if how == "clear" else "압축", n, tail, sid or "?"))
     except Exception:
         return
     if how == "clear" and sid:
