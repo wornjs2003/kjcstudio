@@ -61,7 +61,10 @@ def check(text):
         if in_ref:
             continue
         p = plain(l)
-        n = p.count("·")
+        if re.match(r"^#+\s", l):
+            continue                              # 제목 줄은 룰 4번 대상이 아니다(qa 시뮬 12-09)
+        cells = [c for c in p.strip("|").split("|")] if p.startswith("|") else [p]   # 표 줄은 칸마다 센다 — 표가 룰 4번이 시킨 꼴(qa 시뮬 · 헛걸림 42%)
+        n = max(c.count("·") for c in cells)
         if n > DOTS_MAX:
             block.append("③ %d줄 가운뎃점 %d개 — 셋 넘으면 줄로 나눈다 「%s…」" % (i, n, p[:24]))
         for s in re.split(r"(?<=[다요])\.\s*|(?<=니다)\s+", re.sub(r"^\s*([-*]|\d+\.)\s*", "", p)):
