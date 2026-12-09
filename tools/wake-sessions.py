@@ -33,7 +33,7 @@ IDLE_LOG = os.path.join(LOGS, "idle.log")
 STATE = os.path.join(LOGS, "wake-state.json")
 WAKE_LOG = os.path.join(LOGS, "wake.log")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
-DIM = re.compile(r"\x1b\[2m.*?(?:\x1b\[(?:0|22)?m|$)")   # 흐린 글 한 토막 — 끝 표시(0m · 22m · m)까지
+DIM = re.compile(r"\x1b\[(?:[0-9]+;)*2(?:;[0-9]+)*m.*?(?:\x1b\[(?:0|22)?m|$)")   # 흐린 글 한 토막 — 끝 표시(0m · 22m · m)까지
 LINE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) (\S+) 새로 시작\((/clear|압축)\) · 열린 카드 (\d+) — 깨워 주십시오.*?(?:\[세션 ([0-9a-f-]+)\])?\s*$")
 
 
