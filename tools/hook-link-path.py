@@ -185,6 +185,28 @@ def glued(text):
     return box, body, long_
 
 
+HANDWORK_CMD = re.compile(r"`!\s*([^`]+)`")
+HANDWORK_WHY = re.compile(r"권한|허락|허용|막혀|막힘|막혔|설치")
+HANDWORK_OK = re.compile(r"비밀번호|로그인|인증|토큰|메일")   # 재권님만 하실 수 있는 일 — 「시킨 방식이 안 되면 바꾸지 말고 말한다」 손일 줄
+
+
+def handwork(text):
+    """권한에 막힌 설치 · 명령을 재권님께 `! …` 로 쳐 달라 청한 답이면 그 명령들 — 「총칙 — 보고」 원칙 2 · 착수 손일 줄(알리기만 · 하루 센 뒤 막기 여쭘)."""
+    t = text or ""
+    cmds = HANDWORK_CMD.findall(t)
+    if not cmds or not HANDWORK_WHY.search(t) or HANDWORK_OK.search(t):
+        return []
+    try:
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        os.makedirs(os.path.join(root, "logs"), exist_ok=True)
+        import time
+        with open(os.path.join(root, "logs", "handwork-ask.log"), "a", encoding="utf-8") as f:
+            f.write("%s\t%s\t%s\n" % (time.strftime("%Y-%m-%d %H:%M"), os.path.basename(os.getcwd()), " · ".join(c.strip() for c in cmds[:3])))
+    except Exception as e:
+        sys.stderr.write("손일 기록 못 씀: %s\n" % type(e).__name__)
+    return cmds
+
+
 def main():
     try:
         data = json.load(sys.stdin)
@@ -207,9 +229,13 @@ def main():
                   + "\n".join("  · " + u for u in gbox[:5]))
         print(json.dumps({"decision": "block", "reason": _retry.add(reason) if _retry else reason}, ensure_ascii=False))
         return 0
+    hw = handwork(text)
+    hw_note = ("권한에 막힌 설치 · 명령을 재권님께 쳐 달라고 청했습니다 — " + " · ".join("`! " + c.strip() + "`" for c in hw[:2]) +
+               ". 세션이 할 수 있는데 막힌 일은 청하지 않고 「무엇이 · 왜 · 무엇이 멈췄나 · 다음」 으로 알리고 카드에 「막힘 — 까닭」"
+               "(CLAUDE.md 「총칙 — 보고」 원칙 2 · 착수 「시킨 방식이 안 되면 바꾸지 말고 말한다」 · 재권님만 하실 일이면 지나가도 됩니다).") if hw else ""
     hits = find(text)
     if not hits:
-        notes = []
+        notes = [hw_note] if hw_note else []
         # 홀딩스 종목 화면 링크 — 알리기만 (2026-10-07 지시 · CLAUDE.md 「홀딩스 작업은 홈 첫 화면으로 보여 드린다」).
         # 종목 화면 자체를 고친 때는 맞는 링크라 막지 않는다
         if any(CONFIRM.match(l) and "holdings/stock.html" in l for l in (text or "").splitlines()):
@@ -246,6 +272,8 @@ def main():
               "`http://localhost:<포트>/temp/<세션이름>-<무엇>.png` 꼴로 백틱에 감싸 그 ▶ 줄만 고쳐 주십시오 "
               "(개발 폴더 세션은 8765 · 외부접속이면 파일을 보내고 그 말은 본문에).\n"
               + "\n".join("  · " + h for h in hits[:5]))
+    if hw_note:
+        reason += "\n" + hw_note
     if MODE == "block":
         print(json.dumps({"decision": "block", "reason": _retry.add(reason) if _retry else reason}, ensure_ascii=False))
     else:
