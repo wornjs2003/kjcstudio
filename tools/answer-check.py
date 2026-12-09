@@ -67,6 +67,7 @@ def checks(text):
         r = ["확인란에 파일 경로 — http 주소로: " + p for p in lp.find(text)]
         r += ["주소 뒤에 글자가 붙음: " + u for u in box + body]
         r += ["한글이 긴 주소 — 파일 이름을 짧게: " + u for u in long_]
+        r += ["백틱 없는 주소 — 백틱으로 감싸기(안 감싸면 파랗게 안 보임): " + u for u in lp.bare(text)]
         return r
 
     def readable():
