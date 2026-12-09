@@ -437,9 +437,12 @@ def build():
     refs, w5 = ref_docs()
     if w5:
         why["참고"] = w5
+    work, w6 = work_cards()
+    if w6:
+        why["업무 카드"] = w6
     body = json.dumps({"source": "CLAUDE.md", "docs": docs, "sections": sections, "sources": sources,
                        "cards": {"section": CARD_SECTION, "list": cards} if cards else None,
-                       "referenceDocs": refs}, ensure_ascii=False, indent=1)   # 이름 — docs[].refs(칸 가리킴)와 갈라 둠(qa 12-08)
+                       "referenceDocs": refs, "work": work, "workWhy": w6}, ensure_ascii=False, indent=1)   # 이름 — docs[].refs(칸 가리킴)와 갈라 둠(qa 12-08)
     text = ("/* tools/rulebook-extract.py 가 룰 문서(CLAUDE.md)에서 뽑는다 — 손으로 고치지 않는다 · 룰 문서를 고쳤으면 다시 뽑는다 */\n"
             "const RULEBOOK_DOCS = " + body + ";\n")
     return text, docs, why
@@ -447,6 +450,28 @@ def build():
 
 
 REFS = os.path.join(ROOT, "data", "rulebook-refs.json")
+WORK_DIR = os.path.join(ROOT, ".claude", "work")
+
+
+def work_cards():
+    """업무 룰 파일 → 룰 책 룰 카드 목록 [{name, line, state, who}] · 못 읽은 칸은 None · 목록을 못 뽑으면 (None, 까닭) — 데이터에서는 RULEBOOK_DOCS.work · workWhy."""
+    try:
+        names = sorted(f[:-3] for f in os.listdir(WORK_DIR) if f.endswith(".md"))
+    except OSError as e:
+        return None, "업무 폴더 못 읽음 — " + type(e).__name__
+    out = []
+    for n in names:
+        try:
+            t = open(os.path.join(WORK_DIR, n + ".md"), encoding="utf-8").read(6000)
+        except OSError:
+            out.append({"name": n, "line": None, "state": None, "who": None})
+            continue
+
+        def cell(k):
+            m = re.search(r"^- \*\*%s\*\* — (.+)$" % k, t, re.M)
+            return m.group(1).strip() if m else None
+        out.append({"name": n, "line": cell("한 줄"), "state": cell("상태"), "who": cell("누가")})
+    return (out, None) if out else (None, "업무 파일 0 — 폴더가 비었다")
 
 
 def ref_docs():
