@@ -128,7 +128,7 @@ def check_notes(commits, need, cards, orig):
         print("  카드 못 찾음 — %s" % " · ".join(c[:7] for c in nocard[:8]))
 
 
-LOOP_PART = re.compile(r"끝의 정의\s*(\d+)\s*중\s*(\d+)")
+LOOP_PART = re.compile(r"끝의 정의\s*(전체\s*)?(\d+)\s*중\s*(\d+)(\s*채움)?")   # 「전체 … 채움」 은 우리말 차례 · 없으면 옛 꼴(채운 중 전체)
 
 
 def loop_notes(need, cards, orig):
@@ -147,8 +147,11 @@ def loop_notes(need, cards, orig):
         title = str(t.get("title") or t.get("text") or "?")[:60]
         if not m:
             none.append(title)
-        elif int(m.group(1)) < int(m.group(2)):
-            part.append("%s(%s 중 %s)" % (title, m.group(1), m.group(2)))
+        else:
+            a, b = int(m.group(2)), int(m.group(3))
+            got, total = (b, a) if (m.group(1) or m.group(4)) else (a, b)
+            if got < total:
+                part.append("%s(전체 %d 중 %d 채움)" % (title, total, got))
     if part or none:
         print("알림 — 끝의 정의(막지 않음 · 처음 하루): 덜 참 %d · 토막 없음(못 셈) %d" % (len(part), len(none)))
         for x in part:

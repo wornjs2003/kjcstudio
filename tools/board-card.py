@@ -23,7 +23,7 @@
                                                                            현황판이 쉬는 세션을 「진행 예정 — <무엇> 뒤」 로 보인다
     python3 tools/board-card.py "<카드 제목 일부>" --measuring "<포트> ~<끝 시각>"      재는 중 — 「HH:MM 측정 중: 8765 · 8764 ~15:20」 (2026-11-23)
     python3 tools/board-card.py "<카드 제목 일부>" --done-when "<세 문장>"           끝의 정의 — 「HH:MM 끝의 정의: …」 (「일은 셋으로 가른다」 3번 · 2026-12-08)
-    python3 tools/board-card.py "<카드 제목 일부>" --done-check "<채운 수> 중 <전체 수> · 못 잼 <수> · <남은 몫>"   끝의 정의 대조 — 「HH:MM 끝의 정의 대조 — …」 (「지시받은 일은 끝의 정의를 다 채우고 다 잰 뒤에 끝난다」 1번 · 2026-12-09)
+    python3 tools/board-card.py "<카드 제목 일부>" --done-check "전체 <수> 중 <수> 채움 · 못 잼 <수> · <남은 몫>"   끝의 정의 대조 — 「HH:MM 끝의 정의 대조 — …」 (「지시받은 일은 끝의 정의를 다 채우고 다 잰 뒤에 끝난다」 1번 · 2026-12-09)
     python3 tools/board-card.py "<카드 제목 일부>" --kind 가|나|다                   일 갈래 칸(kind) — 묻지 않음 · 하고 보인다 · 먼저 묻는다
     python3 tools/board-card.py "<카드 제목 일부>" --work <업무>                     업무 칸 — .claude/work/<업무>.md · 진행으로 두면 훅이 그 업무 룰을 넣는다
     python3 tools/board-card.py "<카드 제목 일부>" --ask "<물음>" --check "<명령>"   손일 물음에 「됐나 재는 명령」(읽기만 · 됐으면 종료 0)
@@ -308,7 +308,14 @@ def touch(t):
 
 
 # ── 명령들 ───────────────────────────────────────────────────
-LOOP_LINE = re.compile(r"끝의 정의 대조 — \s*(\d+)\s*중\s*(\d+)(?:\s*·\s*못 잼\s*(\d+))?")
+LOOP_LINE = re.compile(r"끝의 정의 대조 — \s*(전체\s*)?(\d+)\s*중\s*(\d+)(\s*채움)?(?:\s*·\s*못 잼\s*(\d+))?")
+LOOP_PART = re.compile(r"(전체\s*)?(\d+)\s*중\s*(\d+)(\s*채움)?")   # 꼴은 「전체 <수> 중 <수> 채움」(우리말 차례) · 「전체」 · 「채움」 낱말이 없으면 옛 꼴(<채운 수> 중 <전체 수>)로 읽음
+
+
+def loop_numbers(m):
+    """대조 토막 → (채운 수, 전체 수) — 「전체 … 채움」 이면 앞이 전체 · 없으면 옛 꼴(앞이 채운)."""
+    a, b = int(m.group(2)), int(m.group(3))
+    return (b, a) if (m.group(1) or m.group(4)) else (a, b)
 LOOP_MAX = 3                                     # 다시 돌기 문턱 — 「지시받은 일은 끝의 정의를 다 채우고 다 잰 뒤에 끝난다」 2번
 UNTIL = re.compile(r"해결될 때까지")
 
@@ -318,11 +325,12 @@ def loop_state(memo):
     rows = [m for m in (LOOP_LINE.search(l) for l in (memo or "").splitlines()) if m]
     if not rows:
         return None
-    last = rows[-1]
-    full = int(last.group(1)) >= int(last.group(2)) and not int(last.group(3) or 0)
-    if full:
+    def short(m):
+        got, total = loop_numbers(m)
+        return got < total or int(m.group(5) or 0) > 0
+    if not short(rows[-1]):
         return None
-    n = sum(1 for m in rows if int(m.group(1)) < int(m.group(2)) or int(m.group(3) or 0))
+    n = sum(1 for m in rows if short(m))
     if n > LOOP_MAX and not UNTIL.search(memo):
         return ("막힘", n)
     return ("덜", n)

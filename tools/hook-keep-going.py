@@ -153,6 +153,8 @@ def left_cards(bc, doc, who):
         elif col in ("doing", "review") and bc.loop_state(t.get("memo") or ""):   # 셈은 카드 도구 한 곳
             st, n = bc.loop_state(t.get("memo") or "")
             memo = t.get("memo") or ""
+            if st != "막힘" and WAIT.search(ll):   # 다른 창 · 재권님을 기다리는 덜 찬 카드는 안 셈 · 막힘 보고는 기다려도 냄
+                continue
             if st == "막힘":
                 label = "막힘 보고 — 세 번 돌아도 덜 참"
             elif bc.UNTIL.search(memo) and n % bc.LOOP_MAX == 0:
