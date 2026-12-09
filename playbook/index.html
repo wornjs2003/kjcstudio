@@ -104,15 +104,15 @@ a.task:hover .task-text b{color:var(--pj-accent)}
 .rb-mb{flex:1;min-height:0;display:flex;flex-direction:column}
 
 /* 맨 위 플레이북 한 줄 — 회사 맨 위 한 장(docs/플레이북.md)을 한 줄 띠로 · 누르면 위 모달 틀에 한 장 전체
-   (재권님 12-09 「가」 18:20 · 「세로를 지금의 10분의 1 · 클릭하면 모달」 · 그림 temp/dev3-pb-strip-1828 · temp/dev3-pb-modal-1828 → 「응」)
+   — 얇은 띠에 제목 · 목표 문장(말줄임 없이 줄바꿈) · 누르면 모달
    글은 룰 책 데이터(RULEBOOK_DOCS.playbook)에서만 읽는다 — 여기 베끼지 않는다. 0 목표 · 3 판정 규칙은 펼치고 1 · 2 는 접는다 */
 .pb-top{padding:calc(var(--nav-height) + 20px) var(--nav-gutter) 0}
 .pb-top + .wrap{padding-top:16px}
-.pb-strip{display:flex;align-items:center;gap:16px;width:100%;border:0;font:inherit;text-align:left;cursor:pointer;background:var(--pj-bg-card);border-radius:var(--pj-radius-lg);padding:14px 20px}
+.pb-strip{display:flex;align-items:baseline;gap:6px 12px;width:100%;border:0;font:inherit;text-align:left;cursor:pointer;background:var(--pj-bg-card);border-radius:var(--pj-radius-md);padding:5px 16px}
 .pb-strip:disabled{cursor:default}
 .pb-strip:hover:not(:disabled) .pb-more{color:var(--pj-accent)}
-.pb-sname{flex:none;font-size:var(--kh-fs-xl);font-weight:700;letter-spacing:-0.02em;color:var(--pj-text-primary)}
-.pb-sgoal{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:var(--kh-fs-lg);font-weight:600;color:var(--pj-text-secondary)}
+.pb-sname{flex:none;font-size:var(--kh-fs-lg);font-weight:700;letter-spacing:-0.02em;color:var(--pj-text-primary)}
+.pb-sgoal{flex:1;min-width:0;line-height:1.45;font-size:var(--kh-fs-lg);font-weight:600;color:var(--pj-text-secondary)}
 .pb-more{flex:none;font-size:var(--kh-fs-md);font-weight:600;color:var(--pj-text-muted)}
 .pb-mbody{overflow:auto}
 .pb-plain{color:var(--pj-text-secondary);font-size:var(--kh-fs-lg);font-weight:600;margin:6px 0 16px}
@@ -231,8 +231,12 @@ if (!P.some(p => p.id === cur)) cur = P[0].id;
 
 function side() {
   const row = (p, sub) => `<button type="button" class="pj ${sub ? "sub" : ""} ${cur === p.id ? "on" : ""}" data-g="${esc(p.id)}"><span class="dot"></span><span>${esc(p.title)}</span></button>`;
-  let h = `<div class="side-h">프로젝트</div>`;
-  P.filter(p => !p.parent).forEach(p => { h += row(p, 0); kids(p.id).forEach(k => h += row(k, 1)); });
+  /* 「프로젝트」 머리는 총칙 묶음 밖 — 첫 프로젝트 갈래(홈페이지 로그인) 바로 위 */
+  let h = "";
+  P.filter(p => !p.parent).forEach(p => {
+    if (p.id === "login") h += `<div class="side-h">프로젝트</div>`;
+    h += row(p, 0); kids(p.id).forEach(k => h += row(k, 1));
+  });
   document.getElementById("side").innerHTML = h;
 }
 function panel() {
@@ -571,9 +575,9 @@ function pbModal() {
 function pbStrip() {
   const el = document.getElementById("pb-top");
   if (!PB) { el.innerHTML = `<button type="button" class="pb-strip" disabled><span class="pb-sname">플레이북</span><span class="pb-sgoal">룰 책 데이터에 아직 안 뽑힘</span></button>`; return; }
-  const goal = (PB.match(/^> (.*)$/m) || ["", ""])[1];
-  el.innerHTML = `<button type="button" class="pb-strip" id="pb-open"><span class="pb-sname">플레이북</span>` +
-    `<span class="pb-sgoal">${goal ? "목표 — " + md(goal) : ""}</span><span class="pb-more">목표 · 판정 규칙 보기 ›</span></button>`;
+  const goal = (PB.match(/^> (.*)$/m) || ["", ""])[1];   // 목표 문장 — 말줄임 없이 줄이 늘면 는 대로
+  el.innerHTML = `<button type="button" class="pb-strip" id="pb-open" aria-label="플레이북 — 목표 · 판정 규칙 보기"><span class="pb-sname">플레이북</span>` +
+    `<span class="pb-sgoal">${goal ? md(goal) : ""}</span><span class="pb-more">›</span></button>`;
   document.getElementById("pb-open").addEventListener("click", () => {
     const v = document.getElementById("rb-veil");
     v.innerHTML = pbModal(); v.hidden = false; v.querySelector(".rb-mx").focus();
