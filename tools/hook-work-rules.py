@@ -12,6 +12,13 @@ import sys
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
+try:                                                # 세션 폴더 판이 낡아도 개발 폴더 판으로 돈다 — 자리 표(플레이북 4장)를 읽는 업무 룰 도구가 개발 폴더 것이다
+    _spec = importlib.util.spec_from_file_location("hook_main_copy", os.path.join(os.path.dirname(os.path.abspath(__file__)), "hook_main_copy.py"))
+    _hm = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(_hm)
+    _hm.run_main_copy(__file__)
+except Exception:
+    pass
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import work_rules as wr  # noqa: E402
