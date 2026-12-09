@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>룰 책 · KJC Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/theme.css">
+<link rel="stylesheet" href="../assets/css/common.css">
+<link rel="stylesheet" href="../assets/css/nav.css">
+<!-- 홀딩스 첫 화면 여백 값(--kh-fit-gap)을 받으려고 건다 — Insight 화면과 같은 길(company-setup/analysis.html) · 값을 여기 다시 적지 않는다 -->
+<link rel="stylesheet" href="../holdings/css/home.css">
+<style>
+/* 룰 책 (2026-12-04 재권님 「우선 페이지랑 카토고리만 먼저 만들라고해」) — 페이지 하나 + 왼쪽 갈래 나무만.
+   모양은 재권님이 고르신 개념정의 시안(temp/개념정의-룰책보드.html · 12-03 「응 이렇게 해줘」)을 따른다 — 보드 꼴(회색 바탕 · 흰 카드) · 색은 theme.css 변수만.
+   좁은 폭이 기본이고(모바일 퍼스트) 넓은 폭은 아래 @media (min-width) 로 덧붙인다.
+   룰 문서가 있는 갈래(총칙 아래)는 원칙 카드 셋, 그 밖 갈래는 위 룰 카드 줄 → 아래 업무 네 칸(보드 카드 읽기만). */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--pj-bg);color:var(--pj-text-primary);font-family:var(--pj-font-body);line-height:1.6;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.wrap{padding:calc(var(--nav-height) + 20px) var(--nav-gutter) 20px;
+  --rb-side:260px;--rb-gap:16px;
+  --rb-c1:250px;--rb-c2:440px;--rb-c3:640px}   /* 원칙 카드 셋의 폭 — 이 한 곳 */
+h1{font-size:clamp(24px,3.5vw,30px);font-weight:700;letter-spacing:-0.035em;line-height:1.25;margin-bottom:6px}
+.subtitle{color:var(--pj-text-secondary);font-size:14px}
+.head-block{margin-bottom:22px;padding-left:2px}
+.side{margin-bottom:16px}   /* 감싸는 흰 판 없이 — 회색 바탕 위에 바로(재권님 12-03 「감싸지 않아도 돼」) */
+.side-h{font-size:12px;font-weight:600;color:var(--pj-text-muted);padding:2px 10px 8px}
+.pj{display:flex;align-items:center;gap:8px;width:100%;padding:9px 12px;border:0;background:none;border-radius:var(--pj-radius-md);cursor:pointer;font:inherit;font-size:14px;font-weight:600;text-align:left;color:var(--pj-text-secondary);transition:background .15s ease,color .15s ease}
+.pj:hover{background:var(--pj-bg-elevated);color:var(--pj-text-primary)}
+.pj.sub{padding-left:30px;font-weight:500;font-size:13.5px}
+.pj .dot{width:7px;height:7px;border-radius:50%;background:var(--pj-text-dim);flex-shrink:0}
+.pj.on{background:var(--pj-accent-faint);color:var(--pj-accent)}
+.pj.on .dot{background:var(--pj-accent)}
+.panel{background:var(--pj-bg-card);border-radius:var(--pj-radius-lg);padding:22px 22px 20px;min-height:240px}
+.p-path{font-size:12.5px;font-weight:600;color:var(--pj-text-muted);margin-bottom:2px}
+.p-name{font-size:21px;font-weight:700;letter-spacing:-0.03em;margin-bottom:14px}
+.p-empty{background:var(--pj-bg);border-radius:var(--pj-radius-md);padding:28px 16px;text-align:center;color:var(--pj-text-dim);font-size:13px;font-weight:500}
+/* 「참고」 갈래 — 룰이 아니라 룰을 만들 때 대 본 문서 목록(재권님 12-08 「룰책 맨 하위에 참고 라고 만들고」). 누르면 그 문서를 새 탭으로 */
+.rf-list{display:grid;gap:8px}
+.rf{display:block;background:var(--pj-bg);border-radius:var(--pj-radius-md);padding:14px 16px;color:inherit;text-decoration:none}
+a.rf:hover .rf-t{color:var(--pj-accent)}
+.rf-t{font-size:14.5px;font-weight:700;color:var(--pj-text-primary)}
+.rf-w{font-size:13px;font-weight:500;color:var(--pj-text-secondary);margin-top:4px}
+.rf-m{font-size:12px;font-weight:500;color:var(--pj-text-muted);margin-top:6px}
+.rf.off .rf-t{color:var(--pj-text-dim)}
+
+/* 원칙 카드 (2026-12-07 재권님 「한카드로 제목이 있고 그걸 세로로 길게 … 클릭하면 우측으로 세로로긴 카드 … 3단계까지」 · 「칸별로 넓이를 지정해서 그안에서 만 보여지도록 · 모바일고려」)
+   좁은 폭은 카드가 아래로 쌓이고, 넓은 폭은 왼쪽 → 오른쪽으로 폭이 정해진 카드 셋(원칙 목록 → 원칙 세부 → 절 본문) · 남는 오른쪽은 비운다 */
+.doc-plain{font-size:13.5px;font-weight:600;color:var(--pj-text-secondary);margin-bottom:14px}
+.rb-cols{display:grid;gap:12px}
+.rb-card{background:var(--pj-bg);border-radius:var(--pj-radius-md);padding:14px 12px;min-width:0}
+.rb-h{font-size:12px;font-weight:600;color:var(--pj-text-muted);padding:0 6px 8px}
+.rb-t{font-size:16px;font-weight:700;letter-spacing:-0.02em;color:var(--pj-text-primary);padding:0 6px 10px;overflow-wrap:anywhere}
+.rb-i{display:block;width:100%;border:0;background:none;font:inherit;text-align:left;cursor:pointer;padding:10px 12px;border-radius:var(--pj-radius-md);font-size:14px;font-weight:600;color:var(--pj-text-secondary);overflow-wrap:anywhere;transition:background .15s ease,color .15s ease}
+.rb-i:hover{background:var(--pj-bg-elevated);color:var(--pj-text-primary)}
+.rb-i.on{background:var(--pj-accent-faint);color:var(--pj-accent)}
+.rb-i.sec{font-size:13px;font-weight:500}
+.rb-list{padding-bottom:14px}
+.rb-b{font-size:13.5px;color:var(--pj-text-secondary);padding:0 6px 14px;overflow-wrap:anywhere}
+.rb-b.body{white-space:pre-wrap;font-size:13px}
+.rb-b strong{font-weight:700;color:var(--pj-text-primary)}
+.rb-b code{font-family:inherit;font-size:12.5px;color:var(--pj-accent)}
+.rb-fold>summary{font-size:12px;font-weight:600;color:var(--pj-text-muted);padding:0 6px 8px;cursor:pointer}
+/* 덩어리 안 줄 — 번호 줄 · 점 줄은 내어쓰기로 이어진 글줄이 머리 글 아래에 맞는다 */
+.rb-part{font-size:13px;line-height:1.65}
+.rb-part>div{margin-bottom:6px}
+.rb-part .ln-n{padding-left:1.3em;text-indent:-1.3em;margin-top:10px}
+.rb-part .ln-d{position:relative;padding-left:2.3em}
+.rb-part .ln-d::before{content:"·";position:absolute;left:1.3em;color:var(--pj-text-muted)}
+/* 번호 줄 접기 — 머리(번호 + 첫 굵은 글) 한 줄만 보이고 누르면 그 아래 글이 펼쳐진다 (재권님 12-08 13:21 「응 그렇게 해」) */
+.rb-it{margin-top:6px}
+.rb-it>summary{cursor:pointer;list-style:none;padding:6px 8px;border-radius:var(--pj-radius-md);display:flex;gap:6px}
+.rb-it>summary::-webkit-details-marker{display:none}
+.rb-it>summary::before{content:"›";color:var(--pj-text-muted);width:1em;flex:none;transition:transform .15s}
+.rb-it[open]>summary::before{transform:rotate(90deg)}
+.rb-it>summary:hover{background:var(--pj-accent-faint)}
+.rb-it .rb-it-b{padding:0 8px 6px 2.3em;color:var(--pj-text-muted)}
+.rb-it .rb-it-b .ln-d,.rb-it .rb-it-b .ln-p{margin-top:4px}
+/* 절 본문 안 마크다운 표 — 머리 줄만 옅은 면 · 칸 줄은 한 줄 건너 아주 옅은 면 · 선 없음(흰 카드에 선을 넣지 않는다) (재권님 12-08 14:21 「응 진행해」 · 그림 temp/개발3-rbtbl-1419) */
+.rb-part .ln-tbl{overflow-x:auto}
+.rb-tbl{width:100%;border-collapse:collapse;margin:2px 0;font-size:13px;line-height:1.5;color:var(--pj-text-secondary)}
+.rb-tbl th{background:var(--pj-bg-surface);color:var(--pj-text-primary);font-weight:700;text-align:left;padding:7px 10px}
+.rb-tbl th:first-child{border-radius:var(--pj-radius-md) 0 0 var(--pj-radius-md)}
+.rb-tbl th:last-child{border-radius:0 var(--pj-radius-md) var(--pj-radius-md) 0}
+.rb-tbl td{padding:7px 10px;vertical-align:top}
+.rb-tbl tr:nth-child(even) td{background:var(--pj-bg-subtle)}
+.rb-q{color:var(--pj-text-dim)}
+.rb-hit{background:var(--pj-accent-faint);border-radius:4px}
+.rb-none{background:var(--pj-bg-card);border-radius:var(--pj-radius-md);padding:24px 14px;text-align:center;color:var(--pj-text-dim);font-size:13px;font-weight:500;margin:0 6px}
+.doc-src{font-size:12px;color:var(--pj-text-dim);margin-top:12px}
+
+/* 업무 판 — 위 룰 카드 줄 → 아래 업무 네 칸. 칸 이름 · 색은 보드 설정 COLUMNS 한 곳 */
+.sec-h{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--pj-text-strong);margin:0 2px 10px}
+.sec-h .c{font-size:12px;color:var(--pj-text-dim)}
+.rules{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;background:var(--pj-bg);border-radius:var(--pj-radius-md);padding:10px;margin-bottom:18px}
+.rcard{background:var(--pj-bg-card);border-radius:var(--pj-radius-sm);padding:10px 12px;min-width:0}
+.rcard .k,.rcard .s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rcard .k{font-size:11.5px;font-weight:600;color:var(--pj-text-muted)}
+.rcard .t{font-size:14px;font-weight:700;letter-spacing:-0.02em;margin:2px 0 4px}
+.rcard .l{font-size:12px;color:var(--pj-text-secondary);line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rcard .s{font-size:11.5px;color:var(--pj-text-muted);margin-top:6px;font-variant-numeric:tabular-nums}
+.rcard .none{color:var(--pj-text-dim)}
+.rcard.todo{background:var(--pj-danger-faint);color:var(--pj-danger);grid-column:1 / -1}   /* 미정 자리 — 「아직 안 정해진 자리는 빨간 바탕으로 남긴다」 */
+.rcard.todo .t,.rcard.todo .l{color:var(--pj-danger)}
+.lanes{display:grid;gap:10px}
+.lane{background:var(--pj-bg);border-radius:var(--pj-radius-md);padding:12px 11px 11px;min-height:0}
+.lane-head{display:flex;align-items:center;gap:7px;margin-bottom:10px;background:var(--pj-bg);padding-top:2px}
+.lane-title{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;letter-spacing:-0.02em;padding:5px 12px;border-radius:var(--pj-radius-pill);background:var(--pj-bg-elevated);color:var(--pj-text-strong)}
+.lane-title::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.lane-title.tone-accent{background:var(--pj-accent-faint);color:var(--pj-accent)}
+.lane-title.tone-done{background:var(--pj-done-faint);color:var(--pj-done)}
+.lane-title.tone-warn{background:var(--pj-warn-faint);color:var(--pj-warn)}
+.lane-count{font-size:12px;font-weight:600;color:var(--pj-text-dim);font-variant-numeric:tabular-nums}
+.lane-empty{text-align:center;color:var(--pj-text-dim);font-size:12px;font-weight:500;padding:12px 0 14px}
+.lane-old{display:block;width:100%;margin:2px 0 6px;padding:8px 11px;font:inherit;font-size:12px;font-weight:600;text-align:left;color:var(--pj-text-muted);background:var(--pj-bg-elevated);border:none;border-radius:var(--pj-radius-sm);cursor:pointer}
+.task{background:var(--pj-bg-card);border-radius:var(--pj-radius-sm);padding:10px 11px 8px;margin-bottom:6px}
+.task-text{font-size:13.5px;font-weight:500;line-height:1.45;overflow-wrap:anywhere}
+.task.is-done .task-text{color:var(--pj-text-dim);text-decoration:line-through}
+.task-mini{display:flex;gap:4px;flex-wrap:wrap;margin-top:7px}
+.mini{font-size:11px;font-weight:600;padding:2px 8px;border-radius:var(--pj-radius-pill);background:var(--pj-bg-elevated);color:var(--pj-text-muted)}
+.mini.rule{background:var(--pj-accent-faint);color:var(--pj-accent)}
+
+/* 넓은 폭 — 시안 배치: 프로젝트 줄은 요약 줄부터 아래 끝까지 세로 가득 · 본문 왼쪽 끝은 홀딩스 여백 그대로, 프로젝트 줄은 그 왼쪽 여백으로 넘어감(재권님 12-03 「왼쪽으로 넘어서 되면되고」) */
+@media (min-width: 901px){
+  .wrap{height:100vh;
+    padding:calc(var(--nav-height) + 20px) calc(var(--nav-gutter) + var(--kh-rail-w, 0px)) 20px max(16px, calc(var(--nav-gutter) - var(--rb-side) - var(--rb-gap)));
+    display:grid;grid-template-columns:var(--rb-side) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);column-gap:var(--rb-gap)}
+  .head-block,.panel{grid-column:2}
+  .side{grid-column:1;grid-row:2;margin-bottom:0;padding:0 4px 0 0;overflow:auto;min-height:0}
+  .panel.rb-on{display:flex;flex-direction:column;overflow:hidden}
+  .rb-cols{flex:1;min-height:0;display:flex;align-items:stretch}
+  .rb-card{overflow:auto;min-height:0}
+  /* 카드 폭 — 칸마다 정한 값 · 창이 좁으면 줄어들 뿐 넘치지 않는다 · 남는 오른쪽은 비운다 */
+  .rb-c1{flex:0 1 var(--rb-c1)}.rb-c2{flex:0 1 var(--rb-c2)}.rb-c3{flex:0 1 var(--rb-c3)}
+  .panel{grid-row:2;min-height:0;overflow:auto}
+  /* 업무 판 — 룰 카드 줄 아래 네 칸이 판 남은 높이를 다 쓰고 칸마다 스크롤 */
+  .panel.bd-on{display:flex;flex-direction:column;overflow:hidden}
+  .panel.bd-on>*{flex:none}
+  .panel.bd-on>.lanes{flex:1;min-height:0;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+  .panel.bd-on .lane{overflow:auto}
+  .panel.bd-on>.rules{height:300px;overflow:auto;align-content:start}   /* 룰 카드 줄은 늘 같은 높이 — 카드가 늘면 그 안에서 스크롤 · 업무 칸 자리가 갈래마다 같다 */
+  .panel.bd-on .lane-head{position:sticky;top:-12px;z-index:1}
+}
+</style>
+</head>
+<body data-nav="playbook" data-site-root="../">
+<div id="site-nav"></div>
+<div class="wrap">
+  <div class="head-block"><h1>룰 책</h1><p class="subtitle">프로젝트마다 업무와, 그 업무가 지킬 룰을 함께 봅니다</p></div>
+  <nav class="side wheel-stop" id="side" aria-label="프로젝트"></nav>
+  <section class="panel" id="panel"></section>
+</div>
+<script src="../projects/data/config.js"></script>
+<script src="../projects/data/rulebook-docs.js"></script>
+<script>
+/* 갈래 이름 · 차례는 config.js 의 RULEBOOK_PROJECTS 한 곳. 고른 갈래는 이 브라우저에만 남긴다(보는 상태 · 못 읽으면 첫 갈래). */
+const PICK_KEY = "kjc-rulebook-pick";
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const P = RULEBOOK_PROJECTS;
+const kids = id => P.filter(p => p.parent === id);
+let cur = null;
+try { cur = localStorage.getItem(PICK_KEY); } catch (e) { cur = null; }
+/* 주소에 ?g=<갈래 id> 가 있으면 그 갈래를 연다 — 갈래 하나를 가리키는 링크를 드릴 수 있게(없거나 모르는 id 면 무시) */
+const qg = new URLSearchParams(location.search).get("g");
+if (P.some(p => p.id === qg)) cur = qg;
+if (!P.some(p => p.id === cur)) cur = P[0].id;
+
+function side() {
+  const row = (p, sub) => `<button type="button" class="pj ${sub ? "sub" : ""} ${cur === p.id ? "on" : ""}" data-g="${esc(p.id)}"><span class="dot"></span><span>${esc(p.title)}</span></button>`;
+  let h = `<div class="side-h">프로젝트</div>`;
+  P.filter(p => !p.parent).forEach(p => { h += row(p, 0); kids(p.id).forEach(k => h += row(k, 1)); });
+  document.getElementById("side").innerHTML = h;
+}
+function panel() {
+  const p = P.find(x => x.id === cur), up = p.parent ? P.find(x => x.id === p.parent) : null;
+  document.getElementById("panel").innerHTML =
+    (up ? `<div class="p-path">${esc(up.title)}</div>` : "") +
+    `<div class="p-name">${esc(p.title)}</div>` + docBody(p);
+  document.getElementById("panel").classList.toggle("rb-on", !!document.querySelector("#panel .rb-cols"));
+  document.getElementById("panel").classList.toggle("bd-on", !!document.querySelector("#panel .lanes"));
+}
+/* 총칙 기둥의 원칙 표 — 글은 룰 문서(CLAUDE.md)가 원천이고 tools/rulebook-extract.py 가 data/rulebook-docs.js 로 뽑는다. 여기 베끼지 않는다.
+   칸 글은 룰 문서의 마크다운 그대로라 굵게(**) · 백틱만 풀어 그린다. 못 읽음 · 못 뽑음은 빈 표가 아니라 그 말로 낸다. */
+const md = s => esc(s).replace(/\*\*([\s\S]+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>");
+/* 「참고」 목록 — 원천은 data/rulebook-refs.json 한 곳(뽑기 도구가 RULEBOOK_DOCS.referenceDocs 로). list 가 null 이면 못 읽음(why) ·
+   exists 가 거짓인 항목은 파일이 아직 저장소에 없다 — 빼지 않고 「아직 파일 없음」 으로 보이고 누를 수 없게 둔다 */
+function refsBody(empty) {
+  const r = typeof RULEBOOK_DOCS !== "undefined" ? RULEBOOK_DOCS.referenceDocs : null;
+  if (!r || !Array.isArray(r.list)) return empty("참고 목록을 못 읽었습니다" + (r && r.why ? " — " + esc(r.why) : ""));
+  if (!r.list.length) return empty("아직 넣은 문서 없음");
+  return `<div class="rf-list">` + r.list.map(x => {
+    const body = `<div class="rf-t">${esc(x.title)}</div><div class="rf-w">${esc(x.what)}</div>` +
+      `<div class="rf-m">넣은 날 ${esc(x.added)}${x.exists ? "" : " · 아직 파일 없음"}</div>`;
+    return x.exists ? `<a class="rf" href="/${esc(x.path)}" target="_blank" rel="noopener">${body}</a>` : `<div class="rf off">${body}</div>`;
+  }).join("") + `</div>`;
+}
+function docBody(p) {
+  const empty = t => `<div class="p-empty">${t}</div>`;
+  if (p.refs) return refsBody(empty);
+  if (!("doc" in p)) return boardBody(p, empty);
+  if (!p.doc) return empty("아직 문안 없음");
+  if (typeof RULEBOOK_DOCS === "undefined" || !RULEBOOK_DOCS.docs) return empty("룰 문서 표를 못 읽었습니다");
+  const d = RULEBOOK_DOCS.docs[p.doc];
+  if (!d || !Array.isArray(d.rows) || !d.rows.length) return empty(`룰 문서에서 「${esc(p.doc)}」 절의 표를 못 뽑았습니다`);
+  /* 칸은 번호가 아니라 뜻으로 찾는다 — 데이터의 cols(뜻 → 몇째 칸 · 없는 칸은 null). 표마다 칸 수가 달라도 안 밀린다 */
+  if (!d.cols) return empty(`「${esc(p.doc)}」 표의 칸 뜻(cols)을 못 읽었습니다`);
+  /* 이름 칸 뜻이 없는 표(조직도 「자리」 처럼)는 첫 칸을 이름으로 — 뜻을 아는 칸 밖의 칸은 머리줄 차례대로 둘째 카드에 */
+  const c = Object.assign({}, d.cols, { name: d.cols.name == null ? 0 : d.cols.name });
+  const head = d.head || [], row = pi != null ? d.rows[pi] : null, list = row ? refsOf(d, pi) : [], ref = si != null ? list[si] : null;
+  const known = new Set(Object.values(c).filter(v => v != null)), extra = head.map((_, i) => i).filter(i => !known.has(i));
+  const cell = i => `<div class="rb-h">${esc(head[i] || "")}</div><div class="rb-b">${md(row[i] || "")}</div>`;
+  const part = k => c[k] == null ? "" : cell(c[k]);
+  let h = `<div class="rb-cols"><div class="rb-card rb-c1 wheel-stop"><div class="rb-h">${esc(head[c.name] || "")}</div>` +
+    d.rows.map((r, i) => `<button type="button" class="rb-i ${i === pi ? "on" : ""}" data-p="${i}">${md(r[c.name])}</button>`).join("") + `</div>`;
+  if (row) h += `<div class="rb-card rb-c2 wheel-stop"><div class="rb-t">${md(row[c.name])}</div>` + part("source") + part("decide") + extra.map(cell).join("") +
+    (c.refs == null ? "" : `<div class="rb-h">${esc(head[c.refs] || "")}</div><div class="rb-list">` +
+    (list.length ? list.map((x, i) => `<button type="button" class="rb-i sec ${i === si ? "on" : ""}" data-s="${i}">${md(x.t)}</button>`).join("") : `<div class="rb-none">—</div>`) + `</div>`) +
+    part("block") + `</div>`;
+  if (ref) h += `<div class="rb-card rb-c3 wheel-stop">${secBody(ref)}</div>`;
+  return (d.plain ? `<p class="doc-plain">${md(d.plain.replace(/^\*\*|\*\*$/g, ""))}</p>` : "") + h +
+    `</div>` + srcLines(p.doc) + `<p class="doc-src">룰 문서 「${esc(p.doc)}」 절에서 뽑은 표입니다</p>`;
+}
+/* 표 아래 「근거로 쓴 원문」 줄 — 뽑기 도구가 넣는 sources 를 그 절 것만 글 그대로. 절 이름은 날짜 괄호가 붙어 앞부분으로 맞춘다 · 없으면 아무것도 안 낸다 */
+function srcLines(doc) {
+  const s = typeof RULEBOOK_DOCS !== "undefined" && Array.isArray(RULEBOOK_DOCS.sources) ? RULEBOOK_DOCS.sources : [];
+  return s.filter(x => x.section === doc || String(x.section || "").startsWith(doc + " (")).map(x => `<p class="doc-src">${md(x.text)}</p>`).join("");
+}
+/* 고른 원칙 · 절 — 보는 상태라 화면에만 둔다(갈래를 바꾸면 푼다) */
+let pi = null, si = null;
+/* 주소에 ?p=<원칙 차례> · ?s=<절 차례>(0부터)가 있으면 그 카드를 열어 둔다 — ?g= 처럼 한 자리를 가리키는 링크용(숫자가 아니면 무시) */
+{ const u = new URLSearchParams(location.search), n = k => /^\d+$/.test(u.get(k) || "") ? +u.get(k) : null; pi = n("p"); si = pi != null ? n("s") : null; }
+/* 「그 아래 우리 절」 — 뽑힌 이음(refs)이 있으면 그것, 없으면 칸 글을 「 」 밖 가운뎃점으로 갈라 이름만(본문은 못 이음) */
+function refsOf(d, i) {
+  if (Array.isArray(d.refs) && Array.isArray(d.refs[i])) return d.refs[i];
+  const out = []; let buf = "", dep = 0; const s = (d.cols && d.cols.refs != null ? d.rows[i][d.cols.refs] : "") || "";
+  for (let k = 0; k < s.length; k++) { const c = s[k];
+    if (c === "「") dep++; if (c === "」") dep = Math.max(0, dep - 1);
+    if (!dep && s.startsWith(" · ", k)) { out.push(buf); buf = ""; k += 2; continue; }
+    buf += c; }
+  out.push(buf); return out.map(x => x.trim()).filter(Boolean).map(t => ({ t, id: null, why: "이음 없음" }));
+}
+/* 절 카드 — 본문은 룰 문서 글 그대로(굵게 · 백틱만 풀고 줄바꿈은 그대로). 못 이은 절은 빈 카드가 아니라 그 말로 낸다 */
+function secBody(ref) {
+  const sec = ref.id && RULEBOOK_DOCS.sections ? RULEBOOK_DOCS.sections[ref.id] : null;
+  if (!sec) return `<div class="rb-t">${md(ref.t)}</div><div class="rb-none">이 절의 본문을 못 이었습니다${ref.why ? " — " + esc(ref.why) : ""}</div>`;
+  /* 가리킨 줄(ref.line)이 든 자리를 칠한다 — 칠했으면 true(접힌 덩어리면 펼쳐 둔다) */
+  const hit = s => { let b = md(s); if (!ref.line) return [b, false]; const k = md(ref.line), at = b.indexOf(k);
+    return at < 0 ? [b, false] : [b.slice(0, at) + `<span class="rb-hit">${k}</span>` + b.slice(at + k.length), true]; };
+  /* 덩어리 글을 줄 꼴로 — 「1.」 은 번호 줄, 「-」 는 한 칸 들인 점 줄, 앞이 비어 이어지는 줄은 바로 위 줄에 붙인다(내어쓰기로 글줄이 맞게) */
+  const lines = s => { let on = false; const out = [];
+    let bold = false;   /* 굵게(**)가 여러 줄에 걸치면 줄마다 닫고 다음 줄에서 다시 연다 — 안 그러면 「**」 가 글자로 보인다 */
+    String(s || "").replace(/\s+$/, "").split("\n").forEach(raw => {
+      let t = raw.trim(); if (!t) return;
+      /* 마크다운 표 줄(「| … |」) — 칸으로 갈라 두고 이어진 줄끼리 아래 tables() 가 표 하나로 묶는다 · 「|---|」 칸 줄은 머리 줄 표시만 */
+      if (/^\|.*\|$/.test(t)) {
+        if (/^\|[\s\-:|]+\|$/.test(t)) { const o = out[out.length - 1]; if (o && o.c === "ln-t") o.head = true; return; }
+        out.push({ c: "ln-t", cells: t.slice(1, -1).split("|").map(v => hit(v.trim())[0]), h: hit(t)[1] }); on = on || out[out.length - 1].h; return;
+      }
+      const was = bold; if (((t.match(/\*\*/g) || []).length) % 2) bold = !bold;
+      if (was) t = t.replace(/^([-·]\s|\d+\.\s)?/, m => m + "**");
+      if (bold) t += "**";
+      const [b, h] = hit(t); on = on || h;
+      if (/^\d+\.\s/.test(t)) out.push({ c: "ln-n", b, h });
+      else if (/^[-·]\s/.test(t)) out.push({ c: "ln-d", b: b.replace(/^[-·]\s/, ""), h });
+      else if (/^\s/.test(raw) && out.length) { const o = out[out.length - 1]; o.b += "<br>" + b; o.h = o.h || h; }
+      else out.push({ c: "ln-p", b, h });
+    });
+    return [tables(out), on]; };
+  /* 이어진 표 줄을 표 하나로 — 칸 줄(---) 바로 위 줄이 머리 줄 · 칸 줄이 없으면 전부 칸 줄 */
+  const tables = out => { const res = [];
+    out.forEach(x => {
+      if (x.c !== "ln-t") return res.push(x);
+      const o = res[res.length - 1];
+      if (o && o.c === "ln-tbl") { o.rows.push(x); o.h = o.h || x.h; } else res.push({ c: "ln-tbl", rows: [x], h: x.h });
+    });
+    res.forEach(x => { if (x.c === "ln-tbl") x.b = `<table class="rb-tbl">` +
+      x.rows.map(r => "<tr>" + r.cells.map(v => r.head ? `<th>${v}</th>` : `<td>${v}</td>`).join("") + "</tr>").join("") + `</table>`; });
+    return res; };
+  const plain = out => out.map(x => `<div class="${x.c}">${x.b}</div>`).join("");
+  /* 말씀 인용 · 시각 괄호 · 「두 세션(…)」 은 한 겹 더 흐리게 — 본문 뜻이 먼저 읽히게 */
+  const dim = h => h.replace(/(재권님\s*「[^」]*」[^.。]*?\))|(\((?:\d{1,2}-\d{1,2}|\d{1,2}:\d)[^)]*\))|(두 세션\([^)]*\)[^.。]*)/g, m => `<span class="rb-q">${m}</span>`);
+  /* 번호 줄을 접는다 — 머리(번호 + 첫 굵은 글 · 없으면 「—」 앞)만 보이고 그 아래 글(점 줄 · 이어진 글)은 누르면 펼친다.
+     절에서 첫 번호 줄과 가리킨 줄(ref.line)이 든 번호 줄은 펼쳐 둔다 */
+  let firstOpen = true;
+  const folded = out => { const html = []; let g = null;
+    const close = () => { if (!g) return;
+      html.push(`<details class="rb-it"${g.open ? " open" : ""}><summary><span>${g.head}</span></summary><div class="rb-it-b">${g.kids.join("")}</div></details>`); g = null; };
+    out.forEach(x => {
+      if (x.c === "ln-n") { close();
+        const m = x.b.match(/^(\d+\.\s*)(<strong>[\s\S]*?<\/strong>)?([\s\S]*)$/);
+        let head, rest;
+        if (m && m[2]) { head = m[1] + m[2]; rest = m[3].replace(/^\s*[—-]\s*/, ""); }
+        else { const t = x.b.split(/\s—\s/); head = t[0]; rest = t.slice(1).join(" — "); }
+        g = { head, open: firstOpen || x.h, kids: rest ? [`<div class="ln-p">${dim(rest)}</div>`] : [] }; firstOpen = false;
+      } else if (g && x.c !== "ln-n") { g.kids.push(`<div class="${x.c}">${x.c === "ln-tbl" ? x.b : dim(x.b)}</div>`); g.open = g.open || x.h; }   /* 표는 흐리기를 안 건다 — 칸을 넘어 span 이 걸리면 표가 깨진다 */
+      else html.push(`<div class="${x.c}">${x.b}</div>`);
+    });
+    close(); return html.join(""); };
+  let inner;
+  if (Array.isArray(sec.parts) && sec.parts.length) {
+    /* 덩어리 — 표의 차례(n) 대로 줄 세운다(문서에 적힌 차례가 아니다 · 같은 차례끼리는 문서 차례) · 펼침 먼저, 접힘은 아래에서 머리 낱말을 누르면 열린다
+       (룰 「룰 절은 정해진 덩어리로 쓴다」 표의 「차례」 · 「룰 책에서」 칸 · 재권님 12-08 「정리가 덜 된거같은데」) */
+    const ps = sec.parts.map((p, i) => ({ p, i })).sort((a, b) => ((a.p.n ?? 99) - (b.p.n ?? 99)) || (a.i - b.i)).map(x => x.p);
+    inner = ps.map(p => { const [out, on] = lines(p.text);
+      return p.open ? `<div class="rb-b rb-part">${folded(out)}</div>`
+        : `<details class="rb-fold"${on ? " open" : ""}><summary>${esc(p.kind || "더 보기")}</summary><div class="rb-b rb-part">${plain(out)}</div></details>`; }).join("");
+  } else {
+    /* 못 가른 절 · 덩어리 데이터가 없는 판 — 본문 통째 · 까닭이 있으면 작게 함께 */
+    const [b] = hit(sec.body || "");
+    inner = (sec.partsWhy ? `<div class="rb-h">${esc(sec.partsWhy)}</div>` : "") +
+      (b.trim() ? `<div class="rb-b body">${b}</div>` : `<div class="rb-none">이 절은 제목만 있고 자기 글이 없습니다</div>`);
+  }
+  return `<div class="rb-t">${md(sec.title || ref.t)}</div><div class="rb-h">${esc(sec.file || "")}</div>` + inner +
+    (Array.isArray(sec.children) && sec.children.length ? `<div class="rb-h">아래 절</div><div class="rb-b">${sec.children.map(c => md(c)).join("<br>")}</div>` : "");
+}
+/* 업무 판 — 보드 카드를 읽기만 해 이 갈래에 든 것을 네 칸에. 갈래는 config 의 files · words 로 열 때 짐작하고 저장하지 않는다.
+   CARDS: null = 아직 받는 중 · false = 못 읽음 · 배열 = 받음 */
+let CARDS = null, doneOpen = false;
+const PATH_RE = /[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.*-]+)+|[A-Za-z0-9_-]+\.(?:py|js|html|css|json|md|plist|command)/g;
+const glob = g => new RegExp("^" + g.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$");
+const GUESS = P.filter(p => p.files || p.words).map(p => ({ id: p.id, files: (p.files || []).map(glob), words: p.words || [] }));
+/* 카드 하나의 갈래 id — 제목 · 메모 속 파일 경로가 맞으면 3점 · 제목에 낱말이 있으면 2점 · 가장 높은 갈래(같으면 위 차례) · 없으면 rest */
+function guessOf(t) {
+  const text = String(t.text || ""), files = (text + "\n" + String(t.memo || "")).match(PATH_RE) || [];
+  let best = null, top = 0;
+  GUESS.forEach(g => {
+    let n = 0;
+    files.forEach(f => { if (g.files.some(r => r.test(f) || r.test(f.replace(/^.*?\//, "")))) n += 3; });
+    g.words.forEach(w => { if (text.includes(w)) n += 2; });
+    if (n > top) { top = n; best = g.id; }
+  });
+  return best || (P.find(p => p.rest) || {}).id;
+}
+const old = t => { const at = typeof t.updatedAt === "number" ? t.updatedAt : Date.parse(t.updatedAt || t.createdAt || "");
+  return !isNaN(at) && Date.now() - at > DONE_FOLD_DAYS * 86400000; };
+function cardsOf(p) {
+  const ids = new Set([p.id, ...kids(p.id).map(k => k.id)]);
+  return CARDS.filter(t => ids.has(t._g));
+}
+function boardBody(p, empty) {
+  if (CARDS === null) return empty("보드 카드를 받는 중입니다");
+  if (CARDS === false) return empty("보드 카드를 못 읽었습니다");
+  const list = cardsOf(p);
+  /* 룰 카드 줄 — 이 프로젝트 설명서(config md)의 절을 한 장씩. 아래 갈래가 비면 위 갈래의 것 · 둘 다 비면 「아직 없음」 자리 */
+  const up = p.parent ? P.find(x => x.id === p.parent) : null;
+  const mdOf = x => x && Array.isArray(x.md) && x.md.length ? x.md : null;
+  const paths = mdOf(p) || mdOf(up) || [];
+  const PM = typeof RULEBOOK_DOCS !== "undefined" ? RULEBOOK_DOCS.projectMd : undefined;
+  const name = path => path.replace(/^\.claude\//, "");
+  const rc = (path, x) => `<div class="rcard"><div class="k">${esc(name(path))}</div><div class="t">${md(x.title || "")}</div>` +
+    (x.plain == null ? "" : `<div class="l">${md(x.plain)}</div>`) +
+    `<div class="s">하위 룰 ${x.rules == null ? "못 셈" : x.rules}</div></div>`;
+  const miss = (path, why) => `<div class="rcard"><div class="k">${esc(name(path))}</div><div class="t">${esc(path)}</div><div class="l"><span class="none">${esc(why)}</span></div></div>`;
+  let cards = [], n = 0;
+  paths.forEach(path => {
+    const d = PM && PM[path];
+    if (!d) return cards.push(miss(path, PM ? "룰 책 데이터에 아직 안 뽑힘" : "룰 책 데이터를 못 읽음"));
+    if (!Array.isArray(d.sections)) return cards.push(miss(path, "못 읽음" + (d.why ? " — " + d.why : "")));
+    d.sections.forEach(x => { n++; cards.push(rc(path, x)); });
+  });
+  const rules = `<div class="sec-h">이 프로젝트가 지킬 룰 <span class="c">${n}</span>${paths.length && !mdOf(p) ? ` <span class="c">· ${esc(up.title)} 설명서</span>` : ""}</div>` +
+    (paths.length ? `<div class="rules wheel-stop">${cards.join("")}</div>`
+      /* 미정: 이 프로젝트의 설명서 · 룰 파일이 아직 없다 — 생기면 config md 에 경로를 넣는다 */
+      : `<div class="rules"><div class="rcard todo"><div class="t">이 프로젝트의 설명서 · 룰 — 아직 없음</div><div class="l">설명서가 생기면 이 자리에 이어집니다</div></div></div>`);
+  const last = COLUMNS[COLUMNS.length - 1].id;
+  const lane = col => {
+    const rows = list.filter(t => (t.column || COLUMNS[0].id) === col.id).sort((a, b) => (+b.updatedAt || 0) - (+a.updatedAt || 0));
+    const nOld = col.id === last ? rows.filter(old).length : 0;
+    const shown = col.id === last && !doneOpen ? rows.filter(t => !old(t)) : rows;
+    return `<div class="lane"><div class="lane-head"><span class="lane-title tone-${esc(col.tone)}">${esc(col.label)}</span><span class="lane-count">${rows.length}</span></div>` +
+      (nOld ? `<button type="button" class="lane-old" data-old="1">${doneOpen ? "지난 완료 접기 \u25b4" : `지난 완료 ${nOld}장 \u25b8`}</button>` : "") +
+      (shown.map(t => `<div class="task${col.id === last ? " is-done" : ""}"><div class="task-text">${esc(t.text)}</div>` +
+        `<div class="task-mini">${t.work ? `<span class="mini rule">룰 ${esc(t.work)}</span>` : ""}${t.who ? `<span class="mini">${esc(t.who)}</span>` : ""}</div></div>`).join("") ||
+        (rows.length ? "" : `<div class="lane-empty">카드 없음</div>`)) + `</div>`;
+  };
+  return (p.rest ? "" : rules) + `<div class="sec-h">업무 <span class="c">${list.length}</span></div><div class="lanes">${COLUMNS.map(lane).join("")}</div>`;
+}
+document.getElementById("side").addEventListener("click", e => {
+  const b = e.target.closest("[data-g]"); if (!b) return;
+  if (cur !== b.dataset.g) { pi = null; si = null; }
+  cur = b.dataset.g;
+  try { localStorage.setItem(PICK_KEY, cur); } catch (err) { /* 못 남겨도 화면은 그대로 */ }
+  side(); panel();
+});
+document.getElementById("panel").addEventListener("click", e => {
+  const a = e.target.closest("[data-p]"), b = e.target.closest("[data-s]");
+  if (a) { pi = +a.dataset.p; si = null; panel(); } else if (b) { si = +b.dataset.s; panel(); }
+  else if (e.target.closest("[data-old]")) { doneOpen = !doneOpen; panel(); }
+});
+side(); panel();
+fetch("/api/board/doc/projects").then(r => r.ok ? r.json() : null).then(b => {
+  const pj = b && b.data && Array.isArray(b.data.projects) ? b.data.projects : null;
+  CARDS = pj ? pj.flatMap(p => p.tasks || []).map(t => Object.assign({ _g: guessOf(t) }, t)) : false;
+  panel();
+}).catch(() => { CARDS = false; panel(); });
+</script>
+<script src="../assets/js/main.js"></script>
+<script type="module" src="/company-setup/js/fit.js"></script>
+</body>
+</html>

@@ -12,10 +12,14 @@
    tone : 제목을 감싸는 배지 색 (neutral 회색 · accent 파랑 · warn 주황 · done 초록)
           색 자체는 theme.css 에서 고칩니다 */
 const COLUMNS = [
-  { id: "todo",   label: "할 일",  tone: "neutral" },
-  { id: "doing",  label: "진행중", tone: "accent"  },
-  { id: "review", label: "검수중", tone: "warn"    },
-  { id: "done",   label: "완료",   tone: "done"    }
+  { id: "todo",   label: "할 일",  tone: "neutral",
+    md: [] },
+  { id: "doing",  label: "진행중", tone: "accent" ,
+    md: [] },
+  { id: "review", label: "검수중", tone: "warn"   ,
+    md: [] },
+  { id: "done",   label: "완료",   tone: "done"   ,
+    md: [] }
 ];
 /* 「검수중」 은 2026-09-30 지시로 넣었습니다 — "완료 앞에 검수라고 하나 더",
    그 뒤 "검수중 창하나만 더 넣고하면 댈듯" 으로 이름이 정해졌습니다.
@@ -34,10 +38,14 @@ const COLUMNS = [
    색은 theme.css 에 정의된 값을 가져다 씁니다 (색 자체는 theme.css 에서 고치세요) */
 const CATEGORIES = [
   { id: "3d-modeling",     label: "3D Modeling",       color: "var(--pj-cat-3d)" },
-  { id: "ai-work",         label: "AI Work",           color: "var(--pj-cat-ai)" },
-  { id: "web-interactive", label: "Web · Interactive", color: "var(--pj-cat-web)" },
-  { id: "branding",        label: "Branding",          color: "var(--pj-cat-branding)" },
-  { id: "etc",             label: "기타",               color: "var(--pj-cat-etc)" }
+  { id: "ai-work",         label: "AI Work",           color: "var(--pj-cat-ai)",
+    md: [] },
+  { id: "web-interactive", label: "Web · Interactive", color: "var(--pj-cat-web)",
+    md: [] },
+  { id: "branding",        label: "Branding",          color: "var(--pj-cat-branding)",
+    md: [] },
+  { id: "etc",             label: "기타",               color: "var(--pj-cat-etc)",
+    md: [] }
 ];
 
 /* 업무 분류 — 카드 맨 위의 **글자 없는 색 막대**로 나옵니다 (2026-09-30 지시)
@@ -94,13 +102,19 @@ const TODO_TEMPLATE = [
   "최종 납품"
 ];
 
+/* 지난 완료 접기 (일) — 완료 칸에서 이 날수 넘게 안 고친 카드는 접어 둔다 · 보드(projects/index.html)와 룰 책(playbook/index.html)이 함께 읽는다 */
+const DONE_FOLD_DAYS = 7;
+
 /* 마감 임박 기준 (일) — 이 안에 들면 주황색으로 표시됩니다 */
 const DUE_SOON_DAYS = 7;
 
-/* 룰 책 — 왼쪽 프로젝트 갈래(카테고리) 나무 (2026-12-04 재권님 「우선 페이지랑 카토고리만 먼저 만들라고해」 · projects/rules.html 이 읽는다)
+/* 룰 책 — 왼쪽 프로젝트 갈래(카테고리) 나무 (2026-12-04 재권님 「우선 페이지랑 카토고리만 먼저 만들라고해」 · playbook/index.html 이 읽는다)
    이름 · 차례는 재권님이 정하신 그대로다(개념정의 시안 temp/개념정의-룰책보드.html · 12-03 「응 이렇게 해줘」) — 바꿀 일은 재권님께 여쭌다.
-   parent 가 있으면 그 갈래의 아래 줄이다. id 는 뒤 카드(업무 카드 잇기)가 열쇠로 쓴다 — 바꾸면 잇기가 끊긴다.
-   어느 업무 · 룰이 어느 갈래에 드는지(경로 · 낱말)는 아직 여기 없다 — 뒤 카드 몫. */
+   parent 가 있으면 그 갈래의 아래 줄이다. id 는 업무 카드 잇기가 열쇠로 쓴다 — 바꾸면 잇기가 끊긴다.
+   files · words 는 보드 카드를 이 갈래로 짐작하는 규칙이다 — 카드 제목 · 메모에 든 파일 경로가 files 에 맞으면 3점, 제목에 words 낱말이 있으면 2점,
+   가장 높은 갈래 하나에 든다(같으면 위 차례). 아무 데도 안 맞으면 「프로젝트 못 가름」(rest). 셈은 playbook/index.html 이 열 때 하고 저장하지 않는다.
+   md 는 그 프로젝트의 설명서 · 룰 파일 자리다 — 룰 카드 줄이 이 파일들의 절을 한 장씩 보인다(절은 룰 책 데이터 projectMd 가 뽑아 준다).
+   빈 배열이면 화면에 「아직 없음」 자리로 보이고, 아래 갈래가 비면 위 갈래의 것을 보인다. 설명서가 생기면 경로를 여기 넣기만 하면 이어진다. */
 const RULEBOOK_PROJECTS = [
   { id: "base",        parent: null,   title: "총칙" },   /* 전체의 가장 기본 md 가 드는 곳(재권님 12-04 11:2x 「홈페이지 로그인 위로 하나 더」 · 이름은 재권님 「니가정해」 → 개념정의가 정함) */
   /* 총칙 아래 기둥 넷 — 차례는 재권님이 정하신 그대로(12-04 토론 창 「총칙 아래 첫 갈래가 보고」 · 틀은 「틀부터 만들어서 넣어」).
@@ -111,26 +125,83 @@ const RULEBOOK_PROJECTS = [
   { id: "base-plan",   parent: "base", title: "기획",      doc: null },
   { id: "base-org",    parent: "base", title: "조직도",    doc: "총칙 — 조직도" },
   { id: "base-ref",    parent: "base", title: "참고",      doc: "총칙 — 참고 · 더김장철 업무 가이드라인 · 더김장철 하네스" },
-  { id: "login",      parent: null,   title: "홈페이지 로그인" },
-  { id: "hold",        parent: null,   title: "Holdings" },
-  { id: "hold-home",   parent: "hold", title: "홈 — 차트 · 순위 · 지도" },
-  { id: "hold-stock",  parent: "hold", title: "종목 · 모달" },
-  { id: "hold-daily",  parent: "hold", title: "데일리 분석" },
-  { id: "hold-news",   parent: "hold", title: "종목 뉴스 · 공시" },
-  { id: "hold-review", parent: "hold", title: "주식 회고" },
-  { id: "ins",         parent: null,   title: "Insight" },
-  { id: "ins-strat",   parent: "ins",  title: "투자전략 · 단타 판" },
-  { id: "ins-market",  parent: "ins",  title: "시황" },
-  { id: "ins-news",    parent: "ins",  title: "뉴스 분석" },
-  { id: "ins-ind",     parent: "ins",  title: "산업 분석" },
-  { id: "ins-stock",   parent: "ins",  title: "종목분석 · 리포트" },
-  { id: "home",        parent: null,   title: "첫 화면 — KJC 메인" },
-  { id: "proj",        parent: null,   title: "Projects 보드" },
-  { id: "api",         parent: null,   title: "API 보드" },
-  { id: "dbg",         parent: null,   title: "Debugging" },
-  { id: "aiw",         parent: null,   title: "AI Work" },
-  { id: "srv",         parent: null,   title: "서버 — 받기 · 알림" },
-  { id: "tool",        parent: null,   title: "도구 · 훅 · 룰" },
+  { id: "login",      parent: null,   title: "홈페이지 로그인",
+    files: ["tools/thekjc-front/*"],
+    words: ["로그인", "앞문", "Cloudflare", "Access", "가비아", "외부접속", "터널", "thekjc.co.kr"],
+    md: [] },
+  { id: "hold",        parent: null,   title: "Holdings",
+    md: ["holdings/CLAUDE.md", ".claude/playbook/홀딩스.md"] },
+  { id: "hold-home",   parent: "hold", title: "홈 — 차트 · 순위 · 지도",
+    files: ["holdings/index.html", "holdings/js/home*", "holdings/css/home*", "holdings/js/chart*", "holdings/js/index-*", "holdings/js/fear*"],
+    words: ["홈", "큰 차트", "순위", "지도", "지수 띠", "차트"],
+    md: [] },
+  { id: "hold-stock",  parent: "hold", title: "종목 · 모달",
+    files: ["holdings/stock.html", "holdings/js/components/*", "holdings/css/modal*"],
+    words: ["모달", "종목 화면", "종목 창"],
+    md: [] },
+  { id: "hold-daily",  parent: "hold", title: "데일리 분석",
+    files: ["holdings/daily*", "holdings/js/daily*", "holdings/css/daily*"],
+    words: ["데일리"],
+    md: [] },
+  { id: "hold-news",   parent: "hold", title: "종목 뉴스 · 공시",
+    files: ["holdings/news*", "holdings/js/news*"],
+    words: ["공시", "종목 뉴스"],
+    md: [] },
+  { id: "hold-review", parent: "hold", title: "주식 회고",
+    files: ["holdings/review*", "holdings/js/review*"],
+    words: ["회고", "매매일지"],
+    md: [] },
+  { id: "ins",         parent: null,   title: "Insight",
+    md: [] },
+  { id: "ins-strat",   parent: "ins",  title: "투자전략 · 단타 판",
+    files: ["company-setup/strategy*", "company-setup/js/strategy*", "company-setup/css/strategy*", "*dt30*"],
+    words: ["단타", "투자전략", "칩", "조합", "매수", "매도", "승률"],
+    md: [] },
+  { id: "ins-market",  parent: "ins",  title: "시황",
+    files: ["company-setup/market*", "company-setup/js/market*"],
+    words: ["시황", "거시", "대외"],
+    md: [] },
+  { id: "ins-news",    parent: "ins",  title: "뉴스 분석",
+    files: ["company-setup/news*", "company-setup/js/news*", "company-setup/tools/*"],
+    words: ["뉴스", "이슈", "영상", "유튜브"],
+    md: [] },
+  { id: "ins-ind",     parent: "ins",  title: "산업 분석",
+    files: ["company-setup/industry*", "company-setup/js/industry*"],
+    words: ["산업"],
+    md: [] },
+  { id: "ins-stock",   parent: "ins",  title: "종목분석 · 리포트",
+    files: ["company-setup/analysis*", "company-setup/report*", "company-setup/stock-report*", "company-setup/js/report*", "company-setup/js/analysis*"],
+    words: ["종목분석", "리포트"],
+    md: [] },
+  { id: "home",        parent: null,   title: "첫 화면 — KJC 메인",
+    files: ["index.html", "category/*", "assets/*", "partials/*", "data/categories.json", "data/works.json", "about.html", "services.html", "contact.html"],
+    words: ["첫 화면", "메뉴", "nav", "카테고리"],
+    md: [] },
+  { id: "proj",        parent: null,   title: "Projects 보드",
+    files: ["projects/*", "playbook/*", "tools/board-*", "holdings/server/docstore.py"],
+    words: ["보드", "카드", "현황판"],
+    md: [] },
+  { id: "api",         parent: null,   title: "API 보드",
+    files: ["api-board/*"],
+    words: ["API 보드"],
+    md: [] },
+  { id: "dbg",         parent: null,   title: "Debugging",
+    files: ["debugging/*"],
+    words: ["Debugging"],
+    md: [] },
+  { id: "aiw",         parent: null,   title: "AI Work",
+    files: ["ai-work/*"],
+    words: ["AI Work"],
+    md: [] },
+  { id: "srv",         parent: null,   title: "서버 — 받기 · 알림",
+    files: ["holdings/server/*", "launchd/*"],
+    words: ["서버", "KIS", "텔레그램", "알림", "재시작", "8765", "8764"],
+    md: [] },
+  { id: "tool",        parent: null,   title: "도구 · 훅 · 룰",
+    files: ["tools/*", ".claude/*", ".githooks/*", "CLAUDE.md", "holdings/CLAUDE.md"],
+    words: ["훅", "룰", "도구", "검사", "문서"],
+    md: [] },
+  { id: "rest",        parent: null,   title: "프로젝트 못 가름", rest: true },
   /* 맨 아래 — 룰이 아니라 룰을 만들 때 대 본 문서(재권님 12-08 09:40 「룰책 맨 하위에 참고 라고 만들고 거기에 이거 넣어놔」).
      목록은 data/rulebook-refs.json 한 곳 → RULEBOOK_DOCS.referenceDocs 로 뽑혀 온다. 여기 베끼지 않는다. */
   { id: "ref",         parent: null,   title: "참고",  refs: true }
