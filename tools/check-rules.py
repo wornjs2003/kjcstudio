@@ -402,10 +402,14 @@ def c_doc_head():
         if "**머리**" not in t:
             hits.append(f + " — 「**머리**」 없음")
             continue
-        miss = [k for k in ("상태", "만든 날", "드는 길", "요약") if ("- **%s** —" % k) not in t]
-        if miss and not ("- **한 줄** —" in t and "요약" in miss and len(miss) <= 3):
+        h = t[t.index("**머리**"):]
+        h = h[:re.search(r"\n(#|\*\*[^머])|\Z", h[8:]).start() + 8]   # 머리 칸만 본다 — 본문 예시 줄로 지나가지 않게(qa 시뮬 12-09)
+        miss = [k for k in ("상태", "만든 날", "드는 길", "요약") if ("- **%s** —" % k) not in h]
+        if "- **한 줄** —" in h:                  # 업무 꼴 — 상태 · 드는 길은 꼭 · 만든 날 · 요약은 한 줄이 대신(qa 시뮬 12-09 헛통과 (가)(나))
+            miss = [k for k in miss if k in ("상태", "드는 길")]
+        if miss:
             hits.append(f + " — 칸 없음: " + " · ".join(miss))
-        m = re.search(r"- \*\*상태\*\* — (.+)", t)
+        m = re.search(r"- \*\*상태\*\* — (.+)", h)
         if m and not m.group(1).startswith(("살아 있음", "옮기는 중", "걷을 것")):
             hits.append(f + " — 상태 값이 셋 밖: " + m.group(1)[:30])
     return "룰 파일 머리 칸 · 상태", len(files), hits, LOOK, (지시, "「룰 파일 머리」 · 묶음 ⑧ 「응」 (2026-12-09)")

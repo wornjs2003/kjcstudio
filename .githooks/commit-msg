@@ -4,13 +4,13 @@
 # 커밋 메시지에 「지도: …」 줄(바뀔 것 없음 · 룰팀에 알림)을 둔다 — 「어긋나면 누가 이기나」 4번 · 묶음 ⑧ 둘째 장치
 # (재권님 「응」 2026-12-09 15:05). 처음은 알리기만 — 커밋을 막지 않는다(종료 0). 막기는 하루 걸린 수를 잰 뒤 여쭌다.
 #
-# 세는 경로는 아래 한 곳 · 합치기를 풀고 닫는 커밋(MERGE_HEAD 있음)은 안 센다 · 짝 커밋은 원 커밋 메시지를 따라가 지도 줄이 함께 간다.
+# 세는 경로는 아래 한 곳 · 합치기를 풀고 닫는 커밋(MERGE_HEAD 있음)은 안 센다 · 짝 커밋(cherry-pick)에는 git 이 이 훅을 안 부른다 — 원 커밋에서 이미 셌다(qa 시뮬 12-09).
 # 걸린 것은 logs/map-gate.log 에 한 줄(하루 셈용).
 
 MSG_FILE="$1"
 [ -f "$(git rev-parse --git-path MERGE_HEAD)" ] && exit 0
 
-FILES=$(git diff --cached --name-only 2>/dev/null)
+FILES=$(git -c core.quotepath=false diff --cached --name-only 2>/dev/null)   # 한글 경로가 따옴표로 안 나오게 고정(qa 시뮬 12-09)
 [ -z "$FILES" ] && exit 0
 
 HIT=$(printf '%s\n' "$FILES" | grep -E '^(\.claude/(rules|work|playbook|commands)/|tools/|\.githooks/|holdings/server/|launchd/)' | head -5)
@@ -18,7 +18,7 @@ HIT=$(printf '%s\n' "$FILES" | grep -E '^(\.claude/(rules|work|playbook|commands
 
 printf '%s\n' "$FILES" | grep -qxE 'CLAUDE\.md|docs/지금\.md' && exit 0
 grep -q '^지도:' "$MSG_FILE" 2>/dev/null && exit 0
-grep -q '지도: ' "$MSG_FILE" 2>/dev/null && exit 0
+grep -qE '지도: (바뀔 것 없음|룰팀에 알림)' "$MSG_FILE" 2>/dev/null && exit 0   # 줄 가운데는 두 꼴만 — 「루트 지도: 안 봄」 헛통과 막음(qa 시뮬 12-09)
 
 ROOT=$(git rev-parse --show-toplevel)
 mkdir -p "$ROOT/logs" 2>/dev/null
