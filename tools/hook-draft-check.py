@@ -16,6 +16,10 @@
 `KJC_DRAFT_HOOK=block|look|off` · 기본 look(알리기만 — 사람 화면에만 보임). 걸린 것은 logs/draft-check.log 에 한 줄.
 block 이어도 **재권님 말씀으로 시작한 턴만 막는다** — 세션 메시지 · 작업 알림으로 시작한 턴은 알리기만(재권님 「가」 12-08 18:2x · 17:42 물음).
 못 보는 것 — 초안 검사를 돌린 글과 실제로 낸 글이 같은지 · 도구 사이 중간 안내(그것은 hook-korean-early.py).
+
+**글을 잰다 · 돌렸나를 세지 않는다** — 안 돌린 긴 답도 이 자리에서 초안 검사 여섯 갈래(answer-check.checks — 셈 한 곳)로 재서
+걸린 것이 없으면 조용히 지나가고 · 걸렸을 때만 걸린 줄을 들어 막는다. 「돌렸나」 만 세면 깨끗한 글도 막혀 같은 답이 두 번 나간다.
+기록 줄 끝 칸 — 깨끗 · 걸림 N · 못 잼 · 다름(잰 초안과 낸 글이 다름).
 """
 import importlib.util
 import json
@@ -105,15 +109,26 @@ def jaekwon_turn(lines, k):
     return False
 
 
+def hits_of(last):
+    """낸 글을 초안 검사 여섯 갈래로 잰 걸린 줄 목록 — 「못 잼」 줄은 뺀다(못 잰 것으로 막지 않는다) · 도구를 못 부르면 None."""
+    try:
+        spec = importlib.util.spec_from_file_location("answer_check", os.path.join(HERE, "answer-check.py"))
+        ac = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ac)
+        return [(lab, x) for lab, xs in ac.checks(last) for x in xs if not x.startswith("못 잼")]
+    except Exception:
+        return None
+
+
 def needs_check(last):
     return len((last or "").strip()) >= MIN_CHARS
 
 
-def log(path, n):
+def log(path, n, what="안 돌림"):
     try:
         os.makedirs(os.path.dirname(LOG), exist_ok=True)
         with open(LOG, "a", encoding="utf-8") as f:
-            f.write("%s\t%s\t%s\t%d\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), os.getcwd(), os.path.basename(path or "-"), n))
+            f.write("%s\t%s\t%s\t%d\t%s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), os.getcwd(), os.path.basename(path or "-"), n, what))
     except OSError:
         pass
 
@@ -139,7 +154,7 @@ def main():
         ds = drafts(lines, k)
         if not ds or same_as_draft(last, ds):
             return 0                              # 초안을 못 뽑았으면(파일로 넘김 등) 지나간다
-        log(path, -len(last.strip()))
+        log(path, -len(last.strip()), "다름")
         reason = ("초안 검사를 돌린 글과 실제로 낸 글이 다릅니다 — 잰 초안을 그대로 내십시오(다른 말로 옮겨 쓰면 검사가 빈다 · 12-08 17:49 한국어 초안을 재고 영어로 낸 일). "
                   "방금 글은 다시 쓰지 말고, 걸린 것이 있으면 그 줄만 고쳐 끝줄과 함께 냅니다.")
         if block:
@@ -147,10 +162,16 @@ def main():
         else:
             print(json.dumps({"systemMessage": reason}, ensure_ascii=False))
         return 0
-    log(path, len(last.strip()))
-    reason = ("초안 검사 없이 재권님께 가는 긴 답을 냈습니다 — CLAUDE.md 「재권님께 여쭙는 글은 읽기 쉽게」 6번(내기 전에 초안을 잰다). "
-              "방금 글을 다시 쓰지 말고 `python3 tools/answer-check.py` 로 재 보십시오 — 걸린 것이 없으면 끝줄 한 줄만, 걸렸으면 걸린 줄만 고쳐 냅니다. "
-              "다음 답부터는 내기 전에 먼저 돌립니다.")
+    hits = hits_of(last)
+    if hits is not None and not hits:
+        log(path, len(last.strip()), "깨끗")
+        return 0                                  # 안 돌렸어도 글이 깨끗하면 막지 않는다 — 막으면 같은 답이 두 번 나간다
+    log(path, len(last.strip()), "걸림 %d" % len(hits) if hits else "못 잼")
+    listed = " / ".join("%s — %s" % (lab, x) for lab, x in (hits or [])[:4])
+    reason = ("초안 검사 없이 낸 답에 걸린 줄이 있습니다 — CLAUDE.md 「재권님께 여쭙는 글은 읽기 쉽게」 6번(내기 전에 초안을 잰다)" +
+              (" · 걸린 것: " + listed if listed else "") + ". "
+              "방금 글을 통째로 다시 쓰지 말고 걸린 줄만 고쳐 끝줄과 함께 냅니다. "
+              "다음 답부터는 내기 전에 `python3 tools/answer-check.py` 로 먼저 잽니다.")
     if block:
         print(json.dumps({"decision": "block", "reason": _retry.add(reason) if _retry and hasattr(_retry, "add") else reason}, ensure_ascii=False))
     else:
