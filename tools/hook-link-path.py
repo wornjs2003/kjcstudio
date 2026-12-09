@@ -160,6 +160,8 @@ def no_answer_cell(text):
     t = text or ""
     if "답 칸" in t:
         return []
+    if re.search(r"고쳤습니다|고친 뒤|고친 자리|고친 화면|바꿨습니다|바꾼 뒤", t) and not re.search(r"물음:|그림으로 답", t):
+        return []                                 # 화면을 고친 그림 — 세 줄 대상이 아니다(qa 재생 12-09 헛알림 2/2) · 고친 말 없이 그림만 드린 답은 그대로 센다
     # 룰 문안 보기 · qa 검수 · 보드 그림은 물음에 답하는 그림이 아니다(qa 재생 12-09 — 사흘 51 → 33 · 남은 헛걸림이 개념정의- · 개발3- 이름) — 이름으로 뺀다
     return [u for u in PIC_URL.findall(t) if not re.search(r"문안|%EB%AC%B8%EC%95%88|/temp/(?:qa|개념정의|개발3|%EA%B0%9C%EB%85%90%EC%A0%95%EC%9D%98|%EA%B0%9C%EB%B0%9C3)-", u)]
 
