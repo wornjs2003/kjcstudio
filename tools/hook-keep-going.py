@@ -137,6 +137,26 @@ def mine(bc, t, who):
     return short(bc.who_of(t) or "") == who
 
 
+LOOP_LINE = re.compile(r"끝의 정의 대조 — \s*(\d+)\s*중\s*(\d+)(?:\s*·\s*못 잼\s*(\d+))?")
+LOOP_MAX = 3                                     # 다시 돌기 문턱 — 「지시받은 일은 끝의 정의를 다 채우고 다 잰 뒤에 끝난다」 2번
+UNTIL = re.compile(r"해결될 때까지")
+
+
+def loop_state(memo):
+    """끝의 정의 대조 줄로 본 상태 — None(줄 없음 · 다 참) · ("덜", 덜 찬 줄 수) · ("막힘", 덜 찬 줄 수 — 세 번 넘음 · 「해결될 때까지」 아님)."""
+    rows = [m for m in (LOOP_LINE.search(l) for l in (memo or "").splitlines()) if m]
+    if not rows:
+        return None
+    last = rows[-1]
+    full = int(last.group(1)) >= int(last.group(2)) and not int(last.group(3) or 0)
+    if full:
+        return None
+    n = sum(1 for m in rows if int(m.group(1)) < int(m.group(2)) or int(m.group(3) or 0))
+    if n > LOOP_MAX and not UNTIL.search(memo):
+        return ("막힘", n)
+    return ("덜", n)
+
+
 def left_cards(bc, doc, who):
     """이어 갈 카드 이름들 — doing(기다림 아님) · 다음 업무 카드(next_cards) · 앞 일이 끝난 todo."""
     out = []
@@ -149,6 +169,9 @@ def left_cards(bc, doc, who):
             out.append(("todo · 앞 일 끝남", t.get("text", "")[:50]))
         elif col == "doing" and not WAIT.search(ll):
             out.append(("doing", t.get("text", "")[:50]))
+        elif col in ("doing", "review") and loop_state(t.get("memo") or ""):
+            st, n = loop_state(t.get("memo") or "")
+            out.append(("끝의 정의 덜 참 · %d번째" % n if st == "덜" else "막힘 보고 — 세 번 돌아도 덜 참", t.get("text", "")[:50]))
     seen = {x[1] for x in out}
     out += [("다음 카드 · " + c, n) for c, n in next_cards(bc, doc, who, cards) if n not in seen]
     return sorted(out, key=lambda x: x[0] != "doing")

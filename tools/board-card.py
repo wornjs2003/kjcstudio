@@ -23,6 +23,7 @@
                                                                            현황판이 쉬는 세션을 「진행 예정 — <무엇> 뒤」 로 보인다
     python3 tools/board-card.py "<카드 제목 일부>" --measuring "<포트> ~<끝 시각>"      재는 중 — 「HH:MM 측정 중: 8765 · 8764 ~15:20」 (2026-11-23)
     python3 tools/board-card.py "<카드 제목 일부>" --done-when "<세 문장>"           끝의 정의 — 「HH:MM 끝의 정의: …」 (「일은 셋으로 가른다」 3번 · 2026-12-08)
+    python3 tools/board-card.py "<카드 제목 일부>" --done-check "<채운 수> 중 <전체 수> · 못 잼 <수> · <남은 몫>"   끝의 정의 대조 — 「HH:MM 끝의 정의 대조 — …」 (「지시받은 일은 끝의 정의를 다 채우고 다 잰 뒤에 끝난다」 1번 · 2026-12-09)
     python3 tools/board-card.py "<카드 제목 일부>" --kind 가|나|다                   일 갈래 칸(kind) — 묻지 않음 · 하고 보인다 · 먼저 묻는다
     python3 tools/board-card.py "<카드 제목 일부>" --work <업무>                     업무 칸 — .claude/work/<업무>.md · 진행으로 두면 훅이 그 업무 룰을 넣는다
     python3 tools/board-card.py "<카드 제목 일부>" --ask "<물음>" --check "<명령>"   손일 물음에 「됐나 재는 명령」(읽기만 · 됐으면 종료 0)
@@ -794,7 +795,7 @@ def cmd_merged(dry):
 
 KNOWN_FLAGS = {"--force", "--label", "--help", "--mine", "--gate", "--measuring-list", "--commit", "--merged", "--dry", "--new",
                "--todo", "--measured", "--ask", "--answer", "--after", "--measuring", "--sub", "--rank", "--tag", "--title",
-               "--assign", "--done", "--doing", "--review", "--done-when", "--kind", "--revert", "--check", "--check-run", "--work", "--show"}
+               "--assign", "--done", "--doing", "--review", "--done-when", "--done-check", "--kind", "--revert", "--check", "--check-run", "--work", "--show"}
 KINDS = ("가", "나", "다")   # 「일은 셋으로 가른다」 — 묻지 않음 · 하고 보인다 · 먼저 묻는다
 
 
@@ -868,7 +869,7 @@ def main(argv):
             sys.exit("--measured 는 메모 줄과 따로 적으십시오")
         line = "측정 끝"
     for flag, head in (("--ask", "묻는 중: "), ("--answer", "답: "), ("--after", "뒤에 진행: "), ("--measuring", "측정 중: "),
-                       ("--done-when", "끝의 정의: "), ("--revert", "되돌려: ")):
+                       ("--done-when", "끝의 정의: "), ("--done-check", "끝의 정의 대조 — "), ("--revert", "되돌려: ")):
         if flag in argv:
             i = argv.index(flag)
             v = (argv[i + 1] if i + 1 < len(argv) else "").strip()
