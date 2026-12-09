@@ -509,7 +509,7 @@ Cloudflare 는 origin 의 `Cache-Control` 이 그 설정보다 **짧으면 덮�
 허락의 주인은 재권님이다 — 2026-10-14 에 「검수되면 서비스에 올린다」 로 **미리 주신 지시**라 그 자리에서 묻지 않는다.
 
     (KJCStudio) git cherry-pick -x <staging 해시 …> ; git push -q origin main      옮길 커밋만 짝으로 — staging 통째 받기(ff · merge)는 쓰지 않는다
-        staging 에는 홀딩 · 검수 대기 커밋이 늘 있어 staging 은 main 의 조상이 아니다(`git merge-base --is-ancestor staging main` 거짓 · 12-09 잼) — ff 는 실패하고 merge 는 홀딩까지 싣는다
+        main 에 자기 커밋(룰팀 직행 · 앞서 옮긴 짝)이 있는 날은 ff 가 실패하고, 없는 날은 ff · merge 가 지나가며 staging 의 홀딩 · 검수 대기 커밋까지 싣는다(qa 시뮬 12-09 — 실패보다 「실림」 이 위험)
         충돌(종료 1)이면 `git cherry-pick --abort` 로 멈추고 그 세션에 「main 받고 다시」 를 청한다(업무 합치기와옮기기 「한 단계씩」)
     (KJCStudio) KJC_MAIN_OK=1 ./service-deploy.command                    옮기기 · 서버 코드면 8764 재시작까지
     서버 코드면 8765 도 함께 바로 — 그 전에 「재시작은 커밋 안 된 코드도 로드한다」 의 둘: git status --porcelain holdings/server/ 가 비었나 · py_compile
