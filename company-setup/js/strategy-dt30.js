@@ -2088,3 +2088,12 @@ const host0 = document.getElementById('dt-host');
 if (host0) mountDt30(host0);
 // 지표 표(색 짙기 기준)를 다 읽으면 한 번 다시 그림 — 첫 그리기가 먼저 끝나 거래 비율 글씨 색이 빠지는 것을 막음(11-23)
 toneReady.then(() => { if (root && st.data) paint(st.data); }).catch(() => { /* 못 읽으면 색 없이 그대로 */ });
+// 검증 도구 엿보기 — 읽기만(화면 · 셈 · 저장 안 바뀜). company-setup/tools/check-dt30-board.py 가 단추를 누를 때마다 지금 셈 칸 · 화면이 쓰는 차례를 읽는다
+//   (2026-12-09 재권님 「단타수정할때마다 검증이 안되고 올라오는데 … 버튼들 다 눌러보고 값들이 정확히 들어오는지 대조해봐야해」 → 「만들어」) · 12-08 부터 저장 안 한 고침을 브라우저에 안 남겨 밖에서 읽을 길이 이것뿐
+window.__dt30probe = {
+  state() {
+    const d = curD(), br = BRx(d) || {}, code = (x) => (x && typeof x === 'object' ? x.code : x);
+    return { day: d ? d.day : null, set: { ...(st.set || {}) }, chip: chipSave(), dirty: !!st.setDirty, busy: !!PV.busy, preview: !!pvUse(d),
+      order: (br.order || []).map(code), full: (br.full || []).map(code) };
+  },
+};

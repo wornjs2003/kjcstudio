@@ -1,0 +1,234 @@
+#!/usr/bin/env python3
+# 우리말 이름: 단타 판 검증 도구
+"""단타 판 검증 — 투자전략 단타 판의 단추 · 수치 칸을 다 눌러 보고, 누를 때마다 화면 차례가 셈 한 벌 · 서버 판과 맞는지 대 본다.
+
+재권님 말씀 — 「단타수정할때마다 검증이 안되고 올라오는데 시황분석한테 이거 검증하는거 만들라고해. 버튼들 다 눌러보고 값들이 정확히
+들어오는지 대조해봐야해」(2026-12-09 15:2x · 작업우선순위 창) → 「에그로 검증도 되나?」 → 「만들어」(18:3x · 시황분석 창).
+
+    python3 company-setup/tools/check-dt30-board.py                 8771(이 폴더 서버) · 화면이 고른 날
+    python3 company-setup/tools/check-dt30-board.py --port 8767     중간서버(검수) · --day 20261208 그 날 판
+    python3 company-setup/tools/check-dt30-board.py --out <폴더>    결과를 남길 곳(기본 temp/)
+
+돌리는 길 — 에고 브라우저(`ego-browser nodejs`)에 화면을 열고 그 안에서 잰다. 쓰기(PUT · POST)는 화면의 fetch · XHR 를 막아 저장하지 않는다
+(막은 수를 결과에 적는다 · 저장 안 한 고침은 새로고침하면 사라진다 — 12-08 화면 동작).
+
+재는 것 — 셋
+  ① 바탕 대조 — 저장값 그대로일 때 화면 차례(엿보기 `window.__dt30probe`)가 서버 판 `meta.buyRule.order` 와 같은가
+  ② 단추마다 — 셈 칸 줄(#dt-pnl)의 단추 · 체크 칸을 하나씩 누르고, 수치 칸은 지금 값 + 1 을 넣어 본다. 누른 뒤
+     화면이 쓰는 셈 칸으로 셈 한 벌(holdings/js/dt30-calc.js)을 새로 불러 돌린 차례와 화면 차례가 같은가 · 셈 칸이 정말 바뀌었나
+  ③ 화면 줄 — 화면 차례의 종목이 다 판 줄(`td[data-co]`)에 보이는가
+  누를 것은 화면에서 센다(목록을 박지 않는다) · 저장 단추(data-setsave)는 안 누른다
+
+판정 — 통과 · 걸림 · 못 잼 셋. 셈 한 벌이 못 하는 갈래(out.unsupported) · 그날 산 것 0 · 화면이 안 뜸은 「못 잼」 이다(0 으로 안 냄).
+종료 0 다 통과 · 1 걸림 있음 · 2 못 잼만 있거나 못 엶.
+
+결과 — <out>/시황분석-dt30검증-<시각>.json · .md(사람이 읽는 표).
+"""
+import argparse
+import datetime
+import json
+import os
+import subprocess
+import sys
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+SETTLE_MS = 800          # 화면이 이만큼 안 바뀌면 다 그린 것으로 본다(그리기 박자 · 서버 주기 아님)
+STEP_WAIT_MS = 20000     # 한 단추 뒤 기다리는 끝
+OPEN_WAIT_MS = 90000     # 처음 판 줄이 그려지기까지(판이 커서 수십 초 — 12-09 18:10 잼)
+
+JS = r"""
+const P = __ARGS__;
+const task = await taskSpace("단타 판 검증 " + new Date().toISOString().slice(11, 19));
+const page = task.page("p1");
+const out = { port: P.port, day: P.day, at: new Date().toISOString(), open: null, writesBlocked: 0, base: null, steps: [], domCheck: null };
+// 화면 열기 — 쓰기 막기 · 엿보기 · 판 줄 · (날을 주면) 그 날까지. 셈 칸을 바꾼 단추 뒤에도 이것으로 저장값 화면으로 되돌린다(저장 안 한 고침은 새로고침하면 사라짐 · 12-08)
+let LS = null;   // 처음 연 때 이 브라우저 저장값(보는 달 · 펼침 등) — 단추가 바꿔 남긴 것을 되돌릴 때 씀
+const boot = async () => {
+  await page.goto(`http://localhost:${P.port}/company-setup/strategy.html#dt`, { timeout: 60000 });
+  if (LS === null) LS = await page.evaluate(() => JSON.stringify({ ...localStorage }));
+  else if (await page.evaluate((ls) => { if (JSON.stringify({ ...localStorage }) === ls) return false; localStorage.clear(); for (const [k, v] of Object.entries(JSON.parse(ls))) localStorage.setItem(k, v); return true; }, LS))
+    await page.goto(`http://localhost:${P.port}/company-setup/strategy.html#dt`, { timeout: 60000 });
+  await page.evaluate(() => {
+    window.__dt30blocked = 0;
+    const f0 = window.fetch.bind(window);
+    window.fetch = (u, o) => { const m = String((o && o.method) || "GET").toUpperCase(); if (m !== "GET" && m !== "HEAD") { window.__dt30blocked++; return Promise.reject(new Error("검증 중 — 쓰기 막음")); } return f0(u, o); };
+    const s0 = XMLHttpRequest.prototype.send, o0 = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function (m, ...a) { this.__m = String(m).toUpperCase(); return o0.call(this, m, ...a); };
+    XMLHttpRequest.prototype.send = function (...a) { if (this.__m && this.__m !== "GET" && this.__m !== "HEAD") { window.__dt30blocked++; return; } return s0.apply(this, a); };
+    navigator.sendBeacon = () => { window.__dt30blocked++; return false; };
+  });
+  const ok = await page.waitForFunction(() => window.__dt30probe && document.querySelectorAll("#dt-host td[data-co]").length > 0 && !window.__dt30probe.state().busy,
+    undefined, { timeout: P.openWait }).then(() => true).catch(() => false);
+  if (!ok) return "못 엶 — 엿보기 · 판 줄이 안 뜸(화면 코드가 이 서버에 아직 없거나 판이 비었음)";
+  if (P.day) {   // 그 날로 가기 — 날 단추를 누름(화면이 고르는 길 그대로)
+    const went = await page.evaluate((day) => { const b = document.querySelector(`#dt-host [data-day="${day}"]`); if (b) { b.click(); return true; } return false; }, P.day);
+    if (!went) return `열림 · 날 단추 ${P.day} 못 찾음 — 화면이 고른 날로 잼`;
+    const on = await page.waitForFunction((day) => { const S = window.__dt30probe.state(); return S.day === day && !S.busy && document.querySelectorAll("#dt-host td[data-co]").length > 0; },
+      P.day, { timeout: P.openWait }).then(() => true).catch(() => false);
+    if (!on) return `열림 · 날 단추 ${P.day} 눌렀으나 그 날 판이 안 뜸 — 화면이 고른 날로 잼`;
+  }
+  await page.waitForSelector("#dt-pnl", { timeout: 20000 }).catch(() => null);
+  await page.evaluate(() => { window.__dt30ctl = () => { const box = document.querySelector("#dt-pnl"); if (!box) return [];
+    return [...box.querySelectorAll("button, input[type=checkbox], input[data-set]")].filter((e) => !e.closest("[data-setsave]") && !e.closest("[role=tab]")); }; });   // 보기 탭(날 · 달 고르기)은 셈 칸이 아니라 뺌
+  return "열림";
+};
+let blocked = 0, reloads = 0;
+try {
+  out.open = await boot();
+  if (out.open.startsWith("못 엶")) throw new Error("open");
+  // 한 번 잰다 — 화면 엿보기 · 그 셈 칸으로 셈 한 벌 · (저장값 그대로면) 서버 판
+  const measure = async () => page.evaluate(async (stamp) => {
+    const S = window.__dt30probe.state();
+    const r = { day: S.day, dirty: S.dirty, preview: S.preview, order: S.order, full: S.full, set: S.set, calc: null, server: null, dom: null };
+    const codes = [...document.querySelectorAll("#dt-host td[data-co]")].map((e) => e.dataset.co).filter(Boolean);
+    r.dom = { rows: codes.length, missing: S.full.filter((c) => !codes.includes(c)) };
+    try {
+      const m = await import(`/holdings/js/dt30-calc.js?probe=${stamp}`);
+      const j = await (await fetch(`/api/kis/dt30-calc-input?day=${encodeURIComponent(S.day)}`, { cache: "no-store" })).json();
+      const inp = j && (j.data || j);
+      if (!inp || !inp.board) r.calc = { note: "셈 재료 없음" };
+      else { const X = m.calc({ ...inp, set: { ...(inp.set || {}), ...S.set, ...S.chip, ordBy: "srv" } });
+        r.calc = X.unsupported ? { note: "셈 한 벌 못 함 — " + X.unsupported } : { order: X.order, full: X.full }; }
+    } catch (e) { r.calc = { note: "셈 못 돌림 — " + String(e.message || e).slice(0, 80) }; }
+    if (!S.dirty) {
+      try { const j = await (await fetch(`/api/kis/dt30?day=${encodeURIComponent(S.day)}`, { cache: "no-store" })).json(); const d = j.data || j, br = (d.meta || {}).buyRule || {};
+        r.server = { order: (br.order || []).map((x) => (x && x.code) || x), full: (br.full || []).map((x) => (x && x.code) || x) }; }
+      catch (e) { r.server = { note: "서버 판 못 받음" }; }
+    }
+    return r;
+  }, Date.now());
+  const settle = async () => {
+    await page.waitForFunction((ms) => { const w = window; const s = w.__dt30probe.state(); const h = document.querySelector("#dt-host").innerHTML.length;
+      if (s.busy || w.__dt30h !== h) { w.__dt30h = h; w.__dt30t = Date.now(); return false; } return Date.now() - (w.__dt30t || 0) > ms; }, P.settle, { timeout: P.stepWait }).catch(() => null);
+  };
+  await settle();
+  out.base = await measure();
+  const n = await page.evaluate(() => window.__dt30ctl().length);
+  out.controls = n;
+  if (!n) out.open = out.open + " · 셈 칸 줄(#dt-pnl)을 못 찾음";
+  const baseSet = JSON.stringify(out.base && out.base.set);
+  const lim = P.max > 0 ? Math.min(n, P.max) : n;
+  for (let i = 0; i < lim; i++) {
+    const before = await page.evaluate(() => JSON.stringify(window.__dt30probe.state().set));
+    const did = await page.evaluate((i) => {
+      const L = window.__dt30ctl(), e = L[i]; if (!e) return { what: "사라짐", n: L.length };
+      const name = (e.getAttribute("aria-label") || e.textContent || e.dataset.set || "").trim().slice(0, 30);
+      const attrs = [...e.attributes].filter((a) => a.name.startsWith("data-") && a.name !== "data-tip").map((a) => `${a.name}=${a.value}`).join(" ").slice(0, 60);
+      if (e.matches("input[data-set]")) {
+        const v = String(e.value || "").replace(/,/g, "").trim();
+        if (v === "" || !Number.isFinite(Number(v))) return { what: "칸", name, attrs, skip: "빈 칸 · 숫자 아님 — 넣을 값을 못 고름" };
+        e.value = String(Number(v) + 1); e.dispatchEvent(new Event("change", { bubbles: true })); return { what: "칸", name, attrs, put: e.value };
+      }
+      e.click(); return { what: e.matches("input") ? "체크" : "단추", name, attrs, active: e.classList.contains("is-active") };
+    }, i);
+    if (did.skip || did.what === "사라짐") { out.steps.push({ i, ...did, verdict: "못 잼", why: did.skip || "누르기 전에 화면에서 사라짐" }); continue; }
+    await settle();
+    const m = await measure();
+    const changed = before !== JSON.stringify(m.set);
+    let verdict, why;
+    if (!changed) { verdict = "바뀜 없음"; why = "누른 뒤 셈 칸이 그대로 — 이미 켜진 단추 · 메뉴만 여는 단추 · 안 듣는 단추 중 하나(못 가름)"; }
+    else if (!m.calc || m.calc.note) { verdict = "못 잼"; why = (m.calc && m.calc.note) || "셈 없음"; }
+    else if (JSON.stringify(m.calc.full) !== JSON.stringify(m.full) || JSON.stringify(m.calc.order) !== JSON.stringify(m.order)) { verdict = "걸림";
+      const df = JSON.stringify(m.calc.full) !== JSON.stringify(m.full);
+      const [a1, b1, nm] = df ? [m.full, m.calc.full, "산 차례"] : [m.order, m.calc.order, "산 상위"];
+      why = `${nm} — 화면 ${a1.length}(${a1.slice(0, 6).join(" ")}) ↔ 셈 한 벌 ${b1.length}(${b1.slice(0, 6).join(" ")})` + (m.preview ? "" : " · 화면이 셈 한 벌 미리 보기를 안 씀"); }
+    else if (m.dom.missing.length) { verdict = "걸림"; why = `화면 차례 종목 ${m.dom.missing.length} 개가 판 줄에 없음(${m.dom.missing.slice(0, 5).join(" ")})`; }
+    else { verdict = "통과"; why = `차례 ${m.full.length} 종목 같음`; }
+    out.steps.push({ i, ...did, verdict, why, preview: m.preview });
+    if (JSON.stringify(m.set) !== baseSet || m.day !== (out.base && out.base.day)) {   // 셈 칸이 저장값과 달라졌으면 다음 단추 전에 저장값 화면으로 되돌림
+      blocked += await page.evaluate(() => window.__dt30blocked || 0);
+      const b2 = await boot(); reloads++;
+      if (b2 !== "열림") { out.steps.push({ i, what: "되돌리기", verdict: "못 잼", why: b2 }); break; }
+      await settle();
+    }
+  }
+  out.writesBlocked = blocked + await page.evaluate(() => window.__dt30blocked || 0);
+  out.reloads = reloads;
+} catch (e) { if (!out.open) out.open = "못 엶 — " + String(e.message || e).slice(0, 120); }
+const fs = await import("node:fs/promises");
+await fs.writeFile(P.resultPath, JSON.stringify(out));
+console.log("RESULT-FILE:" + P.resultPath);
+await task.finish({ keep: [] });
+"""
+
+
+def verdict_base(b):
+    if not b:
+        return "못 잼", "바탕 못 잼"
+    if b.get("dirty"):
+        return "못 잼", "저장값과 다른 셈 칸으로 떴음"
+    s = b.get("server") or {}
+    if s.get("note"):
+        return "못 잼", s["note"]
+    if not s.get("full") and not b.get("full"):
+        return "못 잼", "그 날 산 종목 0 — 견줄 차례가 없음"
+    if s.get("full") == b.get("full") and s.get("order") == b.get("order"):
+        return "통과", "화면 차례 = 서버 판 차례 %d 종목" % len(b.get("full") or [])
+    return "걸림", "화면 %d(%s) ↔ 서버 %d(%s)" % (len(b.get("full") or []), " ".join((b.get("full") or [])[:5]),
+                                              len(s.get("full") or []), " ".join((s.get("full") or [])[:5]))
+
+
+def main():
+    ap = argparse.ArgumentParser(description="단타 판 검증 — 단추를 다 눌러 화면 차례를 셈 한 벌 · 서버 판과 대 본다")
+    ap.add_argument("--port", type=int, default=8771)
+    ap.add_argument("--day", default="")
+    ap.add_argument("--out", default=os.path.join(ROOT, "temp"))
+    ap.add_argument("--max", type=int, default=0, help="앞에서 몇 개만 누름(시험용 · 0 = 다)")
+    a = ap.parse_args()
+    os.makedirs(a.out, exist_ok=True)
+    rpath = os.path.abspath(os.path.join(a.out, ".dt30검증-%d.raw.json" % os.getpid()))
+    args = {"port": a.port, "day": a.day, "settle": SETTLE_MS, "stepWait": STEP_WAIT_MS, "openWait": OPEN_WAIT_MS, "resultPath": rpath, "max": a.max}
+    script = JS.replace("__ARGS__", json.dumps(args))
+    try:
+        p = subprocess.run(["ego-browser", "nodejs"], input=script, capture_output=True, text=True, timeout=1800)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print("못 잼 — 에고 브라우저를 못 돌림: %s" % type(e).__name__)
+        return 2
+    try:
+        with open(rpath, encoding="utf-8") as f:
+            R = json.load(f)
+        os.remove(rpath)
+    except (OSError, ValueError):
+        print("못 잼 — 결과 파일 없음 · 에고 출력 끝:\n" + (p.stdout + p.stderr)[-800:])
+        return 2
+    bv, bw = verdict_base(R.get("base"))
+    R["baseVerdict"] = {"verdict": bv, "why": bw}
+    steps = R.get("steps") or []
+    count = {}
+    for s in steps:
+        count[s["verdict"]] = count.get(s["verdict"], 0) + 1
+    stamp = datetime.datetime.now().strftime("%m%d-%H%M")
+    os.makedirs(a.out, exist_ok=True)
+    jp = os.path.join(a.out, "시황분석-dt30검증-%s.json" % stamp)
+    mp = os.path.join(a.out, "시황분석-dt30검증-%s.md" % stamp)
+    with open(jp + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(R, f, ensure_ascii=False, indent=1)
+    os.replace(jp + ".tmp", jp)
+    lines = ["# 단타 판 검증 — %s · 포트 %s · 날 %s" % (R.get("at", "")[:16], R.get("port"), (R.get("base") or {}).get("day") or a.day or "화면이 고른 날"), "",
+             "화면 — %s · 쓰기 막음 %s 번 · 누를 것 %s 개 · 되돌린 번 %s" % (R.get("open"), R.get("writesBlocked"), R.get("controls"), R.get("reloads")), "",
+             "**바탕(저장값) — %s** · %s" % (bv, bw), "",
+             "**단추마다** — " + " · ".join("%s %d" % (k, v) for k, v in sorted(count.items())), "",
+             "| 차례 | 무엇 | 이름 · 표지 | 판정 | 까닭 |", "|---|---|---|---|---|"]
+    for s in steps:
+        lines.append("| %s | %s | %s %s | %s | %s |" % (s["i"], s.get("what", ""), (s.get("name") or "").replace("|", "/"),
+                                                  (s.get("attrs") or "").replace("|", "/"), s["verdict"], (s.get("why") or "").replace("|", "/")))
+    with open(mp + ".tmp", "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    os.replace(mp + ".tmp", mp)
+    print("\n".join(lines[:7]))
+    print("결과 — %s" % mp)
+    if not R.get("open", "").startswith("열림"):
+        return 2
+    if bv == "걸림" or count.get("걸림"):
+        return 1
+    if count.get("통과") or bv == "통과":
+        return 0
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
