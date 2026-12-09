@@ -214,7 +214,7 @@
 
 ## 호스팅
 - GitHub 저장소: https://github.com/wornjs2003/kjcstudio
-- **배포 주소: https://thekjcstudio.com** (Cloudflare Access 로 보호)
+- **배포 주소: 메인 주소** — 값은 서버 상수 `holdings/server/dart.py` 의 `MAIN_URL` 한 곳(꺼내는 명령 `grep -m1 '^MAIN_URL' holdings/server/dart.py`) · 재권님께 드리는 주소도 그것 · 옛 주소 thekjcstudio.com(Cloudflare Access)은 거둘지가 재권님 홀딩(2026-12-09 재권님 「링크 co.kr 인데 어디서 이거 룰 바꿔」 → 「응」)
 - 화면도 API 도 **맥미니가 낸다** — 아래 「외부접속은 맥미니가 받는다」. GitHub 은 백업이고, Cloudflare 는 터널 · Access · DNS 만 한다
   (2026-10-06 워커를 걷어냈다 — 「워커는 통과만 한다」)
 
@@ -238,7 +238,7 @@
 
 | 절 | 요지 | 본문 |
 |---|---|---|
-| 자리 이름 — 회사 페이지가 「메인」 · 재권님이 보시는 작업 자리는 「개발 서버」 (2026-11-03 지시) | thekjcstudio.com 에 나가는 자리가 「메인」 이고, 지금까지 「메인서버」 라 부르던 8765 는 「개발 서버」 다. 바뀌는 것은 부르는 이름뿐이다. | `.claude/playbook/자리와서버.md` |
+| 자리 이름 — 회사 페이지가 「메인」 · 재권님이 보시는 작업 자리는 「개발 서버」 (2026-11-03 지시) | 메인 주소(`MAIN_URL`)에 나가는 자리가 「메인」 이고, 지금까지 「메인서버」 라 부르던 8765 는 「개발 서버」 다. 바뀌는 것은 부르는 이름뿐이다. | `.claude/playbook/자리와서버.md` |
 
 ### 알림은 개발 서버에서만 나간다
 
