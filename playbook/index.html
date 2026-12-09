@@ -513,12 +513,18 @@ document.getElementById("panel").addEventListener("click", e => {
   else if (e.target.closest("[data-old]")) { doneOpen = !doneOpen; panel(); }
   else if (e.target.closest("[data-md]")) { const k = e.target.closest("[data-md]").dataset.md; mdOpen.has(k) ? mdOpen.delete(k) : mdOpen.add(k); panel(); }
 });
-/* 업무 찾기 — 판을 다시 그린 뒤 그 칸에 글쇠 자리를 돌려 둔다 */
+/* 업무 찾기 — 판을 다시 그린 뒤 그 칸에 글쇠 자리를 돌려 둔다.
+   한글을 조합하는 동안(isComposing)은 다시 그리지 않는다 — 칸이 새것으로 바뀌면 조합이 끊겨 「ㅎ하한…」 이 굳는다(qa 검수 12-09) · 조합이 끝나면 한 번 그린다 */
+function pqDraw(el) {
+  pq = el.value; const at = el.selectionStart; panel();
+  const q = document.getElementById("p-q"); if (q) { q.focus(); q.setSelectionRange(at, at); }
+}
 document.getElementById("panel").addEventListener("input", e => {
   if (e.target.id !== "p-q") return;
-  pq = e.target.value; const at = e.target.selectionStart; panel();
-  const q = document.getElementById("p-q"); if (q) { q.focus(); q.setSelectionRange(at, at); }
+  if (e.isComposing) { pq = e.target.value; return; }
+  pqDraw(e.target);
 });
+document.getElementById("panel").addEventListener("compositionend", e => { if (e.target.id === "p-q") pqDraw(e.target); });
 document.getElementById("rb-veil").addEventListener("click", e => {
   if (e.target.id === "rb-veil" || e.target.closest("[data-close]")) return closeModal();
   const a = e.target.closest("[data-p]"), b = e.target.closest("[data-s]");
