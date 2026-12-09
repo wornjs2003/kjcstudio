@@ -3,6 +3,7 @@
 
     python3 tools/board-card.py "<카드 제목 일부>" "<붙일 줄>" [--sub "<하위>"] [--done "<하위 일부>"]
     python3 tools/board-card.py --new "[갈래] 무엇" "<첫 줄>" [--todo]     담당 라벨은 자동
+    python3 tools/board-card.py "<카드 제목 일부>" --show                          카드 한 장 읽기 — 담당 · 열 · 업무 · 하위 · 메모(12-09)
                                          --work <업무> 가 있어야 만든다(없으면 업무 목록을 보이고 멈춤 · 못 고르면 --work 없음 · [미배분] 은 알리기만) — 12-09
                                          --assign 으로 [미배분] 밖 담당을 줄 때도 업무 칸이 없으면 같게 멈춤 · 작업우선순위가 남의 카드를 만들면 메모에 「배분(작업우선순위) — 재권님 「…」」
     python3 tools/board-card.py --mine                                     내 doing 카드 (0 있음 · 1 없음 · 2 못 봄)
@@ -793,7 +794,7 @@ def cmd_merged(dry):
 
 KNOWN_FLAGS = {"--force", "--label", "--help", "--mine", "--gate", "--measuring-list", "--commit", "--merged", "--dry", "--new",
                "--todo", "--measured", "--ask", "--answer", "--after", "--measuring", "--sub", "--rank", "--tag", "--title",
-               "--assign", "--done", "--doing", "--review", "--done-when", "--kind", "--revert", "--check", "--check-run", "--work"}
+               "--assign", "--done", "--doing", "--review", "--done-when", "--kind", "--revert", "--check", "--check-run", "--work", "--show"}
 KINDS = ("가", "나", "다")   # 「일은 셋으로 가른다」 — 묻지 않음 · 하고 보인다 · 먼저 묻는다
 
 
@@ -825,6 +826,18 @@ def main(argv):
         return cmd_merged("--dry" in argv)
     if argv[0] == "--check-run":
         return cmd_check_run()
+    if len(argv) >= 2 and argv[1] == "--show":
+        # 카드 한 장 읽기 — 제목 · 담당 · 열 · 업무 칸 · 메모 · 하위(qa 재생 12-09 · 안 하던 세션이 카드 메모를 읽을 길이 없어 멈춤)
+        doc, _ = read()
+        hits = [t for t in tasks(doc) if argv[0] in t.get("text", "")]
+        if len(hits) != 1:
+            sys.exit("카드 %d개 걸림 — 더 좁혀서: %s" % (len(hits), argv[0]))
+        t = hits[0]
+        print("%s · [%s] · %s%s" % (t.get("text", ""), who_of(t), t.get("column"), " · 업무 " + t["work"] if t.get("work") else ""))
+        for x in t.get("subs") or []:
+            print("  %s %s" % ("✓" if x.get("done") else "○", x.get("text", "")))
+        print((t.get("memo") or "").rstrip())
+        return 0
     if argv[0] == "--new":
         text = argv[1] if len(argv) > 1 else ""
         nw = None
