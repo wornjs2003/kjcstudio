@@ -3,6 +3,8 @@
 
     python3 tools/board-card.py "<카드 제목 일부>" "<붙일 줄>" [--sub "<하위>"] [--done "<하위 일부>"]
     python3 tools/board-card.py --new "[갈래] 무엇" "<첫 줄>" [--todo]     담당 라벨은 자동
+                                         --work <업무> 가 있어야 만든다(없으면 업무 목록을 보이고 멈춤 · 못 고르면 --work 없음 · [미배분] 은 알리기만) — 12-09
+                                         --assign 으로 [미배분] 밖 담당을 줄 때도 업무 칸이 없으면 같게 멈춤 · 작업우선순위가 남의 카드를 만들면 메모에 「배분(작업우선순위) — 재권님 「…」」
     python3 tools/board-card.py --mine                                     내 doing 카드 (0 있음 · 1 없음 · 2 못 봄)
     python3 tools/board-card.py --gate edit|commit                         훅용 — 없으면 1, 못 봤으면 0
     python3 tools/board-card.py --commit [--dry]                           post-commit 용 — HEAD 를 카드에 적는다
@@ -144,7 +146,16 @@ FORCE = False       # --force — 안 끝난 하위 항목이 있어도 열을 �
 
 def label_of(name):
     forced = FORCED_LABEL or os.environ.get("KJC_BOARD_LABEL", "").strip()
-    return forced or name.replace("주식페이지_", "").strip()
+    return forced or own_label(name)
+
+
+def own_label(name):
+    """세션 자기 라벨 — 강제 라벨(--label · KJC_BOARD_LABEL)을 안 거친다(배분 줄 셈이 「남의 카드인가」 를 가를 때 · qa 시뮬 12-09)."""
+    return (name or "").replace("주식페이지_", "").strip()
+
+
+def is_taskpriority():
+    return session_name() == "작업우선순위"
 
 
 # ── 보드 읽기 · 쓰기 ─────────────────────────────────────────
@@ -392,6 +403,12 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
             # 담당은 칸(who)이다 — 2026-10-03 에 옛 카드 제목의 대괄호를 뺐다. 대괄호가 남은 카드는 그것도 함께 고친다
             m = LABELS.match(t.get("text", ""))
             old_label = who_of(t)
+            if new_label != "미배분" and not t.get("work") and NO_WORK_LINE not in (t.get("memo") or ""):
+                need_work(work, "배분(--assign)")
+            if is_taskpriority() and new_label not in ("미배분", own_label(session_name())) \
+                    and ASSIGNED_MARK not in (line or "") and ASSIGNED_MARK not in (t.get("memo") or ""):
+                sys.exit("작업우선순위가 배분할 때는 메모 줄에 「%s — 재권님 「…」」 를 함께 적습니다 — `--assign <담당> \"%s — 재권님 「…」\"`"
+                         % (ASSIGNED_MARK, ASSIGNED_MARK))
             if old_label != new_label:
                 if m:
                     t["text"] = "[%s] [%s] %s" % (m.group(1), new_label, t["text"][m.end():].strip())
@@ -436,7 +453,10 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
                 t["kind"] = kind
                 t["memo"] = (t.get("memo") or "").rstrip() + "\n  %s 갈래 칸 %s → (%s)" % (now(), "(%s)" % old_k if old_k else "없음", kind)
                 moved["kind"] = kind
-        if work:
+        if work == NO_WORK:
+            if NO_WORK_LINE not in (t.get("memo") or ""):
+                t["memo"] = (t.get("memo") or "").rstrip() + "\n  %s %s" % (now(), NO_WORK_LINE)
+        elif work:
             # 업무 칸 — 이 카드를 할 때 넣을 업무 룰(.claude/work/<업무>.md · 「업무 룰」 · 12-08)
             old_w = t.get("work")
             if old_w != work:
@@ -496,7 +516,29 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
     return moved.get("card")
 
 
-def cmd_new(text, line, todo):
+NO_WORK = "없음"            # 업무를 못 고르는 카드(메모 · 홀딩 · 운영) — 칸에 안 넣고 메모에 「업무 없음」 한 줄
+NO_WORK_LINE = "업무 없음(메모 · 홀딩 · 운영)"
+ASSIGNED_MARK = "배분(작업우선순위)"   # 이어 가기 훅(hook-keep-going ASSIGNED)이 다음 카드를 이 줄로 센다
+
+
+def work_names():
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import work_rules
+    return work_rules.names()
+
+
+def need_work(work, where):
+    """업무 칸 값 확인 — 없으면 업무 목록을 보이고 멈춘다(2026-12-09 재권님 「업무칸 적을때 훅이나 스킬로 정의되어야 해. 그래야 안까먹지 않을까?」).
+    NO_WORK 는 받는다 · 목록 밖 이름은 막는다."""
+    names = work_names()
+    if work is None:
+        sys.exit("%s 에는 업무 칸이 있어야 합니다 — `--work <업무>` · 고를 것: %s · 못 고르면 `--work %s`(메모 · 홀딩 · 운영)"
+                 % (where, " · ".join(names), NO_WORK))
+    if work != NO_WORK and work not in names:
+        sys.exit("--work 는 업무 이름 하나 — %s · 또는 %s (.claude/work/<업무>.md)" % (" · ".join(names), NO_WORK))
+
+
+def cmd_new(text, line, todo, work=None):
     label = label_of(session_name())
     if not label:
         sys.exit("세션 이름을 못 얻어 담당 라벨을 못 붙인다 — 보드 문제가 아니다. `--label <담당>` 으로 주십시오")
@@ -511,6 +553,14 @@ def cmd_new(text, line, todo):
     full = "[%s] [%s] %s" % (tag, label, rest)   # 알리는 글에만 — 카드 제목에는 대괄호를 안 넣는다(2026-10-03)
     if label != label_of(session_name()):
         todo = True                         # 남의 담당 · [미배분] 으로 만든 카드는 todo — doing 이면 그 세션 게이트를 대신 연다(qa)
+    if label == "미배분" and work is None:
+        print("알림 — [미배분] 카드에 업무 칸이 없습니다 · 배분할 때(--assign) 채웁니다")
+    else:
+        need_work(work, "카드 만들기")
+    if is_taskpriority() and label != own_label(session_name()) and label != "미배분" and ASSIGNED_MARK not in (line or ""):
+        sys.exit("작업우선순위가 남의 카드를 만들 때는 메모 줄에 「%s — 재권님 「…」」 를 넣습니다(이어 가기 훅이 그 줄로 다음 카드를 셉니다)" % ASSIGNED_MARK)
+    if work == NO_WORK:
+        line = (line + " · " if line else "") + NO_WORK_LINE
 
     def change(doc):
         ms = int(time.time() * 1000)
@@ -518,6 +568,8 @@ def cmd_new(text, line, todo):
                            "subs": [], "links": [], "due": "", "priority": "normal", "createdAt": ms,
                            "tag": tag, "who": label, "updatedAt": ms,
                            "memo": "  %s %s" % (now(), line) if line else ""})
+        if work and work != NO_WORK:
+            tasks(doc)[-1]["work"] = work
     apply(change)
     print("카드 만듦:", full)
 
@@ -543,7 +595,7 @@ def cmd_mine(gate=None):
     cards = mine(doc, label)
     if not cards:
         print("[%s] 의 doing 카드가 보드에 없다 — 카드 먼저:" % label)
-        print("    python3 tools/board-card.py --new \"[갈래] 무엇\" \"무엇을 왜\"")
+        print("    python3 tools/board-card.py --new \"[갈래] 무엇\" \"무엇을 왜\" --work <업무>")
         return 1
     for t in cards:
         print("  ·", t["text"])
@@ -765,8 +817,13 @@ def main(argv):
         return cmd_check_run()
     if argv[0] == "--new":
         text = argv[1] if len(argv) > 1 else ""
+        nw = None
+        if "--work" in argv:
+            i = argv.index("--work")
+            nw = (argv[i + 1] if i + 1 < len(argv) else "").strip()
+            argv = argv[:i] + argv[i + 2:]
         rest = [a for a in argv[2:] if not a.startswith("--")]
-        return cmd_new(text, rest[0] if rest else "", "--todo" in argv) or 0
+        return cmd_new(text, rest[0] if rest else "", "--todo" in argv, nw) or 0
     check = None
     if "--check" in argv:
         i = argv.index("--check")
@@ -824,7 +881,7 @@ def main(argv):
             work = (argv[i + 1] if i + 1 < len(argv) else "").strip()
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
             import work_rules
-            if work not in work_rules.names():
+            if work != NO_WORK and work not in work_rules.names():
                 sys.exit("--work 는 업무 이름 하나 — %s (.claude/work/<업무>.md)" % " · ".join(work_rules.names()))
         if x == "--title":
             title = argv[i + 1] if i + 1 < len(argv) else ""
