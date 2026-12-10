@@ -1384,7 +1384,8 @@ def cmd_verify(key, part, why):
 
 SEAT_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "자리.json")   # 담당 파일 — 자리 → 세션
 DOING_FRESH_H = 3          # 이만큼 안 고친 doing 카드는 「들고 있는 것」 으로 안 센다(시간) — 쉬는 창 알림 훅과 같은 값
-STATE_MARK = (("완료", "✅ 완료"), ("진행", "🔵 진행 중"), ("검증", "🟡 검증 중"), ("예정", "⚪ 예정"))
+STATE_MARK = (("완료", "✅ 완료"), ("진행", "🔵 진행"), ("검증", "🟡 검증"), ("예정", "⚪ 예정"))   # 상태 칸은 두 글자 — 표가 세로로 꺾이지 않게
+ITEM_MAX = 22             # 항목 칸 글자 수 — 넘으면 자르고 「…」 · 풀이는 표 밖(업무 배분 진행사항 표 10번)
 GROUP_SEP = " / "          # 하위 글 「<묶음> / <항목>」 — 앞이 묶음(완료를 묶음마다 한 줄로)
 
 
@@ -1433,6 +1434,7 @@ def busy_labels(doc):
 def sub_state(x, busy):
     """하위 하나의 상태 — (상태 열쇠, 누가, 재권님 손인가)."""
     a, b = sub_owner(x)
+    a = (label_of(a) or a) if a else a           # 짧은 세션 이름 — 표가 꺾이지 않게
     txt = x.get("text") or ""
     v = VERIFY_DONE.search(txt)
     if v and x.get("done"):
@@ -1444,6 +1446,12 @@ def sub_state(x, busy):
     if a and a in busy:
         return "진행", a, False
     return "예정", a, False
+
+
+def short_item(text):
+    """항목 칸 글 — 첫 「 — 」 · 괄호 앞 짧은 이름만 · ITEM_MAX 를 넘으면 자르고 「…」."""
+    t = re.split(r" — |\(", text.replace("|", "/"), maxsplit=1)[0].strip()
+    return t if len(t) <= ITEM_MAX else t[:ITEM_MAX - 1].rstrip() + "…"
 
 
 def today_table(t, doc=None):
@@ -1460,7 +1468,7 @@ def today_table(t, doc=None):
     groups, hands = {}, []
     for x in subs:
         key, who, hand = sub_state(x, busy)
-        body = sub_body(x).replace("|", "/")
+        body = short_item(sub_body(x))
         if key == "완료":
             g, _, item = body.partition(GROUP_SEP)
             gk = (g if item else body, who)
