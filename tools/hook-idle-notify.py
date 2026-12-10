@@ -40,8 +40,8 @@ DOING_FRESH_H = 3        # 이만큼 안 고친 doing 카드는 「들고 있는
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOGS = os.environ.get("KJC_IDLE_LOGDIR") or os.path.join(os.path.dirname(HERE), "logs")   # 시험은 다른 폴더로 — 진짜 기록에 가짜 줄이 안 들어가게
 IDLE_LOG = os.path.join(LOGS, "idle.log")
-DEAD_LOG = os.path.join(LOGS, "hook-dead.log")
-SWEEP_FAIL_LOG = os.path.join(LOGS, "sweep-notify-fail.log")   # 매일 점검 알림 도구(tools/sweep-notify.py)가 쓰는 보내기 실패 기록   # 훅 고장 감싸개(tools/hook_guard.py)가 쓰는 기록
+DEAD_LOG = os.path.join(LOGS, "hook-dead.log")   # 훅 고장 감싸개(tools/hook_guard.py)가 쓰는 기록
+SWEEP_FAIL_LOG = os.path.join(LOGS, "sweep-notify-fail.log")   # 매일 점검 알림 도구(tools/sweep-notify.py)가 쓰는 보내기 실패 기록
 STATE = os.path.join(LOGS, "idle-state.json")
 READ = os.path.join(LOGS, "idle-read.json")
 

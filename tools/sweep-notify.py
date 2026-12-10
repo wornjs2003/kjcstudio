@@ -108,9 +108,24 @@ def send(text):
             body = json.loads(r.read().decode("utf-8") or "{}")
             return bool(body.get("sent")), body.get("why") or ""
     except urllib.error.HTTPError as e:
-        return False, "주소 없음" if e.code == 404 else "HTTP %d" % e.code
+        if e.code == 404:
+            return False, "주소 없음"
+        try:                          # 서버는 막을 때도 본문에 {"sent":false,"why"} 를 줌(개발1 54063b4)
+            why = json.loads(e.read().decode("utf-8") or "{}").get("why")
+        except (OSError, ValueError):
+            why = None
+        return False, "HTTP %d%s" % (e.code, " · " + why if why else "")
     except (OSError, ValueError) as e:
         return False, type(e).__name__
+
+
+def fail_note(msg):
+    """보내기 실패 한 줄 — 작업우선순위 읽기 훅이 넣는 기록에."""
+    try:
+        with open(FAIL_LOG, "a", encoding="utf-8") as f:
+            f.write("%s %s\n" % (time.strftime("%Y-%m-%d %H:%M"), msg))
+    except OSError:
+        pass
 
 
 def decide(state, why):
@@ -123,7 +138,7 @@ def decide(state, why):
 
 
 def main(argv):
-    if argv and argv[0] not in ("--state", "--dry", "--reset"):
+    if len(argv) > 1 or (argv and argv[0] not in ("--state", "--dry", "--reset")):
         print(__doc__)
         return 2
     if argv and argv[0] == "--reset":
@@ -156,18 +171,17 @@ def main(argv):
         state["run"] = state.get("run", 0) + 1
         log("보냄 · 이어서 %d" % state["run"])
         if not state.get("stable") and state["run"] >= STABLE_N:
-            ok2, _ = send("%s 이어서 %d 번 제대로 보내졌습니다 — 이제 비정상인 날만 알립니다" % (HEAD, STABLE_N))
+            ok2, why2 = send("%s 이어서 %d 번 제대로 보내졌습니다 — 이제 비정상인 날만 알립니다" % (HEAD, STABLE_N))
             if ok2:
                 state["stable"] = True
                 log("넘어감 — 비정상만")
+            else:                     # 넘어가기 글만 못 감 — 다음 날 다시 보냄(셈은 그대로) · 실패는 남김
+                log("넘어가기 글 안 보냄 — %s · 다음 날 다시" % why2)
+                fail_note("넘어가기 글 보내기 실패 — %s" % why2)
     else:
         state["run"] = 0              # 이어서가 깨짐 — 셈을 처음부터
         log("안 보냄 — %s · 셈 처음부터" % reason)
-        try:
-            with open(FAIL_LOG, "a", encoding="utf-8") as f:
-                f.write("%s 매일 점검 알림 보내기 실패 — %s\n" % (time.strftime("%Y-%m-%d %H:%M"), reason))
-        except OSError:
-            pass
+        fail_note("매일 점검 알림 보내기 실패 — %s" % reason)
         print("안 보냄 — %s(보내기 실패한 날은 현황판 · 작업우선순위 보고 길)" % reason)
     save(state)
     return 0 if ok else 1
