@@ -23,6 +23,7 @@
 """
 import importlib.util
 import json
+import re
 import os
 import sys
 import time
@@ -32,6 +33,8 @@ if hasattr(sys.stdout, "reconfigure"):
 
 MODE = os.environ.get("KJC_IDLE_HOOK", "look")
 READER = "작업우선순위"
+CLEAR_MARK = "비워져 새로 시작"   # 시작 훅(tools/hook-session-start.py)의 CLEAR_MARK 와 같은 표시
+SID = re.compile(r"\[세션 ([^\]]+)\]")
 NEXT_MARK = "다음 카드 있음"   # 쓰는 쪽 · 읽는 쪽이 같은 표시로 가른다
 DOING_FRESH_H = 3        # 이만큼 안 고친 doing 카드는 「들고 있는 것」 으로 안 센다(시간) — 카드 updatedAt 셈
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -150,14 +153,21 @@ def reader(event):
     if not lines:
         return
     wk = load("wake_sessions", "wake-sessions.py")
+    cleared = [l for l in lines if CLEAR_MARK in l]           # 시작 훅이 남긴 비움 알림 줄 — 늘 넣는다(깨우기와 따로)
+    lines = [l for l in lines if l not in cleared]
     wake = [l for l in lines if wk.is_wake_line(l)]           # 시작 훅이 남긴 깨우기 줄 — 후보 여쭐 일이 아니다
     nxt = [l for l in lines if l not in wake and NEXT_MARK in l]
     idle = [l for l in lines if l not in wake and l not in nxt]
     if wake and wk.alive():
         wake = []                                             # 세션 밖 주기 작업이 돌고 있으면 그쪽이 깨운다 — 두 번 깨우지 않게
-    if not (wake or idle or nxt):
+    sids = {m.group(1) for l in wake for m in [SID.search(l)] if m}
+    cleared = [l for l in cleared if not (SID.search(l) and SID.search(l).group(1) in sids)]   # 깨우기 줄로 이미 넣는 세션은 한 번만
+    if not (wake or idle or nxt or cleared):
         return
     parts = []
+    if cleared:
+        parts.append("[비운 세션 — 알림만 · tools/hook-session-start.py] 아래 세션이 /clear 로 비워져 새로 시작했습니다 — 그 창 상태를 말할 때 이 줄을 먼저 봅니다"
+                     "(그 창에 /clear 를 다시 청하지 않습니다 · 깨우기는 세션 밖 주기 작업 몫).\n  · " + "\n  · ".join(cleared))
     if nxt:
         parts.append("[다음 카드로 깨울 세션 — 자동 · tools/hook-idle-notify.py] 아래 세션이 재권님이 주신 다음 업무 카드를 든 채 멈췄습니다. "
                      "후보를 여쭙지 않고 그 세션에 「카드 「<첫 카드>」 를 이어 가십시오」 한 줄을 보내 깨웁니다"
