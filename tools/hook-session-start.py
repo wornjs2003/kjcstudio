@@ -169,7 +169,7 @@ def sweep_line(root):
         pass
 
 
-CLEAR_ASK = re.compile(r"(/clear|대화를\s*비워).{0,40}(청합니다|해\s*주십시오|해\s*주시면|쳐\s*주십시오|쳐\s*주시면)")   # 청하는 꼴만 — /clear 를 말하기만 한 물음은 안 닫는다(qa 12-08)
+CLEAR_ASK = re.compile(r"(/clear|대화를\s*비워).{0,40}(청합니다|청함|해\s*주십시오|해\s*주시면|쳐\s*주십시오|쳐\s*주시면)")   # 청하는 꼴만 — /clear 를 말하기만 한 물음은 안 닫는다(qa 12-08)
 OTHER_WIN = re.compile(r"([가-힣A-Za-z0-9_]+)\s*창")
 
 
@@ -198,7 +198,7 @@ def close_clear_asks(bc, doc, label):
     return done
 
 
-NO_CARD_SKIP = ("토론", "작업우선순위", "홈페이지_정리", "qa")   # 카드 0 장 /clear 에도 안 깨우는 창 — 대화 창 · 배분 자리 자신 · 창구 · qa(늘 받는 쪽)
+NO_CARD_SKIP = ("토론", "작업우선순위")   # 카드 0 장 /clear 에도 안 깨우는 창 — 대화 창 · 배분 자리 자신(다음 일을 청할 곳이 자기라서)
 
 
 def idle_line(root, bc, n, how, sid):
