@@ -477,7 +477,7 @@ def 말씀대기():
 
     def 차례(at):                       # 해를 넘긴 줄(지금 달보다 뒤 달)은 지난해라 앞에
         return ("0" if at[:2] > 이달 else "1") + at
-    묵은 = sorted((str(r.get("at") or "?") for r in 줄들 if r.get("at") not in 방금), key=차례)
+    묵은 = sorted((str(r.get("at") or "?") for r in 줄들 if str(r.get("at")) not in 방금), key=차례)
     return len(묵은), (묵은[0] if 묵은 else ""), 깨짐
 
 
