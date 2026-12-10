@@ -273,7 +273,8 @@ def main(argv):
             m = TAIL.search(t)
             if m:                                   # 꼬리가 있으면 그 절 하나만 본다 — 절이 없거나 낱말이 안 모이면 못 찾음
                 body = words(t[:m.start()])
-                sec = [c for c in re.split(r"\n(?=#{1,4} )", rule_text(m.group(1))) if m.group(2) in c.split("\n", 1)[0]]
+                chunks = re.split(r"\n(?=#{1,4} )", rule_text(m.group(1)))
+                sec = chunks[:1] if m.group(2) == "머리" else [c for c in chunks if m.group(2) in c.split("\n", 1)[0]]   # 「머리」 = 첫 절 머리 줄 앞(스킬 머리 when_to_use 등)
                 if not sec:
                     nosrc.append("%d %s — 꼬리 절 없음(%s 「%s」)" % (n, st.get("title"), m.group(1), m.group(2)[:30]))
                 elif body and sum(1 for w in body if w in words(sec[0])) / len(body) < TAIL_RATE:
