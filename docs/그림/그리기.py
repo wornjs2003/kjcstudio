@@ -1,9 +1,11 @@
 """절차 그림 그리기 — 배치와 색 데이터(<이름>.json)를 틀(<이름>-틀.html)에 넣어 누르는 판 · 데스크탑 · 모바일 · 두 폭 보기를 낸다.
 잰 칸: 못 쟀다 — 절차도라 견줄 화면 칸 없음 · 그림은 찍어서 다 열어 봄
 값 출처: 이 폴더 <이름>.json · <이름>-틀.html · 칸 겉 글의 원천은 룰(.claude/그림/<이름>.글.json · tools/rule-picture.py --build) — 「룰을 그린 그림은 룰이 원천」
-쓰는 법: python3 docs/그림/그리기.py <이름> [--again] [--port N]
+쓰는 법: python3 docs/그림/그리기.py <이름> [--again] [--port N] [--repo]
   → temp/그림-<이름>.html(누르는 판) · -데스크탑1·2.png · -모바일1..K.png · 보기 페이지 둘 -모바일-보기.html · -보기.html(드릴 주소 둘 · 모바일 먼저)
   같은 이름 판이 이미 있으면 멈춘다(덮어쓰지 않음 · 고칠 일이면 --again)
+  --repo — 다 찍은 뒤 저장소 자리 docs/그림/<이름>/ 에도 고정 이름으로 낸다(룰 책이 거는 자리 · 룰을 고치면 다시 뽑아 덮음 · 옛 판은 git 이력)
+           판.html · 데스크탑N.png · 모바일N.png · 보기.html · 모바일-보기.html — 보기 안 그림 주소는 상대 경로(어느 포트에서나 열림)
   대조 — python3 tools/rule-picture.py docs/그림/<이름>.json --show
 """
 import importlib.util
@@ -103,36 +105,64 @@ def main():
         tmp = last + ".nfc"   # sips 가 남긴 풀린 자모 이름을 한 꼴로
         os.rename(last, tmp)
         os.rename(tmp, unicodedata.normalize("NFC", last))
-    pages = write_views(base, name, nn, k, h, sg)
+    pages = write_views(OUT, name + "-", name, name + ".html", nn, k, h, sg)
     for label, page in pages:   # 모바일 먼저 · 한 페이지에 넣지 않고 주소 둘(룰북 보여드리기 「시안은 모바일부터 두 폭으로 드린다 — 모바일 주소와 데스크탑 주소를 따로」)
         print("%s: http://localhost:%d/temp/%s" % (label, port, urllib.parse.quote(page)))
     print("  ↑ 드릴 주소는 이 둘을 따로(모바일 먼저)\n판 %s\n모바일 %d장 · 바퀴 30-4 판과 바뀐 줄 %d" % (url, k, len(data.get("roundDiff", []))))
+    if "--repo" in sys.argv:
+        publish_repo(name, nn, k, h, sg)
+
+
+def copy_replace(src, dst):
+    """src 를 dst 로 — 임시 파일에 쓰고 바꿔 넣는다(쓰다 멈춰도 dst 가 비지 않게)"""
+    tmp = dst + ".tmp"
+    with open(src, "rb") as a, open(tmp, "wb") as b:
+        b.write(a.read())
+    os.replace(tmp, dst)
+
+
+def publish_repo(name, nn, k, h, sg):
+    """temp 에 낸 판 · 그림을 docs/그림/<이름>/ 에 고정 이름으로 옮겨 적고 보기 둘을 그 자리 이름으로 다시 쓴다 · 앞 판의 남는 모바일 장은 지운다"""
+    dest = os.path.join(HERE, nn)
+    os.makedirs(dest, exist_ok=True)
+    copy_replace(os.path.join(OUT, name + ".html"), os.path.join(dest, "판.html"))
+    shots = (["데스크탑%d" % (i + 1) for i in range(2)] if sg else ["데스크탑"]) + ["모바일%d" % (i + 1) for i in range(k)]
+    for s in shots:
+        copy_replace(os.path.join(OUT, "%s-%s.png" % (name, s)), os.path.join(dest, s + ".png"))
+    for f in os.listdir(dest):   # 장 수가 줄었을 때 앞 판 장이 남지 않게
+        m = re.fullmatch(r"모바일(\d+)\.png", unicodedata.normalize("NFC", f))
+        if m and int(m.group(1)) > k:
+            os.remove(os.path.join(dest, f))
+    pages = write_views(dest, "", "", "판.html", nn, k, h, sg)
+    for label, page in pages:
+        print("저장소 %s: docs/그림/%s/%s" % (label, nn, page))
 
 
 MOBILE_TAG = "-모바일"   # 모바일 보기 이름 꼬리 — 찍기 도구 · 주소 꼴 훅의 MOBILE_TAG 와 같은 꼴(짝은 이 꼬리를 뗀 이름)
 VIEW_TAIL = "-보기.html"   # 보기 페이지 이름 꼬리 — 찍기 도구 viewer 와 같은 꼴
 
 
-def write_views(base, name, nn, k, h, sg):
-    """보기 페이지 둘 — 모바일(<이름>-모바일-보기.html · 좁은 폭 장을 위에서 아래로) · 데스크탑(<이름>-보기.html · 위 · 아래 장)
-    한 페이지에 넣지 않는다 · 누르는 판 가는 길은 맨 위 · 돌려줌: [(갈래 이름, 파일 이름)] 모바일 먼저"""
-    desk = ["%s-데스크탑%d.png" % (name, i + 1) for i in range(2)] if sg else ["%s-데스크탑.png" % name]
-    mob = ["%s-모바일%d.png" % (name, i + 1) for i in range(k)]
+def write_views(outdir, img_pre, page_pre, panel, nn, k, h, sg):
+    """보기 페이지 둘을 outdir 에 — 모바일(<page_pre>-모바일-보기.html · 좁은 폭 장을 위에서 아래로) · 데스크탑(<page_pre>-보기.html · 위 · 아래 장)
+    page_pre 가 비면 모바일-보기.html · 보기.html · 그림은 <img_pre>데스크탑N.png 꼴 상대 주소 · 누르는 판(panel) 가는 길은 맨 위
+    한 페이지에 넣지 않는다 · 돌려줌: [(갈래 이름, 파일 이름)] 모바일 먼저"""
+    desk = ["%s데스크탑%d.png" % (img_pre, i + 1) for i in range(2)] if sg else ["%s데스크탑.png" % img_pre]
+    mob = ["%s모바일%d.png" % (img_pre, i + 1) for i in range(k)]
     out = []
     for label, tail, imgs, width, note in (
             ("모바일", MOBILE_TAG + VIEW_TAIL, mob, "min(430px,100vw)", "좁은 폭 %d × %d · 판 높이 %dpx · %d장을 위에서 아래로 이음" % (PHONE_W, PHONE_H, h, k)),
             ("데스크탑", VIEW_TAIL, desk, "100%", "재권님 창 크기 · %d장(위 틀 · 아래 묶음)" % len(desk))):
-        page = name + tail
+        page = (page_pre + tail) if page_pre else tail.lstrip("-")
         body = "".join('<img src="%s" alt="%s %d장">' % (f, label, i + 1) for i, f in enumerate(imgs))
-        open(os.path.join(OUT, page), "w", encoding="utf-8").write(
+        open(os.path.join(outdir, page), "w", encoding="utf-8").write(
             '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<!-- 잰 칸: 못 쟀다 — %s 그림 이음 · 값 출처: shot.py 로 찍은 그림 -->'
             '<title>그림 %s — %s</title><style>'
             'body{margin:0;background:#f7f8fa;font:15px -apple-system,"Apple SD Gothic Neo",sans-serif;color:#191f28;display:flex;flex-direction:column;align-items:center}'
             'header{padding:12px 20px;display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;width:%s;box-sizing:border-box}header b{font-size:17px}header a{color:#1b64da;font-weight:700}header span{color:#6b7684;font-size:13px}'
             'img{display:block;width:%s;height:auto;margin-bottom:10px}'
-            '</style></head><body><header><b>그림 %s — %s</b><a href="%s.html">누르는 판 열기(칸을 누르면 글 전부)</a><span>%s</span></header>%s</body></html>'
-            % (label, nn, label, width, width, nn, label, urllib.parse.quote(name), note, body))
+            '</style></head><body><header><b>그림 %s — %s</b><a href="%s">누르는 판 열기(칸을 누르면 글 전부)</a><span>%s</span></header>%s</body></html>'
+            % (label, nn, label, width, width, nn, label, urllib.parse.quote(panel), note, body))
         out.append((label, page))
     return out
 
