@@ -75,8 +75,11 @@ def board_lines(bc):
         out.append("오늘 우선 — %s · 하위 %d 중 끝 %d" % (today.get("text", "")[:50], len(subs), sum(1 for x in subs if x.get("done"))))
     mine = [t for t in ts if bc.who_of(t) == label and t.get("column") in ("doing", "review") and not (t.get("text") or "").startswith("말씀 장부 ")]
     mine.sort(key=lambda t: t.get("column") != "doing")          # 하는 일(doing) 먼저 · 검수 대기는 뒤
-    for t in mine[:CARD_LINES - len(out) - 1]:
+    room = CARD_LINES - len(out) - 1
+    for t in mine[:room]:
         out.append("%s · %s" % (t.get("column"), (t.get("text") or "")[:60]))
+    if len(mine) > room:
+        out[-1] += " (외 %d장 — `python3 tools/board-card.py --mine`)" % (len(mine) - room)   # 다 안 보인다는 표시(qa 시뮬)
     if label == bc.LEDGER_OWNER:
         op, unf = bc.ledger_status(ts)
         if op or unf:
