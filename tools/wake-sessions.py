@@ -311,6 +311,7 @@ def run_once(send, only=None):
         return sum(1 for p in keep if (p["sid"] or "").startswith(only[:8]))
     try:
         today_wake(state, panes, send)
+        morning_wake(state, panes, send)
     except Exception as e:
         log("오늘 우선 깨우기 못 셈 %s" % type(e).__name__)
     try:
@@ -349,6 +350,41 @@ def today_wake(state, panes, send):
         log("오늘 우선 — 넣을 것(시험) 「%s」" % t.get("text", "")[:30])
         return
     log("오늘 우선 — %s" % ("넣음" if herdr(["agent", "prompt", pane, msg]) is not None else "넣기 실패(herdr)"))
+
+
+MORNING_AT = (7, 30)                # 아침 되짚기를 드리는 시각 — 재권님 「7시 반에 내게 공유해준다」(룰북 일하는 방식 「아침 되짚기」)
+MORNING_UNTIL = (10, 0)             # 이 시각까지 못 넣으면 그날은 그만둠(작업우선순위가 그사이 깨어 있으면 이미 받았음)
+DIGEST_DIR = os.environ.get("KJC_DIGEST_DIR") or "/Users/kjc/data/하루되짚기"   # 뽑기 도구 tools/day-digest.py 와 같은 자리
+
+
+def morning_wake(state, panes, send):
+    """07:30 이 지나면 그날 한 번 작업우선순위 창에 아침 되짚기 한 줄을 넣는다(쉬는 창 · 입력 칸 빔일 때만 · 바쁘면 다음 바퀴).
+    뽑은 판이 없거나 끝 표시가 없으면 그 말을 함께 넣는다."""
+    now = time.localtime()
+    day = time.strftime("%Y-%m-%d", now)
+    if state.get("morning_day") == day or (now.tm_hour, now.tm_min) < MORNING_AT or (now.tm_hour, now.tm_min) >= MORNING_UNTIL:
+        return
+    sid = sid_by_name(TODAY_WHO)
+    hit = [a for a in panes if sid and (a[0] == sid or a[0].startswith(sid))]
+    if not hit:
+        log("아침 되짚기 — %s 창 못 찾음" % TODAY_WHO)
+        return
+    _, pane, status, focused = hit[0]
+    if status not in QUIET or input_empty(pane) is not True:
+        return
+    path = os.path.join(DIGEST_DIR, "%s.md" % day)
+    try:
+        done = open(path, encoding="utf-8").read().rstrip().splitlines()[-1].startswith("끝 —")
+    except (OSError, IndexError):
+        done = False
+    state["morning_day"] = day
+    msg = ("%s · %s] 아침 되짚기 — 먼저 룰북 일하는 방식 「아침 되짚기」 절과 `.claude/rules/doc-writing.md` 를 읽기 도구로 열고, 뽑은 판 `%s` 를 세션별로 끊어 읽어 정리 한 장을 드립니다%s"
+           "(세션 밖 주기 작업 tools/wake-sessions.py 가 넣은 줄 · 재권님이 치신 말이 아닙니다)"
+           % (WAKE_MARK, time.strftime("%H:%M"), path, "" if done else " · 뽑은 판이 없거나 끝 표시가 없습니다 — `python3 tools/day-digest.py` 를 먼저 돌리고 정리 맨 위에 「뽑기 늦음」 을 적습니다"))
+    if not send:
+        log("아침 되짚기 — 넣을 것(시험) · 뽑은 판 %s" % ("있음" if done else "없음"))
+        return
+    log("아침 되짚기 — %s" % ("넣음" if herdr(["agent", "prompt", pane, msg]) is not None else "넣기 실패(herdr)"))
 
 
 LIMIT = re.compile(r"hit your .{0,40}limit", re.I)

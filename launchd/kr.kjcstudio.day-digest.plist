@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>kr.kjcstudio.day-digest</string>
+  <!-- 하루 되짚기 뽑기 — 07:00 에 전날 07:00 ~ 그날 06:59 모든 세션의 말씀 · 답 글을 한 장으로(룰북 일하는 방식 「아침 되짚기」).
+       07:10 매일 점검 · 07:30 깨우기(tools/wake-sessions.py) 앞. 결과는 /Users/kjc/data/하루되짚기/<날짜>.md · 끝 표시 한 줄.
+       설치는 켜기라 재권님 손:
+           cp launchd/kr.kjcstudio.day-digest.plist ~/Library/LaunchAgents/
+           launchctl load ~/Library/LaunchAgents/kr.kjcstudio.day-digest.plist -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/python3</string>
+    <string>-u</string>
+    <string>tools/day-digest.py</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/kjc/work/KJCStudio</string>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>7</integer><key>Minute</key><integer>0</integer></dict>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>StandardOutPath</key>
+  <string>/Users/kjc/work/KJCStudio/logs/day-digest.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/kjc/work/KJCStudio/logs/day-digest.out.log</string>
+</dict>
+</plist>
