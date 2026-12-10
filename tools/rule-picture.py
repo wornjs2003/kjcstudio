@@ -34,6 +34,8 @@ COVER = 0.6                                         # 가리킨 자리 글에 �
 FOUND_RATE = 0.9                                    # 펼친 줄 낱말이 룰 문서 전체에 이만큼 들어야 원천 찾음(qa 손셈 잣대 — 앞 판은 9할 「없어야」 못 찾음이라 거의 안 걸림)
 SECTION_RATE = 0.8                                  # 그리고 한 절 안에 이만큼 — 흔한 낱말로 지어낸 줄은 전체에는 있어도 한 절에 안 모임(짐작 값 · qa 재생으로 잰다)
 OLD_PIC_SRC = re.compile(r"원천\s*[:：][^)）]*(바퀴|앞 판|그림|판\))")   # 원천을 룰이 아니라 앞 그림으로 적은 줄 — 원천 못 찾음
+TAIL = re.compile(r"\s*—\s*원천\s*[:：]\s*(\S+)\s*「([^」]+)」\s*$")   # 펼친 줄 꼬리 「— 원천: <파일 경로> 「<절 제목>」」 — 있으면 그 절 하나 안에서만 셈(개발3 청 12-10 (가))
+TAIL_RATE = 0.5                                     # 꼬리가 가리킨 절 안에 낱말이 이만큼 들면 원천 찾음(짐작 값 · qa 재생으로 잰다)
 REV = "HEAD"                                        # 룰 글을 읽는 판 — --index 면 담은 판(커밋 전 훅이 커밋 순간 낡음을 보게)
 RULE_GLOBS = ["CLAUDE.md", "*/CLAUDE.md", ".claude/rules/*.md", ".claude/work/*.md", ".claude/playbook/*.md",
               ".claude/commands/*.md", ".claude/skills/*/SKILL.md", "docs/플레이북.md"]
@@ -268,6 +270,15 @@ def main(argv):
                     rule_only.append("%d %s · 요약 줄 없음 — %s" % (n, st.get("title"), y[:50]))
         for it in rest:
             t = it[2] or ""
+            m = TAIL.search(t)
+            if m:                                   # 꼬리가 있으면 그 절 하나만 본다 — 절이 없거나 낱말이 안 모이면 못 찾음
+                body = words(t[:m.start()])
+                sec = [c for c in re.split(r"\n(?=#{1,4} )", rule_text(m.group(1))) if m.group(2) in c.split("\n", 1)[0]]
+                if not sec:
+                    nosrc.append("%d %s — 꼬리 절 없음(%s 「%s」)" % (n, st.get("title"), m.group(1), m.group(2)[:30]))
+                elif body and sum(1 for w in body if w in words(sec[0])) / len(body) < TAIL_RATE:
+                    nosrc.append("%d %s — 꼬리 절에 안 모임 — %s" % (n, st.get("title"), t[:50]))
+                continue
             ws = words(t)
             if OLD_PIC_SRC.search(t) or (ws and not in_all(ws)):
                 nosrc.append("%d %s — %s" % (n, st.get("title"), t[:60]))
