@@ -188,6 +188,7 @@ def arg(argv, name, default=None):
 
 
 SMALL_EDGE = 1568     # 읽기용 사본 한 장의 가장 긴 쪽 픽셀 — 그림을 읽는 쪽이 이보다 크게 받아도 줄여 보므로 기록만 커진다
+SMALL_OVERLAP = 40    # 조각끼리 겹치는 픽셀 — 맞닿게 자르면 경계 줄 글자가 반씩 잘린다(qa 다시 잼)
 SMALL_PHONE_W = 780   # 좁은 폭 사본의 폭 — 긴 쪽 하나로 줄이면 세로로 긴 폰 그림의 폭이 무너진다(183 폭)
 
 
@@ -208,14 +209,15 @@ def small(out, phone=False):
         th = int(round(h * tw / float(w)))
         tmp = stem + "-tmp.png"
         _sips("--resampleWidth", tw, out, "--out", tmp)
-        n = max(1, -(-th // SMALL_EDGE))
+        step = SMALL_EDGE - SMALL_OVERLAP
+        n = 1 if th <= SMALL_EDGE else 1 + -(-(th - SMALL_EDGE) // step)
         for old in [stem + ".jpg"] + glob.glob(glob.escape(stem) + "-[0-9]*.jpg"):
             if os.path.exists(old):
                 os.remove(old)   # 같은 이름으로 다시 찍으면 앞 사본 조각이 섞이지 않게
         dsts = []
         for i in range(n):
-            ch = min(SMALL_EDGE, th - i * SMALL_EDGE)
-            y = i * SMALL_EDGE
+            y = i * step
+            ch = min(SMALL_EDGE, th - y)
             if y + ch >= th and n > 1:
                 y -= 1           # sips 는 아래 끝에 닿는 자르기를 무시해 통째로 낸다 — 한 줄 위에서 자른다
             dst = stem + (".jpg" if n == 1 else "-%d.jpg" % (i + 1))
