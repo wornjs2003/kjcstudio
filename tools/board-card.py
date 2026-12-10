@@ -588,6 +588,8 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
                 t[ASKED_KEY] = time.strftime("%Y-%m-%d %H:%M")   # 메모 줄엔 시각만 — 날을 가르는 칸(현황판이 오늘 우선 표 단 때와 견줌)
             elif line.startswith("답:"):
                 t.pop(ASKED_KEY, None)
+                # 열린 물음이 하나면 답 글과 맞는지 안 보고 닫는다 — 닫는 물음을 되비춰 다른 물음의 답이면 그 자리에서 보이게
+                print("닫는 물음: 「%s」\n  ← %s\n  다른 물음의 답이면 바로 정정 줄을 적고 --ask 로 그 물음을 다시 여십시오" % (opened[:120], line[:80]))
             for g in last_commit_blocks(t.get("memo") or "", line):
                 t["memo"] = t["memo"].rstrip() + "\n  %s %s" % (now(), g)
                 print("알림: 「마지막 커밋」 해시의 통과 줄이 덜 차 걸림으로 적었습니다 — %s" % g)
