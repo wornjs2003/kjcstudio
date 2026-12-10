@@ -119,12 +119,15 @@ def _session_name_raw():
             for a in agents:
                 if sid and (a.get("agent_session") or {}).get("value") == sid:
                     return title(a)
+            # 창 번호 · 폴더로 찾을 때는 그 자리에 다른 세션이 앉아 있으면 안 믿는다 — 창 번호는 다시 쓰여
+            # 이름 없는 창이 옆 세션 이름(작업우선순위)을 얻었다
+            mine = lambda a: not sid or (a.get("agent_session") or {}).get("value") in (None, "", sid)
             for a in agents:
-                if pane and a.get("pane_id") == pane:
+                if pane and a.get("pane_id") == pane and mine(a):
                     return title(a)
             # 3순위 cwd — 같은 폴더에 둘이 앉으면(개발 폴더) 못 가르므로 하나일 때만
             here = os.path.realpath(os.getcwd())
-            same = [a for a in agents if os.path.realpath(a.get("cwd") or "") == here]
+            same = [a for a in agents if os.path.realpath(a.get("cwd") or "") == here and mine(a)]
             if len(same) == 1:
                 return title(same[0])
         except Exception:
@@ -1003,6 +1006,19 @@ def main(argv):
             i = argv.index("--work")
             nw = (argv[i + 1] if i + 1 < len(argv) else "").strip()
             argv = argv[:i] + argv[i + 2:]
+        if "--assign" in argv:
+            # 만들며 담당을 주면 「[갈래] [담당] 무엇」 꼴로 바꿔 넘긴다 — 전에는 말없이 버리고 그 이름이 메모 줄로 들어갔다(qa · 작업우선순위 12-10)
+            i = argv.index("--assign")
+            who = (argv[i + 1] if i + 1 < len(argv) and not argv[i + 1].startswith("--") else "").strip()
+            if not who:
+                sys.exit("--new 와 함께 쓰는 --assign 에는 담당을 주십시오 — `--assign <담당>`")
+            argv = argv[:i] + argv[i + 2:]
+            m = re.match(r"^\s*(\[[^\]]+\])\s*(?:\[[^\]]+\]\s*)?(.*)$", text)
+            if m:
+                text = "%s [%s] %s" % (m.group(1), who, m.group(2))
+        odd = [a for a in argv[2:] if a.startswith("--") and a not in ("--todo", "--label")]
+        if odd:
+            sys.exit("--new 에서 모르는 인자 %s — 아는 것: --work · --assign · --todo" % " ".join(odd))
         rest = [a for a in argv[2:] if not a.startswith("--")]
         return cmd_new(text, rest[0] if rest else "", "--todo" in argv, nw) or 0
     check = None

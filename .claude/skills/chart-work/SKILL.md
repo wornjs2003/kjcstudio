@@ -4,6 +4,8 @@ description: 차트 화면 코드를 고칠 때 반드시 읽는다. holdings/js
 when_to_use: 차트 · chart.js · 지표 · 이동평균 · 볼린저 · RSI · MACD · 매물대 · vp · 세로 범위 · 세로가 움직임 · kh-scale-warn · kh-align-warn · checkScale · lockPriceRange · check-chart · 5분봉 · 일봉 · 봉 높이 가 나올 때 — **화면(chart.js 와 그것을 거는 파일)을 고칠 때만이다.** 5분봉 · 일봉을 받는 서버 일(holdings/server/)은 해당이 아니다. 차트 색만 바꾸는 일은 check-theme-sync 도 함께 본다. 검수하는 쪽은 chart-review 를 본다 — 판정 질문은 같다.
 ---
 
+**바라보는 기둥** — 「총칙 — 화면」
+
 # 차트 작업 절차 (2026-10-03 · 재권님 「응 해줘」)
 
 **막으려는 것** — 차트를 고쳤는데 다른 자리가 조용히 깨지는 것, 그리고 경고가 떴을 때
