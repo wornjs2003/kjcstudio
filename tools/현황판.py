@@ -441,20 +441,44 @@ def 뒤에진행(카드):
 
 
 def 말씀대기():
-    """보드 장부에 아직 못 넣은 재권님 말씀 — (줄 수, 가장 이른 「MM-DD HH:MM」) · 못 읽으면 None.
-    이번 분에 들어온 줄은 넣는 훅이 아직 도는 중일 수 있어 안 센다(말씀 넣기 훅은 먼저 대기에 적고 넣은 뒤 지움)."""
+    """보드 장부에 아직 못 넣은 재권님 말씀 — (줄 수, 가장 이른 「MM-DD HH:MM」, 깨진 줄 수) · 못 읽으면 None.
+    방금 1분 안에 들어온 줄은 넣는 훅이 아직 도는 중일 수 있어 안 센다(말씀 넣기 훅은 먼저 대기에 적고 넣은 뒤 지움).
+    파일은 여기서 직접 읽는다 — 훅의 읽기는 못 읽음을 빈 목록으로 삼키고 기록 파일에 쓴다."""
     import glob as _glob
     m = _모듈("hook_say_ledger", "hook-say-ledger.py")
     if m is None:
         return None
     try:
         p = m.pending_path()
-        줄들 = [r for f in [p] + _glob.glob(p + ".taking.*") for r in m._read(f)]
     except Exception:
         return None
-    지금 = time.strftime("%m-%d %H:%M")
-    묵은 = sorted(r.get("at") or "?" for r in 줄들 if r.get("at") != 지금)
-    return len(묵은), (묵은[0] if 묵은 else "")
+    줄들, 깨짐 = [], 0
+    for f in [p] + _glob.glob(p + ".taking.*"):
+        try:
+            글 = open(f, encoding="utf-8").read()
+        except FileNotFoundError:
+            continue
+        except (OSError, UnicodeDecodeError):
+            return None
+        for l in 글.splitlines():
+            if not l.strip():
+                continue
+            try:
+                r = json.loads(l)
+            except ValueError:
+                r = None
+            if isinstance(r, dict):
+                줄들.append(r)
+            else:
+                깨짐 += 1
+    t = time.time()
+    방금 = {time.strftime("%m-%d %H:%M", time.localtime(t - d)) for d in (0, 60)}
+    이달 = time.strftime("%m")
+
+    def 차례(at):                       # 해를 넘긴 줄(지금 달보다 뒤 달)은 지난해라 앞에
+        return ("0" if at[:2] > 이달 else "1") + at
+    묵은 = sorted((str(r.get("at") or "?") for r in 줄들 if r.get("at") not in 방금), key=차례)
+    return len(묵은), (묵은[0] if 묵은 else ""), 깨짐
 
 
 def 그리기():
@@ -472,8 +496,10 @@ def 그리기():
     대기 = 말씀대기()
     if 대기 is None:
         적기(YEL + " ⚠ 말씀 장부 대기 — 못 읽음(「없다」 가 아니라 「못 봤다」)" + OFF)
-    elif 대기[0]:
-        적기(YEL + BOLD + " ⚠ 말씀 장부 대기 %d" % 대기[0] + OFF + YEL + " — 보드에 못 적은 말씀 · 가장 이른 %s · 다음 훅이 넣음" % 대기[1] + OFF)
+    elif 대기[0] or 대기[2]:
+        적기(YEL + BOLD + " ⚠ 말씀 장부 대기 %d" % 대기[0] + OFF + YEL
+             + (" — 보드에 못 적은 말씀 · 가장 이른 %s · 다음 훅이 넣음" % 대기[1] if 대기[0] else "")
+             + (" · 깨진 줄 %d(훅이 건너뜀 — 대기 파일을 보십시오)" % 대기[2] if 대기[2] else "") + OFF)
 
     # ── 맨 위 「재권님이 하실 것」 — 몇 개 걸려 있는지 한눈에 보이는 자리 ──
     물음 = []

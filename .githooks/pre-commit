@@ -44,7 +44,8 @@ if printf '%s\n' "$files" | grep -qE '^(\.claude/playbook/일하는방식\.md|\.
   pic_rc=$?                                         # 종료코드로 가른다 — 글에 「낡음 0」 이 둘 들어 글자로는 못 가른다
   if [ "$pic_rc" -ne 0 ]; then
     echo ""
-    echo "  ── 룰을 그린 그림이 낡았습니다(알리기만 · qa 재생 뒤 멈춤) ──────────"
+    if [ "$pic_rc" -eq 2 ]; then pic_head="룰을 그린 그림 — 낡았는지 못 쟀습니다(「같음」 아님)"; else pic_head="룰을 그린 그림이 낡았습니다"; fi
+    echo "  ── $pic_head(알리기만 · qa 재생 뒤 멈춤) ──────────"
     echo "      ${pic:-못 잼 — 그림 도구가 글을 안 냄(종료 $pic_rc)}"
     echo "  그림 글은 같은 커밋에 다시 뽑아 담고, 그린 그림은 그리는 쪽(디자인팀)이 지문을 보고 다시 그립니다(문안 temp/개념정의-그림룰짝.md)."
     echo ""
