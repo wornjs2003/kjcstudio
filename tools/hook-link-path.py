@@ -346,13 +346,13 @@ def _tool_inputs(path):
     return _hay(turn), _hay(before)
 
 
-def _probe(u):
-    """주소를 한 번 열어 (상태 번호, 넘김 껍데기인가) — 못 열면 (None, False)."""
+def _probe(u, wait=OPEN_TIMEOUT_S):
+    """주소를 한 번 열어 (상태 번호, 넘김 껍데기인가) — 못 열면 (None, False) · wait 는 기다리는 초."""
     import urllib.request
     from urllib.parse import quote
     u = quote(u, safe=":/?#[]@!$&'()*+,;=%")
     try:
-        with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "kjc-link-check"}), timeout=OPEN_TIMEOUT_S) as r:
+        with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "kjc-link-check"}), timeout=wait) as r:
             head = r.read(4000).decode("utf-8", "ignore")
             return r.status, bool(REFRESH.search(head)) and len(head) < 2000
     except Exception as e:
@@ -366,18 +366,24 @@ def unopened(text, transcript):
     t = re.sub(r"「[^」]*」", "", t)
     urls = list(dict.fromkeys(u.rstrip(".,·") for u in LOCAL_URL.findall(t)))[:OPEN_MAX]
     if not urls:
-        return [], [], []
+        return [], [], [], []
     seen = _tool_inputs(transcript) if transcript else None
-    not_seen, earlier, bad = [], [], []
+    not_seen, earlier, bad, skipped = [], [], [], []
     import time as _t
     t0 = _t.time()
     for u in urls:
         k = _url_key(u)
         if seen is not None and "/temp/" not in k and k not in seen[0]:
             (earlier if k in seen[1] else not_seen).append(u)
-        if _t.time() - t0 > OPEN_BUDGET_S:
-            continue                   # 시간 한도 — 못 잰 주소는 알리지 않음(헛걸림보다 빠짐)
-        code, shell = _probe(u)
+        left = OPEN_BUDGET_S - (_t.time() - t0)
+        if left < 0.1:
+            skipped.append(u)          # 시간 한도 — 못 잰 주소는 「못 잼」 으로 따로 낸다(조용히 지나가지 않게)
+            continue
+        wait = min(OPEN_TIMEOUT_S, left)
+        code, shell = _probe(u, wait)
+        if code is None and wait < OPEN_TIMEOUT_S:
+            skipped.append(u)          # 줄어든 시간 안에 못 열림 — 「안 열림」 이 아니라 「못 잼」
+            continue
         if code != 200 or shell:
             bad.append("%s — %s" % (u, "옛 주소(다른 자리로 넘김)" if shell else ("응답 %s" % code if code else "안 열림")))
     try:
@@ -385,24 +391,26 @@ def unopened(text, transcript):
         os.makedirs(os.path.join(root, "logs"), exist_ok=True)
         import time
         with open(os.path.join(root, "logs", "link-open.log"), "a", encoding="utf-8") as f:
-            f.write("%s\t%s\t주소 %d · 안 열어 봄 %d · 앞 턴에만 %d · 안 좋음 %d%s\t%s\n" % (
-                time.strftime("%Y-%m-%d %H:%M"), os.path.basename(os.getcwd()), len(urls), len(not_seen), len(earlier), len(bad),
+            f.write("%s\t%s\t주소 %d · 안 열어 봄 %d · 앞 턴에만 %d · 안 좋음 %d · 못 잼 %d%s\t%s\n" % (
+                time.strftime("%Y-%m-%d %H:%M"), os.path.basename(os.getcwd()), len(urls), len(not_seen), len(earlier), len(bad), len(skipped),
                 "" if seen is not None else " · 기록 못 읽음", " · ".join(not_seen + bad)[:400]))
     except Exception as e:
         sys.stderr.write("주소 확인 기록 못 씀: %s\n" % type(e).__name__)
-    return not_seen, earlier, bad
+    return not_seen, earlier, bad, skipped
 
 
 def open_note(text, transcript):
     """주소 확인 알림 한 줄 — 없으면 빈 글."""
     if OPEN_MODE == "off":
         return ""
-    ns, early, bad = unopened(text, transcript)
+    ns, early, bad, skipped = unopened(text, transcript)
     parts = []
     if ns:
         parts.append("이 턴에 열어 보지 않은 주소 — " + " · ".join(ns[:3]))
     if bad:
         parts.append("열리지 않거나 옛 주소 — " + " · ".join(bad[:3]))
+    if skipped:
+        parts.append("시간 한도로 못 잰 주소 %d — " % len(skipped) + " · ".join(skipped[:3]))
     if not parts:
         return ""
     return ("드린 주소를 재 보지 않았거나 그 주소가 맞지 않습니다: " + " / ".join(parts) +
