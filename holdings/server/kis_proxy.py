@@ -1435,6 +1435,13 @@ if ROLE not in ("server", "work"):
 IS_SERVER = ROLE == "server"
 
 
+# 매일 점검 알림 한 통 받는 자리 — 부르는 쪽은 tools/sweep-notify.py · 보내기 · 기록은 dart.telegram_send 한 곳
+SWEEP_NOTIFY_PATH = "/api/sweep/notify"
+SWEEP_NOTIFY_HEAD = "[점검]"          # 이 머리로 시작하는 글만 — 아무 글이나 보내는 문이 안 되게
+SWEEP_NOTIFY_DAILY_MAX = 3           # 하루에 보내는 점검 알림 수 한도
+SWEEP_NOTIFY_MAX_BYTES = 16 * 1024   # 본문 크기 한도
+
+
 def is_sender(port):
     """텔레그램·KV 를 **실제로 내보내는 자리인가.**
 
@@ -9494,11 +9501,58 @@ class Handler(SimpleHTTPRequestHandler):
         if urllib.parse.urlparse(self.path or "").path.rstrip("/") == "/api/claude/order":
             self._handle_claude_order()
             return
+        if urllib.parse.urlparse(self.path or "").path.rstrip("/") == SWEEP_NOTIFY_PATH:
+            self._handle_sweep_notify()
+            return
         try:
             self.rfile.read(int(self.headers.get("Content-Length") or 0))   # 딸려 온 본문을 먼저 비운다(아래 do_PUT 주석)
         except Exception:
             pass
-        self._send_json({"ok": False, "error": "POST 는 /api/claude/ask · /api/claude/order 에만 됩니다."}, 405)
+        self._send_json({"ok": False, "error": "POST 는 /api/claude/ask · /api/claude/order · %s 에만 됩니다." % SWEEP_NOTIFY_PATH}, 405)
+
+    def _handle_sweep_notify(self):
+        """매일 점검 알림 한 통 — 본문 {"text": "[점검] …"} → {"sent": bool, "why": 까닭}. 보내기는 dart.telegram_send 한 곳(조용한 시간 · 보낸 글 기록).
+        보내는 쪽(is_sender)이 아니면 안 보냄 · 맥미니 안 Host 만(외부접속 · 앞문 이름은 403) · 「[점검]」 머리만 · 하루 한도 — 「알림은 개발 서버에서만 나간다」."""
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            raw = self.rfile.read(n) if 0 < n <= SWEEP_NOTIFY_MAX_BYTES else b""
+            if n > SWEEP_NOTIFY_MAX_BYTES:
+                self.rfile.read(n)
+        except (ValueError, OSError):
+            self._send_json({"sent": False, "why": "본문을 못 읽었습니다"}, 400)
+            return
+        host = (self.headers.get("Host") or "").strip().lower()
+        if host not in ("localhost:%d" % RUN_PORT, "127.0.0.1:%d" % RUN_PORT) or self.headers.get("Cf-Connecting-Ip") or self.headers.get("X-Forwarded-For"):
+            self._send_json({"sent": False, "why": "맥미니 안에서만 받습니다"}, 403)
+            return
+        if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
+            self._send_json({"sent": False, "why": "본문은 application/json 이어야 합니다"}, 415)
+            return
+        if n > SWEEP_NOTIFY_MAX_BYTES:
+            self._send_json({"sent": False, "why": "본문이 너무 큽니다"}, 413)
+            return
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            body = None
+        text = body.get("text") if isinstance(body, dict) else None
+        if not isinstance(text, str) or not text.startswith(SWEEP_NOTIFY_HEAD):
+            self._send_json({"sent": False, "why": "글은 「%s」 로 시작해야 합니다" % SWEEP_NOTIFY_HEAD}, 400)
+            return
+        if not is_sender(self.server.server_address[1]):
+            self._send_json({"sent": False, "why": "보내는 서버가 아닙니다(개발 서버 8765 에서만 보냄)"})
+            return
+        rows, meta = tglog.today()
+        if not meta.get("ready"):
+            self._send_json({"sent": False, "why": "오늘 보낸 글 기록을 못 읽어 하루 한도를 못 셉니다"})
+            return
+        done = sum(1 for r in rows if r.get("status") == "sent" and (r.get("head") or "").startswith(SWEEP_NOTIFY_HEAD))
+        if done >= SWEEP_NOTIFY_DAILY_MAX:
+            self._send_json({"sent": False, "why": "하루 한도(%d통)를 넘었습니다" % SWEEP_NOTIFY_DAILY_MAX})
+            return
+        ok, why = dart.telegram_send(text)
+        self._send_json({"sent": bool(ok), "why": "" if ok else scrub(why or "보내지 못했습니다")})
+
 
     def _handle_claude_order(self):
         """「업무지시」 — 글을 받아 작업우선순위 창에 넣는다(뒤에서) → 번호를 바로 돌려준다. 답은 GET /api/claude/order?id=… 로.
