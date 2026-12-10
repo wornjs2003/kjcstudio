@@ -12,6 +12,7 @@
     (ㄹ) 담당 하나에 doing 둘 이상인데 그중 하루 넘게 메모가 안 늘어난 카드 · (ㅁ) [미배분] · 담당 없음인데 doing (12-08)
     (ㄷ) doing · review 카드인데 그 카드의 커밋(「커밋 <해시>」 줄 — post-commit 이 적는 꼴)이 이미 origin/main 에 든 카드 — 끝났는데 안 닫힘. 마지막 커밋 줄 뒤에 검수 줄 말고 다른 메모가 붙었으면 뺀다(일이 이어짐)
          창구가 옮겨 심은 것은 `cherry picked from commit <해시>` 줄로 거슬러 찾는다(세션 해시만 보면 영영 안 걸린다 · 창구 11-11 잼)
+    (ㅇ) 막음 걸림 줄(「검수 걸림 … <해시>」)에 같은 해시의 재현 줄(「재현(<세션>) <해시> 됨 | 안 됨」)이 없음 — 첫 셈에 이미 있던 걸림 줄은 바탕으로 담고 안 냄
     마지막 메모 줄에 「홀딩」 이나 「뒤에 진행:」 이 있으면 뺀다 — 재권님이 미루신 것이다
 
 **며칠인가는 이 도구가 쌓은 기록으로 센다.** 메모 줄에는 시각만 있고 날짜가 없다. updatedAt 은 열 옮김 · 훅 해시 적기로도
@@ -40,6 +41,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATE = os.path.join(ROOT, "logs", "board-stale.json")
 HASH = re.compile(r"커밋\s+([0-9a-f]{7,12})\b")   # 커밋 뒤 훅이 적는 「커밋 <해시>」 줄만 — 덧말 · 검수 통과 줄에 인용한 남의 해시는 안 센다(개발2 11-11 · 손 안 댄 todo 가 걸렸다)
 ORDER = re.compile(r"재권님[^「\n]{0,40}「")          # 재권님 말씀 인용 — 「재권님 「…」」 · 「재권님(창) 「…」」
+JAM = re.compile(r"검수 걸림(?:\(막음\))?\s*(?:\([^)]*\)\s*)?([0-9a-f]{7,12})\b")   # 막음 걸림 줄 — 덧 · 알림은 「걸림」 낱말을 안 씀
+REPRO = re.compile(r"재현\([^)]+\)\s*([0-9a-f]{7,12})\s*(됨|안 됨)")   # 재현 줄 꼴 — 「재현(<낸 쪽이 아닌 세션>) <해시> 됨 | 안 됨」 (「검수해」 정의 표 더하는 셋 1번)
+JAM_BASE = "_jam_base"              # 장치 들기 전에 이미 있던 걸림 줄 — 첫 셈에 담아 두고 안 낸다(옛 줄은 위반이 아니라 목록)
 
 
 def _board():
@@ -150,6 +154,8 @@ def main(argv):
         state = {}
     new_state, found = {}, {}
     commit_ok = {}
+    first_jam = JAM_BASE not in state                # 첫 셈 — 지금 있는 걸림 줄은 다 바탕으로 담고 안 낸다
+    jam_base, jam_seen = set(state.get(JAM_BASE) or []), set()
 
     doing_n = {}
     for t in bc.tasks(doc):
@@ -177,6 +183,7 @@ def main(argv):
             if ask != old.get("ask"):
                 ent["ask"], ent["ask_since"] = ask, (today if ask else None)
         new_state[cid] = ent
+        jam_seen.update(x.strip() for x in _lines(memo) if JAM.search(x))   # 거르기 전에 — 첫 셈 바탕이 담당 거르기에 안 빠지게
         who = bc.who_of(t) or "(담당 없음)"
         if only is not None and who != only:
             continue
@@ -217,6 +224,15 @@ def main(argv):
                     hs.append(h)
             if hs and all(_in_main(h, sets) for h in hs):
                 why.append("(ㄷ) 적힌 커밋 %d개가 다 main 에 듦 — 끝났는데 열이 %s" % (len(hs), col))
+        # (ㅇ) 막음 걸림 줄에 같은 해시의 재현 줄이 없음 — 「검수해」 정의 표 더하는 셋 1번(2026-12-10 · 재권님 「이거대로 해. 다만 더하는셋 도 만들어야해」) · 알리기만
+        repro = {h for h, _ in REPRO.findall(memo)}
+        for x in _lines(memo):
+            m = JAM.search(x)
+            if not m:
+                continue
+            if first_jam or x.strip() in jam_base or m.group(1) in repro:
+                continue
+            why.append("(ㅇ) 막음 걸림 %s 에 재현 줄 없음 — 검수 둘 중 다른 쪽이 「재현(<세션>) %s 됨 | 안 됨」" % (m.group(1), m.group(1)))
         if not why:
             continue
         kind = "지시" if ORDER.search(memo) else ("스스로 찾음" if col == "todo" else "지시인지 못 가름")
@@ -232,6 +248,7 @@ def main(argv):
                     found.setdefault(who, []).append(("지시인지 못 가름", "done", t.get("text", "")[:70],
                                                       ["(ㅂ) 카드는 done 인데 계획 문서 %s 가 끝 폴더 밖 — docs/일/끝/ 로 옮기고 머리 「끝남」" % pl], False))
 
+    new_state[JAM_BASE] = sorted(jam_base | jam_seen) if first_jam else sorted(jam_base)
     try:
         os.makedirs(os.path.dirname(STATE), exist_ok=True)
         tmp = STATE + ".tmp"
