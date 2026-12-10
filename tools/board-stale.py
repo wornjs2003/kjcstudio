@@ -12,8 +12,9 @@
     (ㄹ) 담당 하나에 doing 둘 이상인데 그중 하루 넘게 메모가 안 늘어난 카드 · (ㅁ) [미배분] · 담당 없음인데 doing (12-08)
     (ㄷ) doing · review 카드인데 그 카드의 커밋(「커밋 <해시>」 줄 — post-commit 이 적는 꼴)이 이미 origin/main 에 든 카드 — 끝났는데 안 닫힘. 마지막 커밋 줄 뒤에 검수 줄 말고 다른 메모가 붙었으면 뺀다(일이 이어짐)
          창구가 옮겨 심은 것은 `cherry picked from commit <해시>` 줄로 거슬러 찾는다(세션 해시만 보면 영영 안 걸린다 · 창구 11-11 잼)
+    (ㅈ) 마지막 줄이 「뒤에 진행:」 인데 뒤가 사슬 차례 낱말(AFTER_STEPS — 끝 보고 · 검수 · 대조)이면 미룸이 아니라 차례 — 하루 넘게 메모가 안 늘면 셈
     (ㅇ) 막음 걸림 줄(「검수 걸림 … <해시>」)에 같은 해시의 재현 줄(「재현(<세션>) <해시> 됨 | 안 됨」)이 없음 — 첫 셈에 이미 있던 걸림 줄은 바탕으로 담고 안 냄
-    마지막 메모 줄에 「홀딩」 이나 「뒤에 진행:」 이 있으면 뺀다 — 재권님이 미루신 것이다
+    마지막 메모 줄에 「홀딩」 이나 「뒤에 진행:」 이 있으면 뺀다 — 재권님이 미루신 것이다 · 다만 (ㅈ) 의 차례 낱말이면 안 뺌
 
 **며칠인가는 이 도구가 쌓은 기록으로 센다.** 메모 줄에는 시각만 있고 날짜가 없다. updatedAt 은 열 옮김 · 훅 해시 적기로도
 바뀌어 쓰지 않는다(작업우선순위 검토). 그래서 돌 때마다 카드별 메모 줄 수 · 열린 물음을 `logs/board-stale.json` 에 남기고,
@@ -57,9 +58,23 @@ def _lines(memo):
     return [x for x in (memo or "").split("\n") if x.strip()]
 
 
+AFTER_STEPS = ("끝 보고", "검수", "대조")   # 「뒤에 진행:」 뒤 이 낱말은 재권님 미룸이 아니라 사슬 차례 — 빼지 않고 셈(구멍 2 · 토론 문서 2절)
+
+
+def _after_step(memo):
+    """마지막 줄이 「뒤에 진행:」 이고 그 뒤에 사슬 차례 낱말이 있으면 그 낱말 · 아니면 None."""
+    ls = _lines(memo)
+    if not ls or "뒤에 진행:" not in ls[-1]:
+        return None
+    rest = ls[-1].split("뒤에 진행:", 1)[1]
+    return next((w for w in AFTER_STEPS if w in rest), None)
+
+
 def _paused(memo):
     ls = _lines(memo)
-    return bool(ls) and ("홀딩" in ls[-1] or "뒤에 진행:" in ls[-1])
+    if not ls or _after_step(memo):
+        return False
+    return "홀딩" in ls[-1] or "뒤에 진행:" in ls[-1]
 
 
 def _main_sets():
@@ -195,6 +210,9 @@ def main(argv):
             why.append("(ㄱ) 답 없는 물음 %d일 — %s" % (days(ent["ask_since"]), ask[:60]))
         if col == "doing" and days(ent["since"]) > STALE_DAYS:
             why.append("(ㄴ) 메모 %d일 안 늘어남" % days(ent["since"]))
+        step = _after_step(memo)
+        if step and col != "done" and days(ent["since"]) >= 1:
+            why.append("(ㅈ) 「뒤에 진행: … %s」 에서 %d일 멈춤 — 그 차례를 맡은 쪽이 줍거나 카드에 까닭" % (step, days(ent["since"])))
         # (ㄹ) 담당 하나에 doing 둘 이상인데 그중 하루 넘게 안 움직인 것 · (ㅁ) [미배분] 인데 doing — 알리기만
         # (12-08 작업우선순위 제안 · 재권님 「담당은 정해졌는데 진행이 안 되는 것 확인 · 재발 방지까지」 — 그날 미배분 doing 넷 27일 · qa 둘 5일 · 개념정의 셋)
         if col == "doing" and doing_n.get(who, 0) >= 2 and days(ent["since"]) >= 1 and not (ask and STALE_DAYS < days(ent.get("ask_since") or today)):
