@@ -215,6 +215,8 @@ def 보드():
                 "때": t.get("updatedAt") or t.get("createdAt") or 0,
                 "메모": t.get("memo") or "",
                 "순번": t.get("rank") or 0,
+                "오늘": t.get("today") or "",
+                "하위": [bool(x.get("done")) for x in (t.get("subs") or [])],
             })
     return 표
 
@@ -222,6 +224,14 @@ def 보드():
 # 커밋한 카드는 훅이 **`review`** 로 옮긴다. 빼면 **커밋하자마자 「카드 없음」** 이 된다.
 # `doing` 을 먼저 보여 주고 `review` 는 「검수 대기」 로 붙인다.
 도는열 = ("doing", "review")
+
+# 오늘 우선 거르기 — 켜고 끄기는 이 상수 하나(재권님 「가로 해」 12-10 11:4x · 룰북 일하는 방식 「오늘 우선」 현황판 줄)
+오늘거르기 = True
+
+def 오늘카드(표):
+    """오늘 우선 표가 달린 카드(done 뺌 · 가장 늦게 단 것) — 없으면 None. 칸 이름은 카드 도구 TODAY_KEY 와 같다."""
+    on = [c for cs in (표 or {}).values() for c in cs if c.get("오늘") and c["열"] != "done"]
+    return max(on, key=lambda c: c["오늘"]) if on else None
 
 def 묻는중(메모):
     """`묻는 중:` 줄 중 마지막. 그 뒤에 `답:` 이 오면 닫힌 것으로 본다."""
@@ -435,10 +445,23 @@ def 그리기():
     def 묵은(이름):
         e = 끝들.get(이름)
         return bool(e) and e[0] in ("none", "clear")
+    오늘 = 오늘카드(표) if 오늘거르기 else None
+    세운 = 0
+    if 오늘 is not None:
+        # 오늘 우선 동안 다른 카드의 물음은 세워 둔다 — 지우지 않고 수만 한 줄(룰북 일하는 방식 「오늘 우선」 2번 · 현황판 줄)
+        for cs in 표.values():
+            for c in cs:
+                if c is not 오늘 and c["열"] in 도는열 + ("todo",) and 묻는중(c["메모"]):
+                    c["세움"] = True
+                    세운 += 1
+        끝 = sum(오늘["하위"])
+        적기(진행색 + BOLD + " ◆ 오늘 우선  " + OFF + 접기(오늘["제목"], W - 14, 최대=1)[0])
+        적기(DIM + "   하위 %d 중 끝 %d" % (len(오늘["하위"]), 끝) + (" · 세운 물음 %d — 「%s」 동안" % (세운, 오늘["제목"][:16]) if 세운 else "") + OFF)
+        적기(DIM + 줄 + OFF)
     if 표 is not None:
         for s in 세션:
             # 물음은 todo 카드에서도 센다 — 착수 승인을 묻는 카드는 룰상 todo 다(2026-10-14 작업우선순위 실측 · 「업무 흐름」)
-            카드 = [c for c in 표.get(라벨(s["이름"]), []) if c["열"] in 도는열 + ("todo",)]
+            카드 = [c for c in 표.get(라벨(s["이름"]), []) if c["열"] in 도는열 + ("todo",) and not c.get("세움")]
             qs = 물음들(카드)
             if qs and not 묵은(s["이름"]):
                 물음.append((s["이름"], qs))
@@ -484,7 +507,7 @@ def 그리기():
                       key=lambda c: str(c["때"]), reverse=True)
         검수 = [c for c in 목록 if c["열"] == "review"]
         카드 = 돌고 + 검수
-        qs = 물음들(카드 + [c for c in 전부 if c["열"] == "todo"])   # todo 의 착수 물음도(위와 같은 까닭)
+        qs = 물음들([c for c in 카드 + [c for c in 전부 if c["열"] == "todo"] if not c.get("세움")])   # todo 의 착수 물음도(위와 같은 까닭)
         q = qs[0] if qs else None
 
         # 상태 다섯 — CLAUDE.md 「현황 보고는 표로만 한다」 의 상태에 맞춘다 (2026-10-02 13:1x 재권님

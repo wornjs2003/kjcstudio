@@ -1,5 +1,7 @@
 # KJC Engine 프로젝트
 
+- **바라보는 기둥** — 「총칙 — 코딩 기본」
+
 ## 프로젝트 개요
 - 프로젝트명: KJC Engine
 - 소속: KJC Studio

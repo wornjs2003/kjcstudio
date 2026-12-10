@@ -154,6 +154,60 @@ def bare(text):
 PIC_URL = re.compile(r"https?://[^\s`]*/temp/[^\s`]+?(?:-보기\.html|-%EB%B3%B4%EA%B8%B0\.html|\.png)", re.I)
 
 
+BOTH_PAGE = re.compile(r"-두폭\.html|-%EB%91%90%ED%8F%AD\.html", re.I)   # 두 폭 한 페이지 이름 꼴 — 찍기 도구 BOTH_SUFFIX 와 같은 기준(한 곳 · 「-두폭.html」)
+BOTH_MODE = os.environ.get("KJC_BOTH_MODE", "block")   # block 막음 · notify 알림만 — 재권님 「응」 (가) qa 재생 헛걸림 0 이면 처음부터 막기(12-10)
+
+
+TEMP_HTML = re.compile(r"https?://[^\s`]*/temp/([^\s`/]+?\.html)", re.I)
+
+
+def _doc_stems():
+    """세션 폴더(같은 저장소의 작업 트리) 전부의 temp/*.md 이름 — 문서 뽑기 도구가 md 에서 html 을 뽑으므로 같은 이름 md 가 있는 html 은 문서다 · 못 읽으면 None."""
+    import subprocess
+    try:
+        out = subprocess.run(["git", "worktree", "list", "--porcelain"], capture_output=True, text=True, timeout=3,
+                             cwd=os.path.dirname(os.path.abspath(__file__))).stdout
+    except Exception:
+        return None
+    stems = set()
+    for l in out.splitlines():
+        if l.startswith("worktree "):
+            d = os.path.join(l[9:], "temp")
+            try:
+                stems |= {f[:-3] for f in os.listdir(d) if f.endswith(".md")}
+            except OSError:
+                pass
+    return stems
+
+
+def pic_urls(t):
+    """그림 주소 — 보기 페이지 · png + 손으로 만든 temp html 그림 페이지(같은 이름 md 가 없는 것 · qa 재생 12-10 개발3 그림 페이지 19 를 놓침)."""
+    from urllib.parse import unquote
+    pics = PIC_URL.findall(t)
+    stems = None
+    for m in TEMP_HTML.finditer(t):
+        u = m.group(0)
+        if u in pics or BOTH_PAGE.search(u):
+            continue
+        if stems is None:
+            stems = _doc_stems()
+            if stems is None:
+                return pics          # 못 읽으면 넓히지 않는다(헛막음보다 빠짐 — 알림은 그대로)
+        name = unquote(m.group(1))[:-5]
+        if name not in stems:
+            pics.append(u)
+    return pics
+
+
+def one_width(text):
+    """그림 주소(보기 페이지 · png · 손으로 만든 그림 페이지)를 드렸는데 두 폭 한 페이지 주소가 하나도 없으면 그 주소들 — 코드블록 · 「 」 인용 안은 뺀다."""
+    t = re.sub(r"```.*?```", "", text or "", flags=re.S)
+    t = re.sub(r"「[^」]*」", "", t)
+    if BOTH_PAGE.search(t):
+        return []
+    return pic_urls(t)
+
+
 def no_answer_cell(text):
     """그림(보기 페이지 · temp png) 주소를 드린 글에 「답 칸」 이 없으면 그 주소들 — 「그림으로 답할 때는 띄운 세션이 물음 칸을 대 본다」 1번(알리기만).
     화면을 고친 그림도 걸린다 — 그쪽은 이 줄을 지나가면 된다(헛걸림은 qa 재생으로 잰다)."""
@@ -251,6 +305,16 @@ def main():
                          "(CLAUDE.md 「홀딩스 작업은 홈 첫 화면으로 보여 드린다」).")
         if gbox or gbody:
             notes.append("주소 바로 뒤에 글자가 붙어 있습니다 — " + " · ".join((gbox + gbody)[:3]) + ". 한 칸 띄우거나 주소를 줄 끝에 두십시오.")
+        one = one_width(text)
+        if one and BOTH_MODE == "block":
+            reason = ("그림 주소를 한 폭만 드렸습니다 — 재권님께 드리는 그림은 설명 그림도 늘 모바일과 데스크탑을 한 주소에 드립니다"
+                      "(룰북 보여드리기 「시안은 모바일부터 두 폭으로 드린다 — 한 보기 페이지에 모바일과 데스크탑」 5번 · 2026-12-10). "
+                      "`python3 tools/shot.py <주소> <png> --both` 로 찍어 나온 「-두폭.html」 주소로 그 줄만 고쳐 주십시오.\n"
+                      + "\n".join("  · " + u for u in one[:3]))
+            print(json.dumps({"decision": "block", "reason": _retry.add(reason) if _retry else reason}, ensure_ascii=False))
+            return 0
+        if one:
+            notes.append("그림 주소를 한 폭만 드렸습니다 — 두 폭 한 주소(`shot.py --both` 의 「-두폭.html」)로 드립니다: " + " · ".join(one[:2]))
         pic = no_answer_cell(text)
         if pic:
             notes.append("그림 주소를 드렸는데 「물음 · 답 칸 · 보이나」 세 줄이 없습니다 — 물음에 그림으로 답했으면 세 줄을 적으십시오(화면 고친 그림이면 지나가도 됩니다 · "
