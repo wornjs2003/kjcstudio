@@ -4,6 +4,7 @@
     python3 tools/board-card.py "<카드 제목 일부>" "<붙일 줄>" [--sub "<하위>"] [--done "<하위 일부>"]
     python3 tools/board-card.py --new "[갈래] 무엇" "<첫 줄>" [--todo]     담당 라벨은 자동
     python3 tools/board-card.py "<카드 제목 일부>" --today                         오늘 우선 표 달기(작업우선순위만 · 옛 표는 거둠 · 12-10)
+    python3 tools/board-card.py --allow <세션> "재권님 허락: 「…」(시각)"         하위 작업자 허락 줄을 한 곳에(작업우선순위 · 줄 선 일 셋 이상인 동안 삶)
     python3 tools/board-card.py --take "<카드>"                                    팀 몫 카드(담당 「<팀>의 쉬는 세션」)를 쉬는 내가 가져감 · 서버 일 카드는 거름
     python3 tools/board-card.py --piles                                             세션별 줄 선 일 수 · 셋 이상이면 하위 작업자 켤 후보(작업우선순위 상시 체크)
     python3 tools/board-card.py --today-off | --today-table ["<카드>"]              오늘 우선 표 거두기 · 진행사항 표 뽑기(상태 넷 · 하위 항목에서 · 카드를 주면 그 카드)
@@ -1032,7 +1033,7 @@ def design_parent(doc, t):
 
 KNOWN_FLAGS = {"--force", "--label", "--help", "--mine", "--gate", "--measuring-list", "--commit", "--merged", "--dry", "--new",
                "--todo", "--measured", "--ask", "--answer", "--after", "--measuring", "--sub", "--rank", "--tag", "--title",
-               "--assign", "--done", "--doing", "--review", "--done-when", "--done-check", "--kind", "--way", "--revert", "--check", "--check-run", "--work", "--show", "--design", "--fix", "--today", "--today-off", "--today-table", "--piles", "--take", "--sub-who", "--verified", "--ledger", "--say", "--pair"}
+               "--assign", "--done", "--doing", "--review", "--done-when", "--done-check", "--kind", "--way", "--revert", "--check", "--check-run", "--work", "--show", "--design", "--fix", "--today", "--today-off", "--today-table", "--piles", "--allow", "--take", "--sub-who", "--verified", "--ledger", "--say", "--pair"}
 KINDS = ("가", "나", "다")   # 「일은 셋으로 가른다」 — 묻지 않음 · 하고 보인다 · 먼저 묻는다
 
 
@@ -1079,6 +1080,10 @@ def main(argv):
         return cmd_pair(int(argv[1]), argv[2])
     if argv[0] == "--today-off":
         return cmd_today_off()
+    if argv[0] == "--allow":
+        if len(argv) < 3:
+            sys.exit("--allow <세션> \"재권님 허락: 「말씀」(시각 · 창 · 장부 번호)\"")
+        return cmd_allow(argv[1], argv[2])
     if argv[0] == "--piles":
         return cmd_piles()
     if argv[0] == "--take":
@@ -1567,8 +1572,78 @@ def cmd_piles():
         tag = ""
         if n >= PILE_MIN:
             tag = " — 차례가 일인 자리 · 기본 안 띄움(문턱 7번)" if lab in order_seats else " — 하위 작업자 켤 후보(작업우선순위가 재권님께 먼저 여쭘)"
+        live = allow_load().get(lab)
+        if live:
+            tag += " · 하위 허락 " + ("살아 있음" if n >= PILE_MIN else "꺼짐(셋 아래)")
         print("%s %d(진행 %d · 다음 차례 %d · 오늘 우선 %d)%s" % (lab, n, part["doing"], part["todo"], part["today"], tag))
     return 1 if hot else 0
+
+
+ALLOW_LOG = "subagent-allow.json"   # 살아 있는 하위 작업자 허락 줄 — 세션 라벨 → {줄 · 적은 때} · 비우기 · 압축 뒤에도 남게(기억에만 두지 않음)
+ALLOW_HEAD = "재권님 허락:"
+
+
+def allow_path():
+    """개발 폴더 logs 한 곳 — 세션 폴더에서 불러도 같은 자리."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    try:
+        sys.path.insert(0, here)
+        import hook_main_copy
+        root = hook_main_copy.main_root(here) or os.path.dirname(here)
+    except Exception:          # 뿌리를 못 찾으면 이 폴더
+        root = os.path.dirname(here)
+    return os.path.join(root, "logs", ALLOW_LOG)
+
+
+def allow_load():
+    try:
+        with open(allow_path(), encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def allow_save(d):
+    p = allow_path()
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, p)
+
+
+def allow_live(label, doc=None):
+    """그 세션의 살아 있는 허락 줄 — 줄 선 일이 셋 이상인 동안만(루트 문턱 6번 풀이) · 셋 아래면 거두고 None · 보드를 못 보면 줄 그대로(거두지 않음)."""
+    d = allow_load()
+    got = d.get(label)
+    if not got:
+        return None
+    try:
+        doc = doc if doc is not None else read()[0]
+        n = next((x[1] for x in piles(doc) if x[0] == label), 0)
+    except Exception:          # 보드 · 셈을 못 하면 거두지 않는다 — 못 잰 것을 「셋 아래」 로 읽지 않음
+        return got.get("line")
+    if n < PILE_MIN:
+        d.pop(label, None)
+        allow_save(d)
+        return None
+    return got.get("line")
+
+
+def cmd_allow(label, line):
+    """--allow <세션> "<허락 줄>" — 작업우선순위가 「실행해」 를 전할 때 그 줄을 한 곳에 적는다."""
+    if not is_taskpriority():
+        sys.exit("하위 허락 줄은 작업우선순위가 적습니다(재권님께 여쭙고 전하는 자리)")
+    line = line.strip()
+    if not line.startswith(ALLOW_HEAD):
+        sys.exit("꼴 — 「%s 「말씀」(시각 · 창 · 장부 번호)」" % ALLOW_HEAD)
+    lab = label_of(label) or label
+    d = allow_load()
+    d[lab] = {"line": line, "at": time.strftime("%Y-%m-%d %H:%M")}
+    allow_save(d)
+    print("하위 허락 적음 — %s · 줄 선 일이 셋 이상인 동안 삶 · 시작 훅이 비우기 · 압축 뒤 다시 넣음" % lab)
+    return 0
 
 
 TEAM_IDLE = re.compile(r"^(.+?)의 쉬는 세션$")   # 팀 몫 카드 담당 꼴 — 루트 「쉬는 세션이 자기 팀 예정 일을 가져간다」

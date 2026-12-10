@@ -28,6 +28,8 @@ def seat_all(part, old):
         return tuple(old)
     for r in rows:
         if isinstance(r, dict) and r.get("자리") == part and r.get("세션"):
+            if not isinstance(r["세션"], list) or not all(isinstance(x, str) for x in r["세션"]):
+                return tuple(old)          # 세션 칸이 목록이 아니면 옛 이름 — 글자로 쪼개지 않음(qa 시뮬 89164e8)
             return tuple(r["세션"])
     return tuple(old)
 
