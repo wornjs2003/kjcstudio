@@ -1268,6 +1268,7 @@ SUB_WHO = re.compile(r"\[작업 ([^\]·]+?) · 검증 ([^\]]+?)\]")
 WORK_DONE = "[작업 끝]"
 VERIFY_DONE = re.compile(r"\[검증 끝 ([^\]]+)\]")
 BY_JK = "재권님 확인"          # 재권님이 직접 보고 「응」 하신 것 — 검증 칸에 갈라 적는다
+NO_CARD_SEATS = ("토론",)      # 카드를 안 만지는 자리 — 그 자리가 작업 담당이면 작업우선순위가 작업 끝을 대신 적는다
 SUB_MARKS = re.compile(r"^\s*(?:\[됨\]|\[작업 끝\]|\[검증 끝 [^\]]+\])\s*")
 
 
@@ -1329,7 +1330,7 @@ def cmd_sub_work_done(s, me):
     a, _ = sub_owner(s)
     if not a:
         sys.exit("담당 꼬리표가 없는 하위 — 작업우선순위가 먼저 `--sub-who \"<하위>\" \"<작업>/<검증>\"` 로 답니다")
-    if me != a and not FORCE:
+    if me != a and not FORCE and not (a in NO_CARD_SEATS and is_taskpriority()):
         sys.exit("이 하위의 작업 담당은 %s 입니다 — 작업 끝은 그 세션이 적습니다" % a)
     if WORK_DONE not in s["text"]:
         s["text"] = WORK_DONE + " " + s["text"]
@@ -1351,7 +1352,7 @@ def cmd_verify(key, part, why):
                 a, b = sub_owner(s)
                 if not a:
                     sys.exit("담당 꼬리표가 없는 하위 — 작업우선순위가 먼저 `--sub-who` 로 답니다")
-                if WORK_DONE not in s["text"]:
+                if WORK_DONE not in s["text"] and not s.get("done"):   # 꼬리표 전에 닫힌 옛 「[됨]」 은 만든 쪽 끝이 적힌 것 — 작업 끝으로 본다
                     sys.exit("작업 끝이 아직 없습니다 — 작업 담당(%s)이 `--done \"<하위>\"` 를 먼저" % a)
                 if me == a:
                     sys.exit("작업 담당(%s)은 자기 일을 검증하지 않습니다 — 검증은 %s" % (a, b))
