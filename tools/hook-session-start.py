@@ -294,6 +294,14 @@ def open_work(root, src="", sid=""):
         if left or (src == "clear" and label not in NO_CARD_SKIP):
             idle_line(root, bc, len(left), src, sid)   # 카드 0 장 /clear 도 깨워 작업우선순위에 다음 일을 받게 한다 · 없으면 대기
     print("[열린 일 · %s] 보드에서 읽음 — 하던 일과 걸린 물음을 이것으로 잇는다" % label)
+    if label == getattr(bc, "LEDGER_OWNER", None):
+        op, unf = bc.ledger_status(bc.tasks(doc))      # 말씀 장부 — 짝 없는 줄 · 안 끝난 할 일(문안 temp/개념정의-말씀장부.md 6번)
+        if op or unf:
+            print("  [말씀 장부] 짝 없는 말씀 %d · 안 끝난 할 일 %d — `python3 tools/board-card.py --ledger` · 짝은 `--pair <번호> \"<짝>\"`" % (len(op), len(unf)))
+            for n, l in op[:3]:
+                print("    · " + l[:120])
+            for u in unf[:3]:
+                print("    · " + u)
     for c in closed:
         print("  · /clear 청함 물음을 닫음(답: 쳤음) — 카드 「%s」" % c)
     if not (rows or asks or after):

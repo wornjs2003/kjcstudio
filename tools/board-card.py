@@ -1359,6 +1359,32 @@ def cmd_pair(n, pair):
     print("짝 %d — %s" % (n, pair))
 
 
+def ledger_status(ts):
+    """(짝 없는 줄 [(번호, 줄)], 안 끝난 할 일 [글]) — 오늘 장부(없으면 가장 늦은 장부) · 할 일은 어제 장부까지 본다(문안 5번)."""
+    books = sorted([t for t in ts if (t.get("text") or "").startswith("말씀 장부 ")], key=lambda t: t.get("text"))
+    if not books:
+        return [], []
+    op = ledger_open(books[-1].get("memo"))
+    left = []
+    for b in books[-2:]:
+        for n, prs in ledger_lines(b.get("memo"))[1].items():
+            for pr in prs:
+                if not pr.startswith("할 일 "):
+                    continue
+                card, _, sub = pr[5:].partition(" / ")
+                hits = [x for x in ts if card.strip() and card.strip() in (x.get("text") or "")]
+                if len(hits) != 1:
+                    continue
+                c = hits[0]
+                if sub.strip():
+                    done = any(sub.strip() in (x.get("text") or "") and x.get("done") for x in c.get("subs") or [])
+                else:
+                    done = c.get("column") == "done"
+                if not done:
+                    left.append("말씀 %d → %s" % (n, pr[5:][:60]))
+    return op, left
+
+
 def cmd_ledger():
     """오늘 장부의 짝 없는 줄 — 없으면 종료 0 · 있으면 1 · 장부 없음 0."""
     doc, _ = read()

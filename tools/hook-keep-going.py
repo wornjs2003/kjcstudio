@@ -192,6 +192,22 @@ def promised(text):
     return None
 
 
+def ledger_note(me):
+    """작업우선순위 답 끝 — 오늘 말씀 장부에 짝 없는 줄이 있으면 알리기만(막지 않음 · qa 재생 뒤 막기)."""
+    try:
+        bc = load("board_card", "board-card.py")
+        doc, _ = bc.read()
+        op, _ = bc.ledger_status(bc.tasks(doc))
+    except Exception as e:
+        log("%s 장부 못 셈 %s" % (me, type(e).__name__))
+        return
+    if not op:
+        return
+    log("%s 장부 짝 없음 %d" % (me, len(op)))
+    print(json.dumps({"systemMessage": "[말씀 장부 · 알리기만] 짝 없는 말씀 %d — %s · 줄마다 `python3 tools/board-card.py --pair <번호> \"할 일 <카드> / <하위> | 답해 드림 HH:MM | 답 | 홀딩 <카드> | 몫 없음 — <까닭>\"`"
+                      % (len(op), " · ".join("말씀 %d" % n for n, _ in op[:5]))}, ensure_ascii=False))
+
+
 def main():
     try:
         load("hook_main_copy", "hook_main_copy.py").run_main_copy(__file__)   # 세션 폴더 판이 낡아도 개발 폴더 판으로 돈다
@@ -209,6 +225,8 @@ def main():
     except Exception as e:
         log("이름 못 읽음 %s" % type(e).__name__)
         return 0
+    if me == "작업우선순위":
+        ledger_note(me)                              # 말씀 장부 짝 없는 줄 — 알리기만(문안 temp/개념정의-말씀장부.md · 처음 하루 알리기만)
     if not me or me.startswith("?") or me in SKIP:
         return 0
     try:
