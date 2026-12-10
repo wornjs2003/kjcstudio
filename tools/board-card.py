@@ -896,9 +896,10 @@ def cmd_merged(dry):
 def _rule_titles():
     """룰 문서 절 제목 모음(루트 · .claude 아래 · 플레이북) — 막음 걸림 줄의 「…」 가 정말 룰 절을 가리키나 셀 때."""
     out = []
-    for p in ["CLAUDE.md", "docs/플레이북.md"] + glob.glob(".claude/**/*.md", recursive=True):
+    top = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # 저장소 맨 위 — 작업 폴더가 어디든 같은 범위(qa 시뮬 12-10 · tools/ 에서 부르면 78 · 맨 위면 656)
+    for p in [os.path.join(top, "CLAUDE.md"), os.path.join(top, "docs/플레이북.md")] + glob.glob(os.path.join(top, ".claude/**/*.md"), recursive=True):
         try:
-            for ln in io.open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), p), encoding="utf-8"):
+            for ln in io.open(p, encoding="utf-8"):
                 if ln.startswith("#"):
                     out.append(ln.lstrip("#").strip())
         except OSError:
@@ -1041,7 +1042,7 @@ def main(argv):
         # 화면 · 동작 걸림은 잰 사실을 적고 절 이름이 없는 일이 많다 — 멈추면 qa 일이 선다(qa 시뮬 12-10 · 142 중 18) · 알리기만
         print("알림: 걸림 줄에 가리킴(룰 절 「…」 · 끝의 정의 N번 · 〔〕)이 없습니다 — 막음이면 가리키고, 못 가리키면 「덧 — …」 (룰북 디자인일흐름 「검수 보완」 8번)",
               file=sys.stderr)
-    if line and re.match(r"\s*(\d{1,2}:\d{2}\s+)?검수 걸림\((막음|qa · 막음|개념정의 · 막음)\)", line) and not pointed(line):
+    if line and re.match(r"\s*(\d{1,2}:\d{2}\s+)?검수 걸림\((막음|qa\s*·\s*막음|개념정의\s*·\s*막음)\)", line) and not pointed(line):
         # 막음 걸림 줄은 끝의 정의 줄 번호나 룰 절 이름(「…」)을 가리킨다 — 못 가리키면 「덧」(룰북 디자인일흐름 「검수 보완」 8번)
         sys.exit("검수 걸림(막음) 줄에는 가리킴이 있어야 합니다 — 룰 절 이름 「…」 이나 「끝의 정의 N번」 · 못 가리키면 막음이 아니라 「덧 — …」 으로 적습니다")
     if line and re.search(r"(묻는 중|답):", line) and not ASK_HEAD.match(line):
