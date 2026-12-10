@@ -20,7 +20,7 @@ if hasattr(sys.stdout, "reconfigure"):
 
 SHORT_ANSWER = 30          # ▶ 가 열린 뒤 이 글자 수 아래 말은 「답」 줄로 — 짐작 값(qa 재생으로 잰다)
 ASK_HEADS = ("▶", "답 기다림(")   # 물음 끝줄 두 꼴 — 새 물음 ▶ · 걸린 물음 「답 기다림(시각 · 카드)」(「재권님이 확인하실 것은 맨 아래에 둔다」 1번 · 작업우선순위 잼 12:00 — 둘째 꼴을 못 봐 「응 그렇게 해」 가 말씀으로)
-SKIP_HEAD = ("<", "/")     # 세션 메시지 · 작업 알림 · 명령(/clear 같은)은 말씀이 아니다
+SKIP_HEAD = ("<", "/", "[자동 깨우기")   # 세션 메시지 · 작업 알림 · 명령(/clear 같은) · 깨우기 도구가 넣는 줄(WAKE_MARK)은 말씀이 아니다(작업우선순위 잼 12:08 — 말씀 11 로 쌓임)
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOG = os.path.join(os.path.dirname(HERE), "logs", "say-ledger.log")
 

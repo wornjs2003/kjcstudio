@@ -446,7 +446,7 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
         if column == "doing" and t.get("column") != "doing":
             branch_two(t)                       # 갈림 ② — 만드는 카드 첫 줄에 그림 「응」 시각
         if assign is not None and (assign.strip() or "") not in ("", "미배분") and not t.get("way") and not WAY_GIVEN:
-            branch_note("갈림 ① — 배분하는 카드에 종류 칸이 없습니다 · `--way 1|2`(그림 듦 · 그림 없음)를 함께 주십시오")
+            branch_note("갈림 ① — 배분하는 카드에 종류 칸이 없습니다 · `--way 1|2`(그림 듦 · 그림 없음)를 함께 주십시오", soft=True)
         if column == "doing" and t.get("column") != "doing" and not t.get("work") and not work \
                 and NO_WORK_LINE not in (t.get("memo") or ""):
             need_work(None, "진행으로 옮기는 카드(--doing)")   # 업무 칸이 비면 그 업무 룰이 안 실린다(판 30-4 6장 · qa 12-09 진행 여덟 중 하나)
@@ -667,6 +667,11 @@ def cmd_new(text, line, todo, work=None):
         sys.exit("작업우선순위가 남의 카드를 만들 때는 메모 줄에 「%s — 재권님 「…」」 를 넣습니다(이어 가기 훅이 그 줄로 다음 카드를 셉니다)" % ASSIGNED_MARK)
     if work == NO_WORK:
         line = (line + " · " if line else "") + NO_WORK_LINE
+
+    if label != own_label(session_name()) and label != "미배분" and not WAY_GIVEN:
+        branch_note("갈림 ① — 새로 배분하는 카드에 종류 칸이 없습니다 · `--way 1|2`(그림 듦 · 그림 없음)를 함께 주십시오")
+    if not todo:
+        branch_two({"memo": line or ""})        # 새 카드를 곧장 진행으로 만들 때도 갈림 ②(qa 시뮬 — --new 길이 셈을 안 탔음)
 
     def change(doc):
         ms = int(time.time() * 1000)
@@ -956,7 +961,8 @@ KINDS = ("가", "나", "다")   # 「일은 셋으로 가른다」 — 묻지 �
 
 
 def main(argv):
-    global FORCED_LABEL, FORCE
+    global FORCED_LABEL, FORCE, WAY_GIVEN
+    WAY_GIVEN = "--way" in argv                 # 갈림 ① — 이번 부름에 종류 칸을 함께 줬나(--new 길에서도 · qa 시뮬)
     if "--force" in argv:
         FORCE = True
         argv = [a for a in argv if a != "--force"]
@@ -1155,8 +1161,6 @@ def main(argv):
     if (rank is not None and line == argv[argv.index("--rank") + 1]) or (tag and line == tag) or (kind and line.strip("()") == kind) or (work and line == work):
         line = ""
     way = None
-    global WAY_GIVEN
-    WAY_GIVEN = "--way" in argv
     if "--way" in argv:
         i = argv.index("--way")
         way = (argv[i + 1] if i + 1 < len(argv) else "").strip()
@@ -1434,13 +1438,14 @@ def sub_count_check(key, line):
 
 
 # ── 갈림 ① ② 지킴 (2026-12-10 재권님 「응 좋아」 · 룰북 일하는방식 「업무 종류 셋 — 갈림길 셋 표 한 장」) ──
-BRANCH_MODE = os.environ.get("KJC_BRANCH_MODE", "look")   # look 알리기만 · block 멈춤 — 처음 하루 알리기만 → qa 재생 뒤 멈춤
+BRANCH_MODE = os.environ.get("KJC_BRANCH_MODE", "block")   # block 멈춤 · look 알리기만 — 재권님 여쭌 글 「멈추게」(12:0x) · qa 재생 ② 헛걸림 0 · ① 은 옛 카드 다시 배분만 알리기(아래)
 WAY_GIVEN = False                                        # 이번 부름에 --way 를 함께 줬나(main 이 채움)
 OK_TIME = re.compile(r"「응」[^\n]{0,12}?\d{1,2}:\d{2}|응[」\s]*\(?\d{1,2}:\d{2}")
 
 
-def branch_note(msg):
-    if BRANCH_MODE == "block":
+def branch_note(msg, soft=False):
+    """soft — 옛 카드(오늘 전 배분)에 걸린 것은 멈추지 않고 알리기만(qa 8765 재생 — 배분 줄 있는 옛 카드 15 다 종류 칸 없음)."""
+    if BRANCH_MODE == "block" and not soft:
         sys.exit(msg + " (KJC_BRANCH_MODE=block)")
     print("알림 — " + msg, file=sys.stderr)
 
