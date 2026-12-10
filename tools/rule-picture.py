@@ -12,7 +12,7 @@
     단계 짝   그림 steps[].num ↔ 룰북 일하는방식 「일하는 절차 — 단계마다 도는 장치」 장치 표 줄 — 줄 이름의 동그라미 숫자, 없으면 앞 줄 다음 수
     이름     단계마다 훅 · 스킬 · 도구 · 룰 칸의 이름을 견줌 — 한쪽이 다른 쪽 이름을 품으면 같음 · 괄호 안은 뗌
     원천     그림의 펼친 줄(칸 요약 넷 밖) — 낱말 아홉 할 넘게 룰 문서 어디에도 없으면 「원천 못 찾음」
-    가리킴   룰 칸이 다른 절을 가리키면(「…」 번) 그 자리 글까지 따라가 견주지는 아직 못 함 — 「가리킴 못 따라감」 으로 따로 셈(0 으로 안 냄)
+    가리킴   룰 칸이 「업무 X 「절」」 · 「룰북 X」 를 가리키면 그 자리 글을 읽어 낱말 여섯 할 넘게 들면 원천으로 셈 · 못 읽으면 「가리킴 못 따라감」(0 으로 안 냄)
 """
 import json
 import os
@@ -28,6 +28,7 @@ RULE_FILE = ".claude/playbook/일하는방식.md"
 TABLE_HEAD = "| 단계 | 훅 | 스킬 | 도구 | 룰(업무 파일 · 경로 룰) |"
 KINDS = {"H": 1, "S": 2, "T": 3, "R": 4}            # 그림 칸 머리 → 장치 표 칸 번호
 CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮"
+COVER = 0.6                                         # 가리킨 자리 글에 낱말이 이만큼 들면 그 자리가 원천(짐작 값 · qa 재생으로 잰다)
 MISS_RATE = 0.9                                     # 낱말이 이만큼 넘게 룰 글에 없으면 원천 못 찾음(qa 셈과 같음)
 RULE_GLOBS = ["CLAUDE.md", "*/CLAUDE.md", ".claude/rules/*.md", ".claude/work/*.md", ".claude/playbook/*.md",
               ".claude/commands/*.md", ".claude/skills/*/SKILL.md", "docs/플레이북.md"]
@@ -83,9 +84,37 @@ def split_top(text):
         x = re.sub(r"\([^)]*\)", "", x)
         x = re.sub(r"^[^:：]{0,30}[:：]\s*", "", x) if ":" in x else x
         x = x.strip(" —-")
-        if x and x not in ("없음", "—"):
+        if len(x) >= 3 and x not in ("없음", "—"):       # 두 글자 조각은 이름 안 「 · 」 에서 갈라진 것(「개발 · 메인 자리 지킴 훅」)
             names.append(x)
     return names
+
+
+PTR = re.compile(r"(업무|룰북)\s*([가-힣A-Za-z]+(?:\s[가-힣]+)?)\s*(?:「([^」]+)」)?")
+
+
+def resolve(cell):
+    """룰 칸이 가리키는 자리의 글 — 「업무 X」 → .claude/work/X.md · 「룰북 X」 → .claude/playbook/X.md(띄어쓰기 뗌) · 「…」 가 있으면 그 절만.
+    못 찾으면 빈 글(그 칸은 이름 견주기만)."""
+    out = []
+    for kind, name, sec in PTR.findall(cell):
+        d = ".claude/work" if kind == "업무" else ".claude/playbook"
+        for cand in (name, name.split()[0], name.replace(" ", "")):
+            t = rule_text("%s/%s.md" % (d, cand))
+            if t:
+                break
+        if not t:
+            continue
+        if sec:
+            m = re.search(r"(?m)^#{2,4} [^\n]*" + re.escape(sec[:20]) + r"[^\n]*\n(.*?)(?=^#{2,3} |\Z)", t, re.S)
+            if not m:                            # 절 제목이 아니면 그 글이 든 문단부터 다음 절까지
+                k = t.find(sec[:20])
+                m = re.match(r"(.*?)(?=^#{2,3} |\Z)", t[k:], re.S | re.M) if k >= 0 else None
+                out.append(m.group(1) if m else "")
+                continue
+            out.append(m.group(1))
+        else:
+            out.append(t)
+    return "\n".join(out)
 
 
 def same(a, b):
@@ -136,10 +165,14 @@ def main(argv):
             k = KINDS[it[0]] - 1
             p = split_top(re.sub(r"^(훅|스킬|도구|룰) — ", "", it[2]))
             r = split_top(cells[k])
-            if it[0] == "R" and re.search(r"」 \d+번|번호|\d+번 \d", cells[k]):
-                ptr += 1
+            ref = words(resolve(cells[k])) if it[0] == "R" else set()
+            if it[0] == "R" and PTR.search(cells[k]) and not ref:
+                ptr += 1                         # 가리킨 자리를 못 읽음
+            def covered(x):
+                ws = words(x)
+                return bool(ref) and bool(ws) and sum(1 for w in ws if w in ref) / len(ws) >= COVER
             for x in p:
-                if not any(same(x, y) for y in r):
+                if not any(same(x, y) for y in r) and not covered(x):
                     pic_only.append("%d %s · %s — %s" % (n, st.get("title"), it[1], x[:50]))
             for y in r:
                 if not any(same(x, y) for x in p):
