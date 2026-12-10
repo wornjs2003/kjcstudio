@@ -28,7 +28,7 @@
     python3 tools/board-card.py "<카드 제목 일부>" --work <업무>                     업무 칸 — .claude/work/<업무>.md · 진행으로 두면 훅이 그 업무 룰을 넣는다
     python3 tools/board-card.py "<카드 제목 일부>" --ask "<물음>" --check "<명령>"   손일 물음에 「됐나 재는 명령」(읽기만 · 됐으면 종료 0)
     python3 tools/board-card.py --check-run                                         이 세션 손일 물음마다 그 명령을 돌려 종료 0 이면 「답: 됨」 으로 닫는다
-    python3 tools/board-card.py "<카드 제목 일부>" --revert "<재권님 말씀>"          되돌려 — 「HH:MM 되돌려: …」 · 되돌림 커밋은 카드 주인 세션
+    python3 tools/board-card.py "<카드 제목 일부>" --revert "<재권님 말씀>"          되돌려 — 「HH:MM 되돌려: …」 · 되돌림 커밋은 카드 주인 세션 · 메인에서 깨진 것의 되돌림만 창구(룰북 디자인일흐름 「메인 되돌림 길」 ②)
     모르는 인자(--로 시작)는 막는다 — 전에는 말없이 버렸다(2026-12-07 --done-when 이 그렇게 사라짐)
     python3 tools/board-card.py "<카드 제목 일부>" --measured                       재기 끝 — 「HH:MM 측정 끝」
     python3 tools/board-card.py --measuring-list [<포트> …]                         열린 측정 (0 없음 · 1 있음 · 2 못 봄) — 8765 · 8764 재시작 전에 센다
