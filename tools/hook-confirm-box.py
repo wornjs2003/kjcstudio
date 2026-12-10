@@ -317,8 +317,13 @@ def held_without_ask():
                 and bc.open_question(t.get("memo") or ""))
         return n == 0
     except Exception as e:     # 알림 재료라 막지 않고 그 알림만 빠짐 — 빠진 것은 기록 한 줄(작업우선순위 검토)
-        hook_guard.note_skip("확인란 훅", "열린 물음 셈 못 함 · %s" % type(e).__name__)
+        hook_guard.note_skip("확인란 훅", "열린 물음 셈 못 함 · %s %s" % (type(e).__name__, why_unseen(e)))
         return None
+
+
+def why_unseen(e):
+    """보드를 못 읽은 까닭 글 — 보드 도구가 지은 글(Unseen)만 붙인다 · 다른 예외 글은 비밀이 섞일 수 있어 안 적음(서버 룰 「오류 문구 가림」)."""
+    return str(e)[:80] if type(e).__name__ == "Unseen" else ""
 
 
 def held_question(l):
@@ -370,7 +375,7 @@ def my_questions():
                 opened.append(o)
         return closed, opened, relayed_answers(bc, me, here)
     except Exception as e:     # 막는 재료라도 못 읽으면 막지 않고 기록만(열린 물음 셈과 같은 꼴)
-        hook_guard.note_skip("확인란 훅", "닫힌 물음 셈 못 함 · %s" % type(e).__name__)
+        hook_guard.note_skip("확인란 훅", "닫힌 물음 셈 못 함 · %s %s" % (type(e).__name__, why_unseen(e)))
         return None
 
 
