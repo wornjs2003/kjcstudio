@@ -91,7 +91,7 @@ def split_top(text):
     return names
 
 
-PTR = re.compile(r"(업무|룰북)\s*([가-힣A-Za-z]+(?:\s[가-힣]+)?)\s*(?:「([^」]+)」)?")
+PTR = re.compile(r"(?<!「)(업무|룰북)\s*([가-힣A-Za-z]+(?:\s[가-힣]+)?)\s*(?:「([^」]+)」)?")
 
 
 def resolve(cell):
