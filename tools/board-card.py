@@ -1670,6 +1670,8 @@ def my_teams(label, seats):
         if label in [label_of(x) or x for x in (r.get("세션") or [])]:
             full = (r.get("자리") or "").strip()
             out |= {full, full.split("· ")[-1].strip()}
+            if r.get("열쇠"):
+                out |= {r["열쇠"], r["열쇠"].split("· ")[-1].strip()}   # 보이는 이름이 바뀌기 전 카드 담당도
     return out
 
 
