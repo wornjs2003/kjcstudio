@@ -462,7 +462,7 @@ def build():
                     sec["parts"].append({"n": day[0], "kind": "그날", "open": day[3],
                                          "text": body + "\n(기록 .claude/rule-history.md 「경위 — " + sec["title"] + "」 에서)"})
                     build.history += 1
-    build.pic_why = attach_pictures(sections)          # 표 못 뽑음 셈과 섞지 않게 따로 둔다
+    build.pic_why = attach_pictures(sections, docs)         # 표 못 뽑음 셈과 섞지 않게 따로 둔다
     # 순서 카드(12-07 「일 종류별 순서 카드」) — 룰 책 「일 종류」 갈래가 읽는다
     cards, w4 = order_cards(lines)
     if w4:
@@ -500,8 +500,8 @@ PICTURE_DIR = os.path.join(ROOT, "docs", "그림")
 PICTURE_PAGES = (("모바일", "모바일-보기.html"), ("데스크탑", "보기.html"))   # 그리기 도구가 docs/그림/<이름>/ 에 내는 고정 이름 — 모바일 먼저
 
 
-def attach_pictures(sections):
-    """룰을 그린 그림 — docs/그림/<이름>.json 의 「절」 칸이 가리키는 절에 두 폭 보기 주소를 단다(sections[id].pictures).
+def attach_pictures(sections, docs=None):
+    """룰을 그린 그림 — docs/그림/<이름>.json 의 「절」 칸이 가리키는 절에 두 폭 보기 주소를 단다(기둥 절이면 docs[이름].pictures · 아니면 sections[id].pictures).
     두 보기 파일이 다 있고 제목 앞머리로 맞는 절이 하나일 때만 단다 · 「절」 칸이 없는 그림은 절에 딸리지 않은 그림이라 건너뛴다 ·
     못 단 까닭은 글로 돌려준다(없으면 None) · 그림 파일 하나가 뽑기 전체를 멈추지 않는다."""
     try:
@@ -526,7 +526,10 @@ def attach_pictures(sections):
         if len(pages) < len(PICTURE_PAGES):
             miss.append("%s — 두 폭 보기 파일 없음" % stem)
             continue
-        hit = [s for s in sections.values() if (s.get("title") or "").startswith(want)]
+        if docs and isinstance(docs.get(want), dict):        # 기둥 절(표 갈래)은 sections 가 아니라 docs[이름] 에 있다
+            hit = [docs[want]]
+        else:
+            hit = [s for s in sections.values() if (s.get("title") or "").startswith(want)]
         if len(hit) != 1:
             miss.append("%s — 절 「%s」 %s" % (stem, want, "못 찾음" if not hit else "에 맞는 절 %d — 더 길게 적어 하나로" % len(hit)))
             continue
