@@ -327,6 +327,14 @@ def main(argv):
                 nosrc.append("%d %s — %s" % (n, st.get("title"), t[:60]))
             elif ws and not in_one(ws):
                 loose.append("%d %s — %s" % (n, st.get("title"), t[:60]))
+    extra = [("갈래 띠", (it[2] if len(it) > 2 else "") or "") for it in (pic.get("lanes") or {}).get("items") or []]
+    extra += [("되돌아가는 길", v) for v in (pic.get("arrows") or {}).values() if isinstance(v, str)]
+    for where, t in extra:                          # 단계 칸 밖 글도 같은 잣대(qa 12:30 — 셈 밖이던 둘)
+        ws = words(TAIL.sub("", t))
+        if OLD_PIC_SRC.search(t) or (ws and not in_all(ws)):
+            nosrc.append("%s — %s" % (where, t[:60]))
+        elif ws and not in_one(ws):
+            loose.append("%s — %s" % (where, t[:60]))
     drawn = set()
     for st in pic.get("steps") or []:
         try:
