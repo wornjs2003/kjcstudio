@@ -234,6 +234,12 @@ MAPS_DIR = (os.environ.get("KJC_MAPS_DIR") or "").strip() \
 # 하나 늘 때마다 「이건 예외인가」 를 따지게 되고, 안 따지면 저절로 나간다.
 # 지도 조각이 늘어도 확장자는 그대로이므로 이 목록은 안 낡는다.
 MAPS_EXTS = (".pmtiles",)
+
+# 「시안」 자리 — 재권님이 「응」 하신 그림을 두는 저장소 밖 폴더를 `/mockups/` 로 낸다 · 지도 길과 같은 꼴(룰북 디자인일흐름 「확인한 그림은 「시안」 자리에 둔다」)
+MOCKUPS_URL = "/mockups/"
+MOCKUPS_DIR = (os.environ.get("KJC_MOCKUPS_DIR") or "").strip() or "/Users/kjc/data/mockups"
+MOCKUPS_EXTS = (".html", ".png", ".jpg")   # 보기 페이지 · 그림 원본 · 읽기용 작은 사본 — 그 밖은 「없음」
+MOCKUPS_OFF_PORT = 8764                    # 메인 — 이 포트에서는 길 자체가 없다(우연한 404 에 기대지 않음)
 TOKEN_CACHE_PATH = os.path.join(HOLDINGS_DIR, ".kis-token-cache.json")
 # **둘째 앱키의 토큰** (2026-10-06 · 아래 「앱키 둘」). 키마다 토큰이 따로다.
 TOKEN_CACHE_PATH2 = os.path.join(HOLDINGS_DIR, ".kis-token-cache-2.json")
@@ -8890,18 +8896,26 @@ class Handler(SimpleHTTPRequestHandler):
 
         디렉터리 목록은 내주지 않는다 — 파일만이다.
         """
-        path = (self.path or "")[len(MAPS_URL):]
+        self._serve_outside(MAPS_URL, MAPS_DIR, MAPS_EXTS, head_only)
+
+    def _serve_mockups(self, head_only=False):
+        """`/mockups/…` 를 `MOCKUPS_DIR` 에서 내준다 — 지도 길과 같은 막기. 메인 포트면 부르는 쪽에서 이 길로 안 온다."""
+        self._serve_outside(MOCKUPS_URL, MOCKUPS_DIR, MOCKUPS_EXTS, head_only)
+
+    def _serve_outside(self, prefix, base_dir, exts, head_only=False):
+        """저장소 밖 폴더 한 곳을 prefix 주소로 낸다 — 폴더 밖 403 · 확장자 밖 · 없는 파일 · 폴더는 404 · 파일만."""
+        path = (self.path or "")[len(prefix):]
         path = path.split("?", 1)[0].split("#", 1)[0]
         rel = urllib.parse.unquote(path)
-        base = os.path.realpath(MAPS_DIR)
+        base = os.path.realpath(base_dir)
         real = os.path.realpath(os.path.join(base, rel))
         if real != base and not real.startswith(base + os.sep):
-            sys.stderr.write("  [차단] %s %s (maps 밖)\n" % (_stamp(), self.path))
+            sys.stderr.write("  [차단] %s %s (%s 밖)\n" % (_stamp(), self.path, prefix.strip("/")))
             self.send_error(403, "Forbidden")
             return
         # **확장자가 아니면 「없다」 로 답한다.** 403 으로 가르면 「있지만 못 준다」
         # 가 되어 그 자리에 무엇이 있는지 알려 주는 셈이다.
-        if not real.lower().endswith(MAPS_EXTS):
+        if not real.lower().endswith(exts):
             self.send_error(404, "Not Found")
             return
         if not os.path.isfile(real):
@@ -8959,6 +8973,9 @@ class Handler(SimpleHTTPRequestHandler):
         """
         if (self.path or "").startswith(MAPS_URL):
             self._serve_maps(head_only=True)
+            return
+        if (self.path or "").startswith(MOCKUPS_URL) and RUN_PORT != MOCKUPS_OFF_PORT:
+            self._serve_mockups(head_only=True)
             return
         if not (self.path or "").startswith(("/api/", "/debugging/")):
             why = self._static_block()
@@ -9205,6 +9222,9 @@ class Handler(SimpleHTTPRequestHandler):
         # 지도는 **저장소 밖**이라 `_static_block` 앞에서 가른다 (2026-10-02).
         if (self.path or "").startswith(MAPS_URL):
             self._serve_maps()
+            return
+        if (self.path or "").startswith(MOCKUPS_URL) and RUN_PORT != MOCKUPS_OFF_PORT:
+            self._serve_mockups()
             return
 
         # ⚠️ 여기부터가 정적 파일이다. **저장소 전체를 내주지 않는다.**
