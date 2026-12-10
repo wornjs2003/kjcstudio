@@ -8,6 +8,7 @@
     python3 tools/rule-picture.py <그림.json> [--show]     세 수 · --show 면 줄마다
     python3 tools/rule-picture.py --build <이름>           장치 표에서 단계마다 요약 넷(훅 · 스킬 · 도구 · 룰)을 뽑아 .claude/그림/<이름>.글.json 에 씀
     python3 tools/rule-picture.py --stale                  .claude/그림/*.글.json 중 룰이 바뀌어 낡은 것 수(종료 1 · 없으면 0 · 못 읽으면 2)
+    python3 tools/rule-picture.py --new <그림.json> [판]    그 판(기본 HEAD) 뒤 새로 더해진 펼친 줄 — 사람이 원천 절과 뜻을 대 볼 목록(종료 1 · 없으면 0)
     종료 0 다른 줄 0 · 1 다른 줄 있음 · 2 못 잼(그림 · 룰을 못 읽음)
 
 셈(qa 손셈 12-10 12:2x 와 같은 셈)
@@ -203,6 +204,36 @@ def pair_candidates(data_path):
     return out + [os.path.join(ROOT, "temp", "그림-%s.html" % name)]
 
 
+def rest_lines(pic):
+    """그림 단계 칸의 펼친 줄(겉 요약 넷 밖) 글 모음."""
+    out = set()
+    for st in pic.get("steps") or []:
+        for it in st.get("items") or []:
+            t = (it[2] if len(it) > 2 else "") or ""
+            if not re.match(r"^(훅|스킬|도구|룰) — ", t):
+                out.add(t)
+    return out
+
+
+def new_lines(path, rev):
+    """그 판 뒤 새로 더해진 펼친 줄 — 그 절 낱말만 섞어 지어낸 줄은 낱말 셈으로 못 가려(진짜 요약 줄도 낱말 짝이 0 인 것이 많음 · 12-10 잼) 사람이 뜻을 대 본다."""
+    try:
+        now = json.load(open(path, encoding="utf-8"))
+    except Exception as e:
+        print("못 잼 — 그림 데이터를 못 읽음(%s)" % type(e).__name__)
+        return 2
+    rel = os.path.relpath(os.path.abspath(path), ROOT)
+    r = subprocess.run(["git", "-C", ROOT, "show", "%s:%s" % (rev, rel)], capture_output=True, text=True)
+    if r.returncode:
+        print("못 잼 — %s 판에 그 그림이 없음(처음 그림이면 줄 전부가 대 볼 목록)" % rev)
+        return 2
+    added = sorted(rest_lines(now) - rest_lines(json.loads(r.stdout)))
+    print("새 펼친 줄 %d — %s 뒤 · 꼬리가 가리킨 절과 뜻이 같은지 사람이 대 봄" % (len(added), rev))
+    for t in added:
+        print("  · " + t[:120])
+    return 1 if added else 0
+
+
 def main(argv):
     global REV
     if "--index" in argv:                           # 담은 판에서 읽음 — 커밋 전 훅이 부름
@@ -212,6 +243,8 @@ def main(argv):
         return build(argv[1])
     if argv[:1] == ["--stale"]:
         return stale()
+    if argv[:1] == ["--new"] and len(argv) > 1:
+        return new_lines(argv[1], argv[2] if len(argv) > 2 else "HEAD")
     if not argv or argv[0].startswith("--"):
         print(__doc__.split("\n\n")[2])
         return 2
