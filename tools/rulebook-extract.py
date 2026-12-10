@@ -122,6 +122,20 @@ def pull(lines, name):
     return {"plain": plain, "head": head, "cols": cols, "rows": cells[2:]}, None
 
 
+NOTE_SKIP = ("바라보는 기둥",)                     # 머리 칸 — 결정 줄이 아님
+
+
+def root_notes(lines, name):
+    """루트 그 절의 맨 앞 굵은 점 줄(「- **…**」) — 표 밖에 둔 결정 줄을 룰 책에도 보이게. 없으면 []."""
+    body = section(lines, name) or []
+    out = []
+    for l in body:
+        m = re.match(r"^- \*\*([^*]+)\*\*", l)
+        if m and not m.group(1).strip().startswith(NOTE_SKIP):
+            out.append(l[2:].strip())
+    return out
+
+
 def quotes(cell):
     """칸 안 맨 바깥 「…」 를 차례로 — 앞 말(홀딩스 · 화면 룰 · 서버 룰)과 함께. 안쪽 「」 는 글의 일부다."""
     out, depth, start = [], 0, 0
@@ -363,6 +377,9 @@ def build():
             why[name] = w
             continue
         d = docs[name]
+        notes = root_notes(lines, name)
+        if notes:
+            d["notes"] = notes
         col = d["head"].index(REF_COL) if REF_COL in d["head"] else None
         if col is None:
             continue
