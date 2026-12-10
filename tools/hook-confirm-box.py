@@ -409,7 +409,7 @@ def held_answered(text):
             continue
         hit = next(((c, a) for c, a in reversed(closed) if same_q(q, c)), None)
         if hit:
-            return ("이미 답하신 물음을 「답 기다림」 으로 다시 냈습니다 — 카드에 답 「%s」 가 붙어 있습니다. 그 끝줄을 빼고, 남은 물음이 없으면 「%s」 로 끝냅니다"
+            return ("이미 답하신 물음을 「답 기다림」 으로 다시 냈습니다 — 카드에 붙은 답: 「%s」. 그 끝줄을 빼고, 남은 물음이 없으면 「%s」 로 끝냅니다 · 같은 물음을 다시 여쭐 일이면 먼저 카드에 `--ask` 로 다시 엽니다"
                     % (hit[1][:40], NONE), q), None
         hit = next(((c, a) for c, a in reversed(relayed) if same_q(q, c)), None)
         if hit:
