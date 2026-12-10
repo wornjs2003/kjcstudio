@@ -1712,7 +1712,11 @@ def cmd_take(key):
             sys.exit("서버 일 카드는 서버팀 담당 몫 — `python3 tools/seat.py --who 서버팀`")
         if holding_now(cards, me, kg):
             sys.exit("나(%s)는 지금 하는 일이 있어 쉬는 세션이 아닙니다" % me)
-        if any(who_of(x) == me and x.get("column") != "done" and open_question(x.get("memo") or "") for x in cards):
+        tt = today_of(cards) if "today_of" in globals() else None
+        since = (tt or {}).get(TODAY_KEY) or ""
+        def live_q(x):                  # 오늘 우선 동안 세운 물음(표 단 때 전 · 물음 때 칸 없음)은 쉼을 안 막음 — 현황판 세움 셈과 같은 칸
+            return bool(open_question(x.get("memo") or "")) and (not since or (x.get(ASKED_KEY) or "") >= since[:16])
+        if any(who_of(x) == me and x.get("column") != "done" and live_q(x) for x in cards):
             sys.exit("나(%s)에게 걸린 물음(재권님 답 기다림)이 있어 가져가지 않습니다" % me)
         t["who"] = me
         t["memo"] = (t.get("memo") or "").rstrip() + "\n  %s 가져감(%s) — 담당 [%s] → [%s]" % (now(), me, m.group(0), me)
