@@ -296,15 +296,19 @@ def main(argv):
     def origin(c):
         """옮겨 심은 커밋(cherry-pick -x)의 원래 해시 — 바뀐 줄이 같을 때만(patch-id) · 아니면 None.
         짝 해시에 통과 줄을 또 받던 것(12-03 하루 짝 줄 여덟 번 · 창구)을 없앤다 — 재권님 「응 해」(12-03 룰 기초 바닥 셋)."""
-        m = re.search(r"\(cherry picked from commit ([0-9a-f]{7,40})\)", git("log", "-1", "--format=%B", c))
-        o = full(m.group(1)) if m else None
-        if not o:
-            return None
         def pid(x):
             p = subprocess.run(["git", "-C", ROOT, "show", x], capture_output=True, text=True)
             q = subprocess.run(["git", "-C", ROOT, "patch-id", "--stable"], input=p.stdout, capture_output=True, text=True)
             return (q.stdout.split() or [None])[0]
-        return o if pid(o) and pid(o) == pid(c) else None
+        # 「cherry picked from」 줄이 둘 이상일 수 있다(짝을 또 옮겨 심은 것 — 창구 12-10 c00d0ba) — 뒤 줄부터 patch-id 가 맞는 것
+        mine = None
+        for h in reversed(re.findall(r"\(cherry picked from commit ([0-9a-f]{7,40})\)", git("log", "-1", "--format=%B", c))):
+            o = full(h)
+            if o:
+                mine = mine or pid(c)
+                if mine and pid(o) == mine:
+                    return o
+        return None
 
     # 범위에 옮겨 심긴 원래 해시 — 원래 해시는 세션 가지에만 있어 옮길 끝(tip)의 조상이 아니다. 그 통과 줄을
     # 「묶음이 아직 안 왔다」 로 버리지 않게, 짝이 범위에 있으면 온 것으로 친다(12-03 시험 — 버려져 셋 다 막혔다)
