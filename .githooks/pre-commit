@@ -37,6 +37,22 @@ if [ -n "$design" ]; then
   fi
 fi
 
+# ── 룰을 그린 그림 — 장치 표를 고친 커밋이면 뽑은 그림 글이 낡았나 (2026-12-10 재권님 「룰 문서를 수정하면 그림도 같이 수정한다…」) · 알리기만 ──
+if printf '%s\n' "$files" | grep -qx '.claude/playbook/일하는방식.md'; then
+  TOPP="$(git rev-parse --show-toplevel 2>/dev/null)"
+  pic=$(sh "$TOPP/.claude/run-py.sh" "$TOPP/tools/rule-picture.py" --stale 2>/dev/null)
+  case "$pic" in
+    *"낡음 0"*|"") ;;
+    *)
+      echo ""
+      echo "  ── 룰을 그린 그림 글이 낡았습니다(알리기만 · qa 재생 뒤 멈춤) ──────────"
+      echo "      $pic"
+      echo "  같은 커밋에 다시 뽑아 담으십시오 — 그림 배치(개발3)는 지문이 바뀐 것을 보고 다시 그립니다(문안 temp/개념정의-그림룰짝.md)."
+      echo ""
+      ;;
+  esac
+fi
+
 # ── 일은 보드에서 시작한다 (2026-10-01 지시) — ③ 이 세션의 doing 카드가 없으면 막는다 ──
 #
 # ①(편집 전 훅)은 auto 모드에서 거의 안 뜬다(Bash 로 고치는 일이 많다). 그래서 이것이 주다.

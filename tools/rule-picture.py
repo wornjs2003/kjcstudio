@@ -6,6 +6,8 @@
 라는 훅을 만들어서 지켜지도록 하고 제대로 됬는지 검증까지 되도록 만들어.」(2026-12-10 12:1x · 작업우선순위 창) · 문안 temp/개념정의-그림룰짝.md.
 
     python3 tools/rule-picture.py <그림.json> [--show]     세 수 · --show 면 줄마다
+    python3 tools/rule-picture.py --build <이름>           장치 표에서 단계마다 요약 넷(훅 · 스킬 · 도구 · 룰)을 뽑아 .claude/그림/<이름>.글.json 에 씀
+    python3 tools/rule-picture.py --stale                  .claude/그림/*.글.json 중 룰이 바뀌어 낡은 것 수(종료 1 · 없으면 0 · 못 읽으면 2)
     종료 0 다른 줄 0 · 1 다른 줄 있음 · 2 못 잼(그림 · 룰을 못 읽음)
 
 셈(qa 손셈 12-10 12:2x 와 같은 셈)
@@ -125,7 +127,73 @@ def words(t):
     return set(re.findall(r"[가-힣A-Za-z0-9_\-]{2,}", t))
 
 
+PIC_DIR = ".claude/그림"                             # 뽑은 룰 글 자리 — 룰팀 · 서비스 밖(창구 검토 — 배치 파일 docs/그림/ 과 가름)
+
+
+def summary_of(by):
+    """단계 수 → {H,S,T,R: 「훅 — …」 글} — 그림 칸 겉 요약 넷의 원천."""
+    heads = (("H", "훅"), ("S", "스킬"), ("T", "도구"), ("R", "룰"))
+    return {str(n): {k: "%s — %s" % (h, cells[i] or "없음") for i, (k, h) in enumerate(heads)} for n, cells in sorted(by.items())}
+
+
+def table_by():
+    rows = table_rows(rule_text(RULE_FILE))
+    by = {}
+    for n, cells in rows:
+        cur = by.setdefault(n, ["", "", "", ""])
+        for k in range(4):
+            cur[k] = (cur[k] + " / " + cells[k]).strip(" /") if cells[k] not in ("—", "") else cur[k]
+    return by
+
+
+def fingerprint(obj):
+    import hashlib
+    return hashlib.sha1(json.dumps(obj, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:12]
+
+
+def build(name):
+    by = table_by()
+    if not by:
+        print("못 잼 — 장치 표를 못 읽음(%s)" % RULE_FILE)
+        return 2
+    steps = summary_of(by)
+    doc = {"source_sections": ["%s 「일하는 절차 — 단계마다 도는 장치」" % RULE_FILE], "fingerprint": fingerprint(steps), "steps": steps,
+           "읽는법": "steps[단계 수][H|S|T|R] = 그림 칸 겉 요약 넷 글 · 이 파일은 tools/rule-picture.py --build 가 씀(손으로 안 고침) · 그림 파일에 fingerprint 를 박아 낡음을 가름"}
+    os.makedirs(os.path.join(ROOT, PIC_DIR), exist_ok=True)
+    p = os.path.join(ROOT, PIC_DIR, name + ".글.json")
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(doc, f, ensure_ascii=False, indent=1)
+        f.write("\n")
+    os.replace(tmp, p)
+    print("씀 — %s · 단계 %d · 지문 %s" % (os.path.relpath(p, ROOT), len(steps), doc["fingerprint"]))
+    return 0
+
+
+def stale():
+    import glob
+    by = table_by()
+    if not by:
+        print("못 잼 — 장치 표를 못 읽음")
+        return 2
+    now = fingerprint(summary_of(by))
+    old = []
+    for p in sorted(glob.glob(os.path.join(ROOT, PIC_DIR, "*.글.json"))):
+        try:
+            fp = json.load(open(p, encoding="utf-8")).get("fingerprint")
+        except Exception:
+            fp = None
+        if fp != now:
+            old.append(os.path.basename(p)[:-len(".글.json")])
+    print("그림 글 낡음 %d%s" % (len(old), (" — " + " · ".join(old) + " · `python3 tools/rule-picture.py --build <이름>` 로 다시 뽑아 같은 커밋에") if old else ""))
+    return 1 if old else 0
+
+
 def main(argv):
+    if argv[:1] == ["--build"] and len(argv) > 1:
+        return build(argv[1])
+    if argv[:1] == ["--stale"]:
+        return stale()
     if not argv or argv[0].startswith("--"):
         print(__doc__.split("\n\n")[2])
         return 2
