@@ -70,7 +70,7 @@ def main():
         log(root, "\t".join([time.strftime("%Y-%m-%d %H:%M:%S"), os.path.basename(root),
                              os.environ.get("CLAUDE_CODE_SESSION_ID", "")[:8], ok[:120], desc]))
         return 0
-    near = [l for l in prompt.splitlines() if "허락" in l and "재권님" in l]
+    near = [l for l in prompt.splitlines() if re.search(r"재권님.{0,20}허락\s*\**\s*[:：]|허락.{0,6}[:：].{0,6}재권님", l)]   # 허락 줄을 쓰려 한 줄만 — 본문 낱말은 「없음」 으로
     head = ("허락 줄의 꼴이 다릅니다 — 지시문 첫 줄 맨 앞이 「재권님 허락: 「말씀」(시각)」 이어야 지나갑니다(받은 줄: 「%s」)\n"
             % near[0].strip()[:60]) if near else "하위 작업자는 재권님 허락 줄이 있어야 띄웁니다.\n"
     msg = (head +
