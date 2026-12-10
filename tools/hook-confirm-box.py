@@ -28,6 +28,9 @@
   같은 물음 셈 — 공백 · 기호를 뺀 글이 같음(짧은 꼴은 「—」 뒤 물음 글로) · 스무 글자 넘으면 앞 ▶ 안에 든 것도. 앞 ▶ 는 기록 끝 4MB 의 답들.
   알리기만 — 「걸린 물음」 끝줄인데 이 세션 열린 --ask 0 · ▶ 줄의 「위 … 줄 · 위 명령 · 위 문안」.
   잰 것(12-07 기록 다섯 재생) — 메시지 턴 26 · 말씀 턴 3. `KJC_REPEAT_HOOK=block|look|off` — settings 가 block 으로 부른다.
+
+주소 갈래 — 「답 기다림」 끝줄 물음과 같은 이 세션 열린 물음(카드 「묻는 중:」)이 http 주소를 들었는데 답에 그 주소가 하나도 없으면 막음
+  (룰 「재권님이 확인하실 것은 맨 아래에 둔다」 1번 · 스위치는 되풀이 갈래와 같음). 짝(모바일 · 데스크탑)은 주소 꼴 훅 몫이라 하나만 있어도 지나간다.
 """
 import json
 import os
@@ -423,6 +426,27 @@ def held_answered(text):
     return None, None
 
 
+URL_RE = re.compile(r"https?://[^\s`'\"」)>\]]+")
+
+
+def held_missing_link(text):
+    """걸린 물음을 다시 낼 때 보실 주소 — 끝줄 물음과 같은 이 세션 열린 물음(카드 「묻는 중:」)이 http 주소를 들고 있는데
+    이 답 어디에도 그 주소가 하나도 없으면 (물음, 주소 목록) · 아니면 None.
+    하나만 있어도 지나간다 — 모바일 · 데스크탑 짝은 주소 꼴 훅이 본다(둘이 서로 다른 주소를 요구해 부딪히지 않게)."""
+    qs = [q for q in (held_question(l) for l in held_lines(text)) if q]
+    if not qs:
+        return None
+    got = my_questions()
+    if not got:
+        return None
+    for q in qs:
+        o = next((o for o in got[1] if same_q(q, o)), None)
+        urls = [u.rstrip(".,·") for u in URL_RE.findall(o or "")]
+        if urls and not any(u in text for u in urls):
+            return q, urls
+    return None
+
+
 def main():
     try:
         data = json.load(sys.stdin)
@@ -474,6 +498,15 @@ def main():
             notes.append(msg)
         elif note:
             notes.append(note)
+        miss = held_missing_link(text or "")
+        if miss:
+            msg = ("CLAUDE.md 「재권님이 확인하실 것은 맨 아래에 둔다」 1번 — 걸린 물음을 다시 낼 때 보실 주소가 빠졌습니다. 카드 물음에 든 주소를 "
+                   "끝줄 바로 위에 한 줄로 함께 냅니다(백틱 · 그 줄만 더함):\n  · %s\n  · 물음: %s"
+                   % (" · ".join("`%s`" % u for u in miss[1][:3]), miss[0][:60]))
+            if REPEAT_MODE == "block":
+                print(json.dumps({"decision": "block", "reason": _retry.add(msg) if _retry else msg}, ensure_ascii=False))
+                return 0
+            notes.append(msg)
     if not why and HELD_RE.search((text or "")[-1500:]) and held_without_ask():
         notes.append("「답 기다림」 줄인데 보드에 이 세션의 열린 물음(--ask)이 없습니다 — 처음 여쭐 때 "
                      "`python3 tools/board-card.py \"<카드>\" --ask \"<물음>\"` 로 적어야 현황판이 「답 기다림」 으로 그립니다")
