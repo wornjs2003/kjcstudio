@@ -153,12 +153,23 @@ end tell
 '''
 
 
+OSA_ERR = {"why": ""}   # 마지막 애플스크립트 실패 까닭 — 「응답 없음」 과 「권한 없음」 을 갈라 보이게
+
+
 def _osa(script, timeout=25):
     try:
-        return subprocess.run(["/usr/bin/osascript", "-e", script],
-                              capture_output=True, text=True, timeout=timeout)
-    except Exception:
+        r = subprocess.run(["/usr/bin/osascript", "-e", script],
+                           capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        OSA_ERR["why"] = "%d초 안에 답 없음" % timeout
         return None
+    except OSError as e:
+        OSA_ERR["why"] = "osascript 못 부름(%s)" % type(e).__name__
+        return None
+    if r.returncode:
+        err = r.stderr.strip()
+        OSA_ERR["why"] = ("크롬에 명령을 보낼 권한이 없음(맥 자동화 권한 · -1743) — " + err[-80:]) if "-1743" in err else err[-160:]
+    return r
 
 
 def _mac_windows():
@@ -664,7 +675,7 @@ def main():
             print("  **새 창으로 띄웠습니다**: %s" % path)
             print("  (기존 탭은 건드리지 않았습니다)")
         else:
-            print("  띄우지 못했습니다 — 크롬이 응답하지 않습니다: %s" % path)
+            print("  띄우지 못했습니다 — %s: %s" % (OSA_ERR["why"] or "까닭 못 읽음", path))
         return
 
     before = windows()
