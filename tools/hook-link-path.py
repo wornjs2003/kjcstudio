@@ -404,6 +404,7 @@ def open_note(text, transcript):
     if OPEN_MODE == "off":
         return ""
     ns, early, bad, skipped = unopened(text, transcript)
+    open_note.blocking = bool(ns or bad)       # 안 열어 봄 · 안 열림 · 옛 주소만 막을 근거 — 못 잼은 아님
     parts = []
     if ns:
         parts.append("이 턴에 열어 보지 않은 주소 — " + " · ".join(ns[:3]))
@@ -418,7 +419,7 @@ def open_note(text, transcript):
             "(CLAUDE.md 「작업 확인 규칙」 · 2026-12-10 재권님 「그세션이 훅으로 확인이 되야 할 사항」 · 앞 턴에만 연 주소는 안 셈).")
 
 
-PAIR_BEFORE = re.compile(r"전후|고치기\s*전|바꾸기\s*전|지금\s*[/·→]|전\s*그림")   # 전 쪽 낱말
+PAIR_BEFORE = re.compile(r"전후|고치기\s*전|바꾸기\s*전|지금\s*[/·→—(]|\(지금\)|지금\s*모습|전\s*그림")   # 전 쪽 낱말 — 「지금 답하실」 같은 끝줄은 안 셈
 PAIR_AFTER = re.compile(r"전후|고친\s*뒤|바꾼\s*뒤|후\s*그림")                      # 후 쪽 낱말 — 둘 다 있어야 짝(「고친 뒤」 만은 짝 아님)
 PAIR_NEAR = 3                                  # 그림 주소 줄 앞뒤 몇 줄 안에서만 낱말을 센다
 PAIR_LINES = (re.compile(r"고친\s*것\**\s*[—:-]"), re.compile(r"저절로\s*바뀐\s*것\**\s*[—:-]"))   # 룰북 보여드리기 「전후 그림은 다른 곳을 먼저 재서 함께 드린다」 2번 두 줄
@@ -444,12 +445,13 @@ def pair_missing(text):
     ls = t.splitlines()
     near = [i for i, l in enumerate(ls) if pic_urls(l)]
     win = "\n".join(ls[j] for j in sorted({j for i in near for j in range(max(0, i - PAIR_NEAR), min(len(ls), i + PAIR_NEAR + 1))}))
+    win = re.sub(r"https?://\S+", "", win)           # 주소 안 파일 이름(「…-고친뒤-…」)은 낱말로 안 셈
     if not (PAIR_BEFORE.search(win) and PAIR_AFTER.search(win)):
         return []
     return [name for name, rx in zip(("고친 것", "저절로 바뀐 것"), PAIR_LINES) if not rx.search(t)]
 
 
-OPEN_MODE = os.environ.get("KJC_LINK_OPEN", "look")   # 주소 확인 갈래 — look 알리기만(처음 · qa 재생 뒤 막기 여쭘) · off
+OPEN_MODE = os.environ.get("KJC_LINK_OPEN", "block")  # 주소 확인 갈래 — block 막음(qa 재생 헛 0 뒤 재권님 「응」) · look 알리기만 · off · 「못 잼」 만이면 알리기만
 
 
 def main():
@@ -530,6 +532,10 @@ def main():
             notes.append(on)
         if pm:
             notes.append(pair_note(pm))
+        if notes and on and OPEN_MODE == "block" and getattr(open_note, "blocking", False):
+            reason = "\n".join(notes)
+            print(json.dumps({"decision": "block", "reason": _retry.add(reason) if _retry else reason}, ensure_ascii=False))
+            return 0
         if notes:
             print(json.dumps({"systemMessage": "\n".join(notes)}, ensure_ascii=False))
         return 0
