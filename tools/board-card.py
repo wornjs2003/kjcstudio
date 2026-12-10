@@ -2175,4 +2175,9 @@ def cmd_check_run():
 
 
 if __name__ == "__main__":
+    try:                                    # 세션 폴더 판이 낡아도 개발 폴더 판으로 돈다 — 작업 폴더(cwd)는 그대로라 git 셈은 그 폴더 것
+        import hook_main_copy
+        hook_main_copy.run_main_copy(__file__)
+    except Exception:                       # 바꿔 돌기를 못 하면 이 판으로 돈다(하던 대로)
+        pass
     sys.exit(main(sys.argv[1:]))
