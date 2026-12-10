@@ -164,7 +164,7 @@
    * 메뉴만 가린다. **주소가 localhost · 127.0.0.1 이면 내부**다 — 맥에서 8764 를 열어도 보인다
    * (거기서는 8093 이 닿는다). 항목은 `partials/nav.html` 의 `data-local-only` 로 고른다.
    *
-   * 인트로 아래 복제(`mirrorMenuUnderIntro`)보다 먼저 돌아야 복제본에도 안 남는다.
+   * 인트로 아래 바로가기 줄(`mirrorMenuUnderIntro`)보다 먼저 돌아야 그 줄에도 안 남는다.
    */
   function hideLocalOnly() {
     const h = location.hostname;
@@ -178,9 +178,10 @@
    * 재권님 말씀 — 「메인은 이화면만 있으면될거같아」 ·
    * 「kjc스튜디오는 그전에 그린 높이 거기에다가 그대로 두고 그밑으로 글자들 넣어」.
    *
-   * **목록을 새로 적지 않고 모바일 메뉴에서 복제한다.** 같은 목록이 두 곳에
-   * 있으면 메뉴를 고칠 때 한쪽만 바뀐다 — `partials/nav.html` 한 곳만 고치면
-   * 양쪽이 따라오게 하려는 것이다.
+   * **목록을 새로 적지 않고 모바일 메뉴의 항목(이름 · 주소)을 읽어 그린다.** 원천은
+   * `partials/nav.html` 한 곳이라 메뉴를 고치면 이쪽도 따라온다. 목록 노드를 통째로
+   * 복제하지 않는다 — 복제본이 원본과 같은 이름표를 달아 메뉴 선택자가 양쪽을 잡았다.
+   * 그래서 바로가기 줄은 제 이름표(`intro-links-list` · `intro-links-sub`)만 단다.
    *
    * **보이고 안 보이고는 CSS 가 정한다** (`home.css` 의 768px 블록).
    * 여기서 창 폭을 재지 않는 이유는, 재서 넣으면 **폰을 돌리거나 창을 줄일 때**
@@ -195,7 +196,19 @@
     const box = document.createElement("nav");
     box.className = "intro-links";
     box.setAttribute("aria-label", "바로가기");
-    panel.querySelectorAll("ul").forEach((ul) => box.appendChild(ul.cloneNode(true)));
+    panel.querySelectorAll("ul").forEach((src) => {
+      const ul = document.createElement("ul");
+      ul.className = src.classList.contains("nav-mobile-sub") ? "intro-links-list intro-links-sub" : "intro-links-list";
+      src.querySelectorAll("li > a").forEach((a) => {
+        const li = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = a.getAttribute("href");
+        link.textContent = a.textContent;
+        li.appendChild(link);
+        ul.appendChild(li);
+      });
+      box.appendChild(ul);
+    });
     intro.insertAdjacentElement("afterend", box);
   }
 
