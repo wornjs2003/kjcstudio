@@ -290,6 +290,114 @@ def handwork(text):
     return cmds
 
 
+LOCAL_URL = re.compile(r"https?://(?:localhost|127\.0\.0\.1):\d+[^\s`<>」)\]]*")
+OPEN_MAX = 5                    # 한 답에서 재 볼 주소 수 — 훅 시간 한도(5초) 안에 끝나게
+OPEN_TIMEOUT_S = 0.8            # 주소 하나에 기다리는 초
+REFRESH = re.compile(r"http-equiv=[\"']?refresh|location\.replace\(", re.I)   # 옛 주소가 다른 자리로 넘기는 껍데기
+
+
+def _url_key(u):
+    """주소를 견줄 열쇠 — 127.0.0.1 은 localhost 로 · 쿼리 · # 뒤 · 끝 / 는 뗌 · 한글은 풀어서."""
+    from urllib.parse import unquote
+    u = unquote(u).replace("127.0.0.1", "localhost")
+    u = re.sub(r"^https?://", "", u)
+    return re.split(r"[?#]", u)[0].rstrip("/")
+
+
+def _tool_inputs(path):
+    """기록 끝에서 도구 호출 입력 글 — (이 턴 것, 그 앞 것) · 이 턴 = 마지막 말씀 뒤 · 못 읽으면 None."""
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - (2 << 20)))
+            lines = f.read().decode("utf-8", "ignore").splitlines()
+    except OSError:
+        return None
+    turn, before = [], []
+    for line in lines:
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        if r.get("isSidechain"):
+            continue
+        content = (r.get("message") or {}).get("content")
+        if r.get("type") == "user":
+            said = isinstance(content, str) or any(isinstance(b, dict) and b.get("type") == "text" for b in content or [])
+            if said:
+                before += turn
+                turn = []
+            continue
+        if r.get("type") != "assistant":
+            continue
+        for b in content or []:
+            if isinstance(b, dict) and b.get("type") == "tool_use":
+                turn.append(json.dumps(b.get("input"), ensure_ascii=False))
+    norm = lambda xs: _url_key(" ".join(xs).replace("\\/", "/"))
+    return norm(turn), norm(before)
+
+
+def _probe(u):
+    """주소를 한 번 열어 (상태 번호, 넘김 껍데기인가) — 못 열면 (None, False)."""
+    import urllib.request
+    try:
+        with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "kjc-link-check"}), timeout=OPEN_TIMEOUT_S) as r:
+            head = r.read(4000).decode("utf-8", "ignore")
+            return r.status, bool(REFRESH.search(head)) and len(head) < 2000
+    except Exception as e:
+        return getattr(e, "code", None), False
+
+
+def unopened(text, transcript):
+    """답에 든 localhost 주소 가운데 (이 턴에 안 열어 본 것, 앞 턴에만 연 것, 200 이 아니거나 옛 주소 껍데기인 것) — 알리기만.
+    코드블록 · 「 」 인용 안은 뺀다 · temp/ 그림 · 보기 페이지는 찍기 도구가 만든 것이라 「안 열어 봄」 에서 뺀다(응답은 잰다)."""
+    t = re.sub(r"```.*?```", "", text or "", flags=re.S)
+    t = re.sub(r"「[^」]*」", "", t)
+    urls = list(dict.fromkeys(u.rstrip(".,·") for u in LOCAL_URL.findall(t)))[:OPEN_MAX]
+    if not urls:
+        return [], [], []
+    seen = _tool_inputs(transcript) if transcript else None
+    not_seen, earlier, bad = [], [], []
+    for u in urls:
+        k = _url_key(u)
+        if seen is not None and "/temp/" not in k and k not in seen[0]:
+            (earlier if k in seen[1] else not_seen).append(u)
+        code, shell = _probe(u)
+        if code != 200 or shell:
+            bad.append("%s — %s" % (u, "옛 주소(다른 자리로 넘김)" if shell else ("응답 %s" % code if code else "안 열림")))
+    try:
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        os.makedirs(os.path.join(root, "logs"), exist_ok=True)
+        import time
+        with open(os.path.join(root, "logs", "link-open.log"), "a", encoding="utf-8") as f:
+            f.write("%s\t%s\t주소 %d · 안 열어 봄 %d · 앞 턴에만 %d · 안 좋음 %d%s\t%s\n" % (
+                time.strftime("%Y-%m-%d %H:%M"), os.path.basename(os.getcwd()), len(urls), len(not_seen), len(earlier), len(bad),
+                "" if seen is not None else " · 기록 못 읽음", " · ".join(not_seen + bad)[:400]))
+    except Exception as e:
+        sys.stderr.write("주소 확인 기록 못 씀: %s\n" % type(e).__name__)
+    return not_seen, earlier, bad
+
+
+def open_note(text, transcript):
+    """주소 확인 알림 한 줄 — 없으면 빈 글."""
+    if OPEN_MODE == "off":
+        return ""
+    ns, early, bad = unopened(text, transcript)
+    parts = []
+    if ns:
+        parts.append("이 턴에 열어 보지 않은 주소 — " + " · ".join(ns[:3]))
+    if bad:
+        parts.append("열리지 않거나 옛 주소 — " + " · ".join(bad[:3]))
+    if not parts:
+        return ""
+    return ("드린 주소를 재 보지 않았거나 그 주소가 맞지 않습니다: " + " / ".join(parts) +
+            ". 드리기 전에 그 주소를 열어(curl · 찍기 도구 · 브라우저) 보신 화면이 맞는지 보고, 옛 주소면 지금 자리 주소로 고치십시오"
+            "(CLAUDE.md 「작업 확인 규칙」 · 2026-12-10 재권님 「그세션이 훅으로 확인이 되야 할 사항」 · 앞 턴에만 연 주소는 안 셈).")
+
+
+OPEN_MODE = os.environ.get("KJC_LINK_OPEN", "look")   # 주소 확인 갈래 — look 알리기만(처음 · qa 재생 뒤 막기 여쭘) · off
+
+
 def main():
     try:
         data = json.load(sys.stdin)
@@ -357,6 +465,9 @@ def main():
             notes.append("확인란에 찍은 그림 원본 주소가 있습니다 — 그대로 열면 배율만큼 화면보다 크게 보입니다. 옆에 있는 보기 페이지 주소로 "
                          "드려 주십시오: " + " · ".join(raw[:3]) + " (CLAUDE.md 「찍은 그림은 창에 맞춰 한눈에 보이게 드린다」 · "
                          "크게 보셔야 하는 그림이면 「확대해서 보시려면」 줄로 덧붙인 것은 안 셉니다).")
+        on = open_note(text, data.get("transcript_path"))
+        if on:
+            notes.append(on)
         if notes:
             print(json.dumps({"systemMessage": "\n".join(notes)}, ensure_ascii=False))
         return 0
@@ -367,6 +478,9 @@ def main():
               + "\n".join("  · " + h for h in hits[:5]))
     if hw_note:
         reason += "\n" + hw_note
+    on = open_note(text, data.get("transcript_path"))
+    if on:
+        reason += "\n" + on
     if MODE == "block":
         print(json.dumps({"decision": "block", "reason": _retry.add(reason) if _retry else reason}, ensure_ascii=False))
     else:
