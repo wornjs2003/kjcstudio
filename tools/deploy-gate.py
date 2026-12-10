@@ -27,6 +27,7 @@
 """
 import datetime
 import importlib.util
+import json
 import os
 import re
 import subprocess
@@ -34,6 +35,10 @@ import sys
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import seat_names  # noqa: E402 — 담당 이름 읽기(자리 → 세션) 한 곳
+
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
@@ -376,7 +381,7 @@ def main(argv):
     for c, hit in need:
         o = orig.get(c)
         who = owner(c) or (owner(o) if o else None)
-        want = [QA] if who == "개념정의" else [QA, DEF]
+        want = [QA] if who == seat_names.seat_who("총관리 직속 · 룰팀", ("개념정의",)).replace("주식페이지_", "") else [QA, DEF]   # 담당 파일 못 읽으면 옛 이름 · 카드 담당은 라벨
         want += [k for k in (QA, DEF) if (c in failed[k] or (o and o in failed[k])) and k not in want]   # 걸었던 검수자는 통과 줄이 다시 와야 한다
         # 짝 c 에 걸림이 있으면 원래 해시 통과로 덮지 않는다(qa 12-03 시뮬 — 원래 통과 뒤 짝에 걸림을 적어도 지나갔다)
         miss = [k for k in want if c not in passed[k] and not (o and o in passed[k] and o not in failed[k] and c not in failed[k])]

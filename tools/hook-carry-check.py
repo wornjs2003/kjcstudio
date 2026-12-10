@@ -26,15 +26,19 @@ import time
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import seat_names  # noqa: E402 — 담당 이름 읽기(자리 → 세션) 한 곳
+
+
 MODE = os.environ.get("KJC_CARRY_HOOK", "look")
-CARRIERS = ("작업우선순위", "홈페이지_정리")
+CARRIERS = seat_names.seat_all("총관리", ("작업우선순위",)) + seat_names.seat_all("총관리 직속 · 창구", ("홈페이지_정리",))   # 담당 파일 못 읽으면 옛 이름
 HERE = os.path.dirname(os.path.abspath(__file__))
 FENCE = re.compile(r"```.*?(?:```|\Z)", re.S)
 LIST_HEAD = re.compile(r"다른 창에 걸린")
 HELD = re.compile(r"^답\s*기다림\s*\(\s*\d{1,2}:\d{2}")   # 확인란 훅 HELD_RE 와 같은 머리
 QUOTED = re.compile(r"「[^「」]*」")              # 인용 — 지난 일을 되짚는 글은 머리 · 이름으로 안 센다(qa 재생 11-20 · 14:32 헛걸림)
 ASKW = re.compile(r"물음|여쭘|여쭙|답 대기|확인 대기|답하실")
-ALIAS = {"창구": "홈페이지_정리"}
+ALIAS = {"창구": seat_names.seat_who("총관리 직속 · 창구", ("홈페이지_정리",))}
 CLEAR = re.compile(r"/clear|대화를 비워|비워 주")          # 「qa 창의 대화를 비워 주시겠습니까」 도 /clear 갈래로(qa 재생 ㅁ)
 NONEW = re.compile(r"없습니다|없음")           # 「그 물음은 없습니다」 — 없다는 말(qa 재생 ㅊ)
 DONE = re.compile(r"이미 닫혀|이미 되어|이미 됐|틀렸습니다")   # 지난 일 되짚기 줄은 안 센다(qa 재생 ㅅ)               # 세션들이 이름 대신 부르는 말(qa 재생 — 「창구(홈페이지_정리) 창」 을 놓침)

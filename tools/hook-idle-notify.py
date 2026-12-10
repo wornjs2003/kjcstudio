@@ -31,10 +31,14 @@ import time
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import seat_names  # noqa: E402 — 담당 이름 읽기(자리 → 세션) 한 곳
+
+
 MODE = os.environ.get("KJC_IDLE_HOOK", "look")
-READER = "작업우선순위"
+READER = seat_names.seat_who("총관리", ("작업우선순위",))   # 담당 파일 못 읽으면 옛 이름
 RELAY_ON = os.environ.get("KJC_SAY_RELAY", "on") == "on"   # 다른 창 답 · 말씀 넣기 — qa 재생 뒤 켬 · 끄려면 KJC_SAY_RELAY=off
-RELAY_DESK = "홈페이지_정리"     # 창구 — 걸러 넣음(카드 도구 RELAY_DESK 와 같은 이름)
+RELAY_DESK = seat_names.seat_who("총관리 직속 · 창구", ("홈페이지_정리",))     # 담당 파일 못 읽으면 옛 이름 · 창구 — 걸러 넣음(카드 도구 RELAY_DESK 와 같은 이름)
 RELAY_MAX = 8                   # 한 번에 넣는 줄 수 — 넘치면 「외 N줄 — 장부 카드」
 CLEAR_MARK = "비워져 새로 시작"   # 시작 훅(tools/hook-session-start.py)의 CLEAR_MARK 와 같은 표시
 SID = re.compile(r"\[세션 ([^\]]+)\]")

@@ -27,8 +27,12 @@ import time
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import seat_names  # noqa: E402 — 담당 이름 읽기(자리 → 세션) 한 곳
+
+
 MODE = os.environ.get("KJC_KEEPGO_HOOK", "look")
-SKIP = ("토론", "작업우선순위", "홈페이지_정리", "qa")   # 대화만 하는 창 · 상시 카드로 받는 쪽 · 창구 · qa — 빈 창 알림 훅도 이 목록을 가져다 쓴다
+SKIP = seat_names.seat_all("참모", ("토론",)) + seat_names.seat_all("총관리", ("작업우선순위",)) + seat_names.seat_all("총관리 직속 · 창구", ("홈페이지_정리",)) + seat_names.seat_all("qa팀", ("qa",))   # 담당 파일 못 읽으면 옛 이름 · 대화만 하는 창 · 상시 카드로 받는 쪽 · 창구 · qa — 빈 창 알림 훅도 이 목록을 가져다 쓴다
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOGS = os.environ.get("KJC_KEEPGO_LOGDIR") or os.path.join(os.path.dirname(HERE), "logs")
 LOG = os.path.join(LOGS, "keep-going.log")
@@ -271,7 +275,7 @@ def main():
     except Exception as e:
         log("이름 못 읽음 %s" % type(e).__name__)
         return 0
-    if me == "작업우선순위":
+    if me == seat_names.seat_who("총관리", ("작업우선순위",)):
         ledger_note(me)                              # 말씀 장부 짝 없는 줄 — 알리기만(문안 temp/개념정의-말씀장부.md · 처음 하루 알리기만)
     if not me or me.startswith("?") or me in SKIP:
         return 0

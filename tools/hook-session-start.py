@@ -20,6 +20,10 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import seat_names  # noqa: E402 — 담당 이름 읽기(자리 → 세션) 한 곳
+
+
 def main():
     try:
         import importlib.util
@@ -144,7 +148,7 @@ def memory_index(root):
         pass
 
 
-SWEEP_HAND = "작업우선순위"   # launchd 등록 전 매일 점검을 손으로 돌리는 세션(12-08 11:33 그 세션이 정함)
+SWEEP_HAND = seat_names.seat_who("총관리", ("작업우선순위",))   # 담당 파일 못 읽으면 옛 이름 · launchd 등록 전 매일 점검을 손으로 돌리는 세션(12-08 11:33 그 세션이 정함)
 
 
 def _session(root):
@@ -223,7 +227,7 @@ def clear_notice(root, sid):
     except Exception:
         logs_root = root
     name = _session(root) or ("이름 못 얻음 · 폴더 %s" % os.path.basename(os.getcwd()))
-    if name == "작업우선순위":
+    if name == seat_names.seat_who("총관리", ("작업우선순위",)):
         return
     try:
         spec = importlib.util.spec_from_file_location("board_card_c", os.path.join(root, "tools", "board-card.py"))
@@ -240,7 +244,7 @@ def clear_notice(root, sid):
         return
 
 
-NO_CARD_SKIP = ("토론", "작업우선순위")   # 카드 0 장 /clear 에도 안 깨우는 창 — 대화 창 · 배분 자리 자신(다음 일을 청할 곳이 자기라서)
+NO_CARD_SKIP = seat_names.seat_all("참모", ("토론",)) + seat_names.seat_all("총관리", ("작업우선순위",))   # 담당 파일 못 읽으면 옛 이름 · 카드 0 장 /clear 에도 안 깨우는 창 — 대화 창 · 배분 자리 자신(다음 일을 청할 곳이 자기라서)
 
 
 def idle_line(root, bc, n, how, sid):

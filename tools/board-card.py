@@ -85,6 +85,22 @@ DOC = BOARD + "/api/board/doc/projects"
 TIMEOUT = 1.5           # 훅이 편집마다 돈다 — 보드 읽기 실측 8.6ms 라 넉넉하다
 
 
+SEAT_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "자리.json")   # 담당 파일 — 자리 → 세션
+
+
+def seat_rows():
+    """담당 파일의 자리 목록 — 못 읽으면 빈 목록."""
+    try:
+        with open(SEAT_FILE, encoding="utf-8") as f:
+            return json.load(f).get("자리") or []
+    except (OSError, ValueError):
+        return []
+
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import seat_names  # noqa: E402 — 담당 이름 읽기(자리 → 세션) 한 곳
+
+
 class Unseen(Exception):
     """보드를 못 봤다 — 카드 0개와 다르다."""
 
@@ -179,7 +195,7 @@ def own_label(name):
 
 
 def is_taskpriority():
-    return session_name() == "작업우선순위"
+    return session_name() == seat_names.seat_who("총관리", ("작업우선순위",))   # 담당 파일 못 읽으면 옛 이름
 
 
 # ── 보드 읽기 · 쓰기 ─────────────────────────────────────────
@@ -1338,7 +1354,7 @@ WORK_DONE = "[작업 끝]"
 VERIFY_DONE = re.compile(r"\[검증 끝 ([^\]]+)\]")
 BY_JK = "재권님 확인"          # 재권님이 직접 보고 「응」 하신 것 — 검증 칸에 갈라 적는다
 JK_WHY = re.compile(r"^재권님\s*「[^」]+」.*?\b\d{1,2}:\d{2}")   # 재권님 근거 꼴 — 말씀 인용 + 시각(qa 시뮬 12-10 「재권님」 머리만으로 지나감)
-NO_CARD_SEATS = ("토론",)      # 카드를 안 만지는 자리 — 그 자리가 작업 담당이면 작업우선순위가 작업 끝을 대신 적는다
+NO_CARD_SEATS = seat_names.seat_all("참모", ("토론",))      # 담당 파일 못 읽으면 옛 이름 · 카드를 안 만지는 자리 — 그 자리가 작업 담당이면 작업우선순위가 작업 끝을 대신 적는다
 SUB_MARKS = re.compile(r"^\s*(?:\[됨\]|\[작업 끝\]|\[검증 끝 [^\]]+\])\s*")
 
 
@@ -1445,20 +1461,10 @@ def cmd_verify(key, part, why):
     return 0
 
 
-SEAT_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "자리.json")   # 담당 파일 — 자리 → 세션
 DOING_FRESH_H = 3          # 이만큼 안 고친 doing 카드는 「들고 있는 것」 으로 안 센다(시간) — 쉬는 창 알림 훅과 같은 값
 STATE_MARK = (("완료", "✅ 완료"), ("진행", "🔵 진행"), ("검증", "🟡 검증"), ("예정", "⚪ 예정"))   # 상태 칸은 두 글자 — 표가 세로로 꺾이지 않게
 ITEM_MAX = 22             # 항목 칸 글자 수 — 넘으면 자르고 「…」 · 풀이는 표 밖(업무 배분 진행사항 표 10번)
 GROUP_SEP = " / "          # 하위 글 「<묶음> / <항목>」 — 앞이 묶음(완료를 묶음마다 한 줄로)
-
-
-def seat_rows():
-    """담당 파일의 자리 목록 — 못 읽으면 빈 목록."""
-    try:
-        with open(SEAT_FILE, encoding="utf-8") as f:
-            return json.load(f).get("자리") or []
-    except (OSError, ValueError):
-        return []
 
 
 def seat_of(label, seats):
@@ -1695,7 +1701,7 @@ def today_table(t, doc=None):
 
 # ── 말씀 장부 (2026-12-10 재권님 「기억에 기대지 말고 기록에 기대는 방향으로 해」 → 저장 자리 「가 로 해」) ──
 LEDGER_TITLE = "말씀 장부 %s"     # 날마다 카드 한 장 · 날짜는 YYYY-MM-DD
-LEDGER_OWNER = "작업우선순위"
+LEDGER_OWNER = seat_names.seat_who("총관리", ("작업우선순위",))   # 담당 파일 못 읽으면 옛 이름
 SAY_CUT = 300                     # 한 줄에 넣는 글자 — 넘으면 앞만 두고 기록 자리를 붙인다
 SAY_LINE = re.compile(r"^\s*(?:\d{1,2}:\d{2}\s+)?(?:넘김\([^)]*\)\s+)?(말씀|답) (\d+)\b")
 PAIR_LINE = re.compile(r"^\s*(?:\d{1,2}:\d{2}\s+)?짝 (\d+):\s*(.*)$")
@@ -1768,7 +1774,7 @@ def cmd_say(text, window, kind="말씀", note=""):
 
 
 RELAY_LOG = "say-relay.log"        # 다른 창 답 · 말씀 한 줄씩 — 작업우선순위 · 창구 읽기 훅(tools/hook-idle-notify.py)이 넣는다
-RELAY_DESK = "홈페이지_정리"        # 창구 — 걸러 넣는 쪽(제 카드의 열린 물음 짝 · 메인 홀딩 카드 담당 창)
+RELAY_DESK = seat_names.seat_who("총관리 직속 · 창구", ("홈페이지_정리",))        # 담당 파일 못 읽으면 옛 이름 · 창구 — 걸러 넣는 쪽(제 카드의 열린 물음 짝 · 메인 홀딩 카드 담당 창)
 MAIN_HOLD = "메인 홀딩"
 
 
