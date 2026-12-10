@@ -5,7 +5,7 @@
 재권님 「업무 총칙에 룰과 오늘 할일은 기억에 기대지 않고 룰문서와 카드를 참조하는 방향으로 정해줘. 훅도 만들어주고」(2026-12-10 12:01 · 작업우선순위 창).
 
     PreToolUse(Write · Edit · Bash)   기억 폴더에 밀린 목록 꼴(이름 pending 으로 시작 · 또는 본문에 「밀린 목록」)을 쓰면 「카드에 적으십시오」
-                                      명령줄 이어 붙이기(>> · tee)로 쓰는 길도 본다(창구 검토 — 창구는 Bash 로 이어 붙여 씀)
+                                      명령줄 이어 붙이기(>> · tee)로 쓰는 길도 본다(창구 검토 — 창구는 Bash 로 이어 붙여 씀) · 기억 폴더 경로를 담은 변수로 쓰는 길도
     Stop                              답에 표가 있고 「남은 · 할 일 · 현황」 낱말이 있는데 그 턴에 카드 도구를 안 불렀으면 「카드에서 읽은 값으로」
 
 막지 않는다 · `KJC_RECORD_HOOK=off` 로 끈다 · 걸린 것은 logs/record-hook.log(qa 재생으로 헛걸림을 잰 뒤 막을지 정한다).
@@ -47,9 +47,23 @@ def memory_write(d):
         if MEM_DIR.search(path) and (PENDING.search(path) or "밀린 목록" in body):
             return path
     elif name == "Bash":
-        cmd = ti.get("command") or ""
-        if MEM_DIR.search(cmd) and re.search(r">>|\btee\b|>\s*\S*memory/", cmd) and PENDING.search(cmd):
-            return cmd[:80]
+        return bash_memory_target(ti.get("command") or "")
+    return None
+
+
+MEM_VAR = re.compile(r"\b(\w+)=[\"']?[^\s;\"']*/\.claude[^/\s]*/projects/[^/\s]+/memory/?[\"']?(?=[\s;&|]|$)")
+WRITE_TARGET = re.compile(r"(?:>>?|\btee\b(?:\s+-a)?)\s*[\"']?([^\s\"';|&]+)")
+
+
+def bash_memory_target(cmd):
+    """명령이 기억 폴더의 밀린 목록 꼴 파일에 쓰나 — 쓰는 대상(이어 붙임 · tee)을 뽑아 본다 · 기억 폴더 경로를 담은 변수도 따라간다. 돌려줌: 대상 글 또는 None"""
+    mem_vars = MEM_VAR.findall(cmd)
+    if not (MEM_DIR.search(cmd) or mem_vars):
+        return None
+    for target in WRITE_TARGET.findall(cmd):
+        in_mem = MEM_DIR.search(target) or any(re.match(r"\$\{?%s\}?/" % v, target) for v in mem_vars)
+        if in_mem and (re.search(r"/pending[^/\s]*\.md", target) or "밀린 목록" in cmd):
+            return target[:80]
     return None
 
 

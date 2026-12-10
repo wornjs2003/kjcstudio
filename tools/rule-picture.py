@@ -42,6 +42,21 @@ RULE_GLOBS = ["CLAUDE.md", "*/CLAUDE.md", ".claude/rules/*.md", ".claude/work/*.
               ".claude/commands/*.md", ".claude/skills/*/SKILL.md", "docs/플레이북.md"]
 
 
+SRC_CELL = re.compile(r"^\s*(\S+)\s*「([^」]+)」\s*$")   # 원천 칸 「<파일 경로> 「<절 제목>」」 — 데이터 srcOf.lanes[번호] · srcOf.arrows[열쇠]
+
+
+def tail_miss(text, path, title):
+    """글이 가리킨 절 하나에 모이나 — 돌려줌: None(모임) 또는 못 찾은 까닭 한 토막."""
+    chunks = re.split(r"\n(?=#{1,4} )", rule_text(path))
+    sec = chunks[:1] if title == "머리" else [c for c in chunks if title in c.split("\n", 1)[0]]   # 「머리」 = 첫 절 머리 줄 앞(스킬 머리 when_to_use 등)
+    if not sec:
+        return "꼬리 절 없음(%s 「%s」)" % (path, title[:30])
+    body = words(text)
+    if body and sum(1 for w in body if w in words(sec[0])) / len(body) < TAIL_RATE:
+        return "꼬리 절에 안 모임"
+    return None
+
+
 def rule_text(path):
     try:
         return subprocess.run(["git", "-C", ROOT, "show", ("%s:" % REV if REV else ":") + path], capture_output=True, text=True, timeout=10).stdout
@@ -263,14 +278,22 @@ def main(argv):
         cur = by.setdefault(n, ["", "", "", ""])
         for k in range(4):
             cur[k] = (cur[k] + " / " + cells[k]).strip(" /") if cells[k] not in ("—", "") else cur[k]
-    sections, corpus = [], set()                    # 룰 문서 전체 · 절마다 낱말 모음
+    sections, corpus, unread = [], set(), []        # 룰 문서 전체 · 절마다 낱말 모음 · 못 읽은 파일
     for g in RULE_GLOBS:
-        for f in subprocess.run(["git", "-C", ROOT, "ls-files", g], capture_output=True, text=True).stdout.split():
-            for chunk in re.split(r"\n(?=#{1,4} )", rule_text(f)):
+        # quotepath 를 끔 — 켜진 사본은 한글 경로를 따옴표 꼴로 내 그 파일을 못 읽는다
+        for f in [x for x in subprocess.run(["git", "-c", "core.quotepath=off", "-C", ROOT, "ls-files", "-z", g], capture_output=True, text=True).stdout.split("\0") if x]:
+            text = rule_text(f)
+            if not text:
+                unread.append(f)
+                continue
+            for chunk in re.split(r"\n(?=#{1,4} )", text):
                 ws = words(chunk)
                 if ws:
                     sections.append(ws)
                     corpus |= ws
+    if unread:                                      # 셈 원천이 줄면 못 찾음 · 안 모임이 헛으로 나온다 — 셈을 잇지 않고 못 잼
+        print("못 잼 — 룰 파일 %d 을 못 읽음(%s)" % (len(unread), " · ".join(unread[:3])))
+        return 2
     def in_all(ws):
         return sum(1 for w in ws if w in corpus) / len(ws) >= FOUND_RATE
     def in_one(ws):
@@ -314,22 +337,29 @@ def main(argv):
             t = it[2] or ""
             m = TAIL.search(t)
             if m:                                   # 꼬리가 있으면 그 절 하나만 본다 — 절이 없거나 낱말이 안 모이면 못 찾음
-                body = words(t[:m.start()])
-                chunks = re.split(r"\n(?=#{1,4} )", rule_text(m.group(1)))
-                sec = chunks[:1] if m.group(2) == "머리" else [c for c in chunks if m.group(2) in c.split("\n", 1)[0]]   # 「머리」 = 첫 절 머리 줄 앞(스킬 머리 when_to_use 등)
-                if not sec:
-                    nosrc.append("%d %s — 꼬리 절 없음(%s 「%s」)" % (n, st.get("title"), m.group(1), m.group(2)[:30]))
-                elif body and sum(1 for w in body if w in words(sec[0])) / len(body) < TAIL_RATE:
-                    nosrc.append("%d %s — 꼬리 절에 안 모임 — %s" % (n, st.get("title"), t[:50]))
+                why = tail_miss(t[:m.start()], m.group(1), m.group(2))
+                if why:
+                    nosrc.append("%d %s — %s — %s" % (n, st.get("title"), why, t[:50]))
                 continue
             ws = words(t)
             if OLD_PIC_SRC.search(t) or (ws and not in_all(ws)):
                 nosrc.append("%d %s — %s" % (n, st.get("title"), t[:60]))
             elif ws and not in_one(ws):
                 loose.append("%d %s — %s" % (n, st.get("title"), t[:60]))
-    extra = [("갈래 띠", (it[2] if len(it) > 2 else "") or "") for it in (pic.get("lanes") or {}).get("items") or []]
-    extra += [("되돌아가는 길", v) for v in (pic.get("arrows") or {}).values() if isinstance(v, str)]
-    for where, t in extra:                          # 단계 칸 밖 글도 같은 잣대(qa 12:30 — 셈 밖이던 둘)
+    src_of = pic.get("srcOf") or {}                 # 그림에 짧게 그려지는 글의 원천 칸 — 꼬리를 글에 붙이면 그림에 보여서 따로 둠
+    extra = [("갈래 띠", (it[2] if len(it) > 2 else "") or "", (src_of.get("lanes") or {}).get(str(i)))
+             for i, it in enumerate((pic.get("lanes") or {}).get("items") or [])]
+    extra += [("되돌아가는 길", v, (src_of.get("arrows") or {}).get(k)) for k, v in (pic.get("arrows") or {}).items() if isinstance(v, str)]
+    for where, t, src in extra:                     # 단계 칸 밖 글도 같은 잣대(qa 12:30 — 셈 밖이던 둘)
+        sm = SRC_CELL.match(src or "")
+        if src and not sm:
+            nosrc.append("%s — 원천 칸 꼴 틀림(<파일> 「<절>」) — %s" % (where, t[:50]))
+            continue
+        if sm:                                      # 원천 칸이 있으면 꼬리와 같게 그 절 하나만 본다
+            why = tail_miss(t, sm.group(1), sm.group(2))
+            if why:
+                nosrc.append("%s — %s — %s" % (where, why, t[:50]))
+            continue
         ws = words(TAIL.sub("", t))
         if OLD_PIC_SRC.search(t) or (ws and not in_all(ws)):
             nosrc.append("%s — %s" % (where, t[:60]))

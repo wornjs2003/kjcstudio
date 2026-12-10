@@ -131,4 +131,5 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    import hook_guard
+    sys.exit(hook_guard.run(main, "중간 안내 한국어 훅(도구 호출 전)"))

@@ -370,4 +370,5 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    import hook_guard
+    sys.exit(hook_guard.run(main, "주소 꼴 훅"))

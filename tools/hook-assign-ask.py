@@ -157,4 +157,5 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    import hook_guard
+    sys.exit(hook_guard.run(main, "배분 전 여쭘 훅"))

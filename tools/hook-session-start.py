@@ -54,6 +54,8 @@ def main():
     # 재시작마다 SendMessage 이름이 바뀌어 세션끼리 주소를 잃었다(2026-10-02 지시 「재발 안하게 룰 만들어줘」)
     print("  · 세션 간 메시지는 보낼 때마다 주소를 센다 — `python3 tools/session-addr.py`(세션 이름 → 지금 주소). 기억한 이름을 쓰지 않는다 · 첫 줄에 내 세션 이름")
     playbook_head(root)
+    if src == "clear":
+        clear_notice(root, data.get("session_id") or "")
     if src in ("compact", "clear"):
         open_work(root, src, data.get("session_id") or "")
     memory_index(root)
@@ -203,6 +205,39 @@ def close_clear_asks(bc, doc, label):
         except (SystemExit, Exception):
             pass
     return done
+
+
+CLEAR_MARK = "비워져 새로 시작"   # 비움 알림 줄 표시 — 빈 창 알림 훅(tools/hook-idle-notify.py)이 같은 표시로 가른다
+
+
+def clear_notice(root, sid):
+    """/clear 뒤 그 세션이 비워졌다는 알림 줄을 logs/idle.log 에 남긴다 — 작업우선순위 읽기 훅이 늘 넣는다(깨우기 줄과 따로 · 세션이 스스로 보내는 것에 기대지 않음).
+    세션 이름을 못 얻어도 폴더 이름으로 남긴다 · 작업우선순위 자신은 안 남긴다(읽는 쪽이 자기). 못 쓰면 조용히 지나간다."""
+    import time
+    import importlib.util
+    try:
+        spec = importlib.util.spec_from_file_location("hook_main_copy_c", os.path.join(root, "tools", "hook_main_copy.py"))
+        hm = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hm)
+        logs_root = hm.main_root(root) or root
+    except Exception:
+        logs_root = root
+    name = _session(root) or ("이름 못 얻음 · 폴더 %s" % os.path.basename(os.getcwd()))
+    if name == "작업우선순위":
+        return
+    try:
+        spec = importlib.util.spec_from_file_location("board_card_c", os.path.join(root, "tools", "board-card.py"))
+        bc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bc)
+        doc, _ = bc.read()
+        n = "%d" % len(left_cards(root, bc, doc, bc.label_of(name)))
+    except Exception:
+        n = "못 셈"
+    try:
+        with open(os.path.join(logs_root, "logs", "idle.log"), "a", encoding="utf-8") as f:
+            f.write("%s %s %s(/clear) · 이어 갈 카드 %s — 알림만 [세션 %s]\n" % (time.strftime("%Y-%m-%d %H:%M"), name, CLEAR_MARK, n, sid or "?"))
+    except Exception:
+        return
 
 
 NO_CARD_SKIP = ("토론", "작업우선순위")   # 카드 0 장 /clear 에도 안 깨우는 창 — 대화 창 · 배분 자리 자신(다음 일을 청할 곳이 자기라서)
