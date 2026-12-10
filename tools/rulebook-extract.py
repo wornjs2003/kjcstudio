@@ -735,7 +735,7 @@ def main():
         getattr(build, "parts", [0, 0])[0], getattr(build, "parts", [0, 0])[1],
         (" (" + ", ".join("%s: %s" % kv for kv in why.items()) + ")") if why else "")
     if getattr(build, "pic_why", None):
-        summary += " · 룰 그림 못 닮: " + build.pic_why
+        summary += " · 룰 그림 알림: " + build.pic_why
     if "--check" in sys.argv:
         if old == text:
             print("같음 — " + summary)
