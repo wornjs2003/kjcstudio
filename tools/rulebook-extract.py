@@ -353,6 +353,23 @@ def order_cards(lines):
     return out, None
 
 
+SEAT_DOC = "총칙 — 조직도"
+SEAT_FILE = os.path.join(ROOT, "docs", "자리.json")
+
+
+def seat_table(old=None):
+    """조직도 칸 표 — 담당 파일(docs/자리.json)에서 짓는다: 자리 · 하는 일 · 세션 · 늘 하는 업무. 못 읽으면 None(옛 셈 그대로)."""
+    try:
+        d = json.load(open(SEAT_FILE, encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    rows = [[r.get("자리", ""), r.get("하는 일", ""), " · ".join(r.get("세션") or []) or r.get("조건", ""), r.get("늘 하는 업무", "")]
+            for r in d.get("자리", [])]
+    plain = (old or {}).get("plain") or "**쉬운 말로 — 자리와 담당 세션은 담당 파일 `docs/자리.json` 한 곳이 원천이고, 이 표는 그 파일에서 뽑은 글이다.**"
+    return {"plain": plain, "head": ["자리", "하는 일", "세션", "늘 하는 업무"],
+            "cols": {"name": None, "source": None, "decide": None, "refs": None, "block": None}, "rows": rows}
+
+
 def build():
     lines = open(DOC, encoding="utf-8").read().splitlines()
     files = {}
@@ -367,6 +384,10 @@ def build():
         if name is None:
             continue
         docs[name], w = pull(lines, name)
+        if name == SEAT_DOC:                        # 조직도는 담당 파일 한 곳이 원천 — 루트 표는 12-10 걷었다(재권님 「여기에 있는 이름을 가져와야해」 16:57)
+            st = seat_table(docs[name] if not w else None)
+            if st:
+                docs[name], w = st, None
         if w:                                       # 루트에 제목 · 요지만 남고 표는 경로 룰로 간 총칙(12-08 재권님 「나」 18:15) — 다른 룰 파일에서 찾는다
             for _h, rel in RULE_FILES:
                 if rel != "CLAUDE.md" and rel in files:
