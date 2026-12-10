@@ -199,15 +199,15 @@ def team_takes(bc, cards, who):
         return []
     if any(bc.who_of(t) == who and t.get("column") != "done" and bc.open_question(t.get("memo") or "") for t in cards):
         return []
-    seat, _ = bc.seat_of(who, bc.seat_rows())
-    if not seat:
+    teams = bc.my_teams(who, bc.seat_rows()) if hasattr(bc, "my_teams") else set()
+    if not teams:
         return []
     out = []
     for t in cards:
         m = bc.TEAM_IDLE.match((bc.who_of(t) or "").strip())
-        if not m or t.get("column") not in ("todo", "doing") or m.group(1).strip() != seat:
+        if not m or t.get("column") not in ("todo", "doing") or m.group(1).strip() not in teams:
             continue
-        if t.get("work") == bc.SERVER_WORK or bc.SERVER_PATH.search(t.get("memo") or ""):
+        if bc.server_card(t) and m.group(1).strip() != "서버팀":
             continue
         out.append(("가져갈 팀 일 — `--take`", t.get("text", "")[:50]))
     return out

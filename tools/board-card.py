@@ -1515,13 +1515,45 @@ SERVER_WORK = "서버고침"                         # 서버팀 자리에 묶�
 SERVER_PATH = re.compile(r"holdings/server|launchd/")
 
 
+def my_teams(label, seats):
+    """라벨이 든 자리 이름 전부 — 긴 이름(「총관리 직속 · 룰팀」)과 짧은 이름(「룰팀」) 둘 다 · 자리 둘을 겸하면 둘 다."""
+    out = set()
+    for r in seats:
+        if label in [label_of(x) or x for x in (r.get("세션") or [])]:
+            full = (r.get("자리") or "").strip()
+            out |= {full, full.split("· ")[-1].strip()}
+    return out
+
+
+def server_card(t):
+    """서버팀 자리에 묶인 카드인가 — 업무 서버고침 · 제목이나 메모에 서버 파일 경로."""
+    return t.get("work") == SERVER_WORK or bool(SERVER_PATH.search((t.get("text") or "") + "\n" + (t.get("memo") or "")))
+
+
+def holding_now(cards, label, kg=None):
+    """지금 하는 일이 있나 — 진행 카드 가운데 마지막 줄이 기다림 아닌 것(시간 안 봄 · 이어 가기 훅 셈과 한 벌)."""
+    for t in cards:
+        if (label_of(who_of(t)) or who_of(t)) != label or t.get("column") != "doing":
+            continue
+        last = ((t.get("memo") or "").strip().splitlines() or [""])[-1]
+        if kg is None or not kg.WAIT.search(last):
+            return True
+    return False
+
+
 def cmd_take(key):
     """팀 몫 카드를 내 담당으로 — 담당이 「<팀>의 쉬는 세션」 · 내가 그 팀 · 내가 쉬는 중(진행 카드 없음 · 걸린 물음 없음) · 서버 일 카드 아님일 때만 · 한 번만."""
     me = own_label(session_name())
     if not me:
         sys.exit("세션 이름을 못 얻었다 — 가져가는 세션을 못 정한다")
     seats = seat_rows()
-    my_seat, _ = seat_of(me, seats)
+    teams = my_teams(me, seats)
+    try:
+        spec = importlib.util.spec_from_file_location("keep_going_t", os.path.join(os.path.dirname(os.path.abspath(__file__)), "hook-keep-going.py"))
+        kg = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(kg)
+    except Exception:          # 이어 가기 훅을 못 읽으면 기다림 거름 없이 진행 카드만 봄
+        kg = None
     got = {}
 
     def change(doc):
@@ -1534,12 +1566,14 @@ def cmd_take(key):
         if not m:
             sys.exit("담당이 「<팀>의 쉬는 세션」 인 카드만 가져갑니다 — 이 카드 담당 [%s](이미 가져갔거나 세션 몫)" % who_of(t))
         team = m.group(1).strip()
-        if not my_seat or team not in (my_seat, my_seat.split("· ")[-1]):
-            sys.exit("이 카드는 「%s」 몫 — 나(%s)는 「%s」" % (team, me, my_seat or "자리 못 찾음"))
-        if t.get("work") == SERVER_WORK or SERVER_PATH.search(t.get("memo") or ""):
+        if t.get("column") not in ("todo", "doing"):
+            sys.exit("끝났거나 검수 중인 카드는 가져가지 않습니다 — 열 %s" % t.get("column"))
+        if team not in teams:
+            sys.exit("이 카드는 「%s」 몫 — 나(%s)는 「%s」" % (team, me, " · ".join(sorted(teams)) or "자리 못 찾음"))
+        if server_card(t) and team != "서버팀":
             sys.exit("서버 일 카드는 서버팀 담당 몫 — `python3 tools/seat.py --who 서버팀`")
-        if me in busy_labels(doc):
-            sys.exit("나(%s)는 지금 들고 있는 일이 있어 쉬는 세션이 아닙니다" % me)
+        if holding_now(cards, me, kg):
+            sys.exit("나(%s)는 지금 하는 일이 있어 쉬는 세션이 아닙니다" % me)
         if any(who_of(x) == me and x.get("column") != "done" and open_question(x.get("memo") or "") for x in cards):
             sys.exit("나(%s)에게 걸린 물음(재권님 답 기다림)이 있어 가져가지 않습니다" % me)
         t["who"] = me
