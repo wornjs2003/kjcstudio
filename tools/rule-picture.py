@@ -278,14 +278,22 @@ def main(argv):
         cur = by.setdefault(n, ["", "", "", ""])
         for k in range(4):
             cur[k] = (cur[k] + " / " + cells[k]).strip(" /") if cells[k] not in ("—", "") else cur[k]
-    sections, corpus = [], set()                    # 룰 문서 전체 · 절마다 낱말 모음
+    sections, corpus, unread = [], set(), []        # 룰 문서 전체 · 절마다 낱말 모음 · 못 읽은 파일
     for g in RULE_GLOBS:
-        for f in subprocess.run(["git", "-C", ROOT, "ls-files", g], capture_output=True, text=True).stdout.split():
-            for chunk in re.split(r"\n(?=#{1,4} )", rule_text(f)):
+        # quotepath 를 끔 — 켜진 사본은 한글 경로를 따옴표 꼴로 내 그 파일을 못 읽는다
+        for f in subprocess.run(["git", "-c", "core.quotepath=off", "-C", ROOT, "ls-files", g], capture_output=True, text=True).stdout.split():
+            text = rule_text(f)
+            if not text:
+                unread.append(f)
+                continue
+            for chunk in re.split(r"\n(?=#{1,4} )", text):
                 ws = words(chunk)
                 if ws:
                     sections.append(ws)
                     corpus |= ws
+    if unread:                                      # 셈 원천이 줄면 못 찾음 · 안 모임이 헛으로 나온다 — 셈을 잇지 않고 못 잼
+        print("못 잼 — 룰 파일 %d 을 못 읽음(%s)" % (len(unread), " · ".join(unread[:3])))
+        return 2
     def in_all(ws):
         return sum(1 for w in ws if w in corpus) / len(ws) >= FOUND_RATE
     def in_one(ws):
