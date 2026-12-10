@@ -62,17 +62,21 @@ def main():
         return 0
     prompt = str(ti.get("prompt") or "")
     desc = str(ti.get("description") or "")[:60]
-    m = MARK.search(prompt)
+    first = next((l for l in prompt.splitlines() if l.strip()), "")
+    m = MARK.search(first)                         # 허락 줄은 지시문 첫 줄에만 — 룰 글과 같게
     root = data.get("cwd") or os.getcwd()
     if m:
         ok = m.group(1).splitlines()[0].strip()
         log(root, "\t".join([time.strftime("%Y-%m-%d %H:%M:%S"), os.path.basename(root),
                              os.environ.get("CLAUDE_CODE_SESSION_ID", "")[:8], ok[:120], desc]))
         return 0
-    msg = ("하위 작업자를 띄우기 전에 재권님께 여쭙니다 — CLAUDE.md 「나눌지도 재권님께 여쭌다」(2026-10-03 지시).\n"
-           "  ① 맨 아래 확인란 하나로: 「이 일을 하위 N 으로 나눠 돌릴까요 — 각자 무엇을」 (주식 레인은 창구를 거쳐)\n"
-           "  ② 답을 받은 뒤 하위 지시문 첫 줄에:  재권님 허락: 「<받은 답 그대로>」(시각)\n"
-           "  「쪼갤 값이 없으면 쪼개지 않는다」 기준에 안 드는 일이면 하위 없이 직접 하십시오.\n"
+    near = [l for l in prompt.splitlines()[:5] if "허락" in l and "재권님" in l]
+    head = ("허락 줄의 꼴이 다릅니다 — 지시문 첫 줄 맨 앞이 「재권님 허락: 「말씀」(시각)」 이어야 지나갑니다(받은 줄: 「%s」)\n"
+            % near[0].strip()[:60]) if near else "하위 작업자는 재권님 허락 줄이 있어야 띄웁니다.\n"
+    msg = (head +
+           "  허락 받는 길 — 루트 CLAUDE.md 「일이 여럿이면 하위 작업자에게 나눈다」 의 「켜고 끄는 문턱」:\n"
+           "    줄 선 일이 셋 이상이면 작업우선순위가 여쭙고 「실행해」 를 전해 줌 · 둘 이하면 세션이 맨 아래 확인란으로 직접 여쭘\n"
+           "  꼴 — 지시문 첫 줄 맨 앞에:  재권님 허락: 「<받은 말씀 그대로>」(시각 · 창 · 장부 번호)\n"
            "  허락 줄은 기록(logs/subagent-ok.log)에 남습니다 — 받지 않고 적으면 위반입니다.")
     if MODE == "block":
         print(json.dumps({"hookSpecificOutput": {

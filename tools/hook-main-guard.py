@@ -248,7 +248,7 @@ def check_text(text, cwd, argv_hit=""):
     # 메모 글에 그 낱말이 들어간 것(보드 카드 · 패치 글)은 안 막는다 — 「일은 보드에서 시작한다」 를 막았었다 (qa 6차)
     for mm in re.finditer(DBPATH_TEXT, text):
         if is_main_path(mm.group(1), cwd):
-            return "KJC_DB_PATH 가 메인 8765 의 market.db 를 가리킵니다 — 2026-10-01 에 이것으로 journal_mode 가 바뀌었습니다."
+            return "KJC_DB_PATH 가 개발 서버(8765)의 market.db 를 가리킵니다 — 2026-10-01 에 이것으로 journal_mode 가 바뀌었습니다."
     if argv_hit:
         for line in text.split("\n"):
             if "sys.argv" in line and re.search(r"\bconnect\s*\(", line) and "mode=ro" not in line:
@@ -435,7 +435,7 @@ def check_bash(cmd, cwd, replay=False):
         # KJC_DB_PATH=<메인> 환경변수 접두 · export — 셸에서 실제로 가리키는 꼴만 (글 안의 낱말은 check_text 가 가른다)
         for w in ws[:len(ws) - len(args)] + (args if head == "export" else []):
             if w.startswith("KJC_DB_PATH=") and is_main_path(w.split("=", 1)[1], cur):
-                return "KJC_DB_PATH 가 메인 8765 의 market.db 를 가리킵니다 — 2026-10-01 에 이것으로 journal_mode 가 바뀌었습니다."
+                return "KJC_DB_PATH 가 개발 서버(8765)의 market.db 를 가리킵니다 — 2026-10-01 에 이것으로 journal_mode 가 바뀌었습니다."
         if head == "cd":
             tgt = norm(args[0]).strip("'\"") if args else HOME
             if tgt in ("~", "$HOME", "${HOME}"):          # 맨 「~」 — norm 은 「~/」 만 바꾼다 (qa 2026-10-12)
