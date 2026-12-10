@@ -1,0 +1,585 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- 잰 칸: 못 쟀다 — 새 그림(절차도) · 값 출처: 긴 판 글 토막을 옮긴 자료 json + 개념정의 고리 이름 -->
+<title>디자인 일 절차 — 바퀴</title><style>
+html,body{margin:0;height:100%;overflow:hidden;background:#f7f8fa;font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+svg{display:block;width:100vw;height:100vh}
+.hit{cursor:pointer}.hit:hover>rect.bx,.hit.on>rect.bx{stroke:#1b64da;stroke-width:2.6}
+#p{position:fixed;top:0;right:0;width:min(700px,40vw);height:100vh;box-sizing:border-box;background:#fff;box-shadow:-8px 0 24px rgba(0,0,0,.12);padding:24px 28px 32px;overflow:auto;transform:translateX(105%);transition:transform .15s;color:#191f28;font-size:17px;line-height:1.6}
+#p.open{transform:none}#p h2{margin:0 0 4px;font-size:24px}#p h3{margin:18px 0 6px;font-size:17px;color:#a35a00}.who{margin:0 0 14px;color:#6b7684;font-size:15px}
+#p ul{margin:0;padding:0;list-style:none}#p li{margin:0 0 9px}.dev li{background:#fff4e6;border-radius:8px;padding:7px 11px}
+#x{position:absolute;top:16px;right:18px;border:0;background:#f2f4f6;border-radius:8px;font-size:15px;padding:6px 12px;cursor:pointer}
+.c{display:inline-block;font-size:13px;font-weight:700;border-radius:5px;padding:1px 7px;margin-right:8px;border:1px solid}
+table{border-collapse:collapse;width:100%;font-size:15.5px}th,td{text-align:left;vertical-align:top;padding:8px 6px;border-bottom:1px solid #f2f4f6}thead th{color:#6b7684;font-size:13.5px}
+.cH{color:#1b64da;background:#e8f3ff;border-color:#1b64da}.cS{color:#7c3aed;background:#f3edff;border-color:#7c3aed}.cT{color:#03804f;background:#e9f7ef;border-color:#03b26c}
+.cR{color:#4e5968;background:#f1f3f5;border-color:#8b95a1}.cP{color:#191f28;background:#fff;border-color:#4e5968}.cM{color:#6b7684;background:#fff;border-color:#8b95a1;border-style:dashed}
+.cD{color:#a35a00;background:#fff;border-color:#c26b00;border-style:dashed}.cX{color:#6b7684;background:#fff;border-color:#6b7684;border-style:dashed}.cN{color:#03804f;background:#fff;border-color:#03b26c}
+</style></head><body>
+<svg id="s" viewBox="0 0 2080 1120" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#4e5968"/></marker>
+<marker id="o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#c26b00"/></marker><marker id="f" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#191f28"/></marker>
+<marker id="b" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M1,1L10,6L1,11" fill="none" stroke="#d9480f" stroke-width="2.2"/></marker>
+<marker id="s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#1b64da"/></marker>
+<marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#e03131"/></marker></defs></svg>
+<div id="p"><button id="x" type="button">닫기</button><div id="pc"></div></div>
+<script>
+const DATA = __DATA__;
+const K = {H:["#1b64da","#e8f3ff",0],S:["#7c3aed","#f3edff",0],T:["#03b26c","#e9f7ef",0],R:["#8b95a1","#f1f3f5",0],P:["#4e5968","#ffffff",0],M:["#8b95a1","#ffffff",1],D:["#c26b00","#ffffff",1],X:["#6b7684","#ffffff",1],N:["#03b26c","#ffffff",0]};
+const NS = "http://www.w3.org/2000/svg", S = document.getElementById("s");
+const esc = t => String(t).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function el(tag, a, parent) { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); (parent || S).appendChild(e); return e; }
+/* 글 — 폭(maxW)을 넘으면 브라우저로 재서 뒤를 자르고 「…」 를 붙인다 */
+function tx(x, y, t, o, parent) {
+  o = o || {};
+  const e = el("text", {x, y, "font-size": o.fs || 15, "font-weight": o.fw || 500, fill: o.fill || "#191f28", "text-anchor": o.anchor || "start"}, parent);
+  e.textContent = t;
+  if (o.maxW && e.getComputedTextLength() > o.maxW) {
+    let s = t;
+    while (s.length > 1 && e.getComputedTextLength() > o.maxW) { s = s.slice(0, -1); e.textContent = s.trimEnd() + "…"; }
+  }
+  return e;
+}
+function chip(x, y, k, sz, parent) { const [c, f, d] = K[k]; el("rect", Object.assign({x, y, width: sz || 13, height: sz || 13, rx: 3, fill: f, stroke: c, "stroke-width": 1.7}, d ? {"stroke-dasharray": "3 2"} : {}), parent); }
+function line(d, color, dash, head) { el("path", Object.assign({d, fill: "none", stroke: color || "#4e5968", "stroke-width": color ? 2.6 : 3, "marker-end": `url(#${head || "a"})`}, dash ? {"stroke-dasharray": "9 6"} : {})); }
+function hit(key) { const g = el("g", {class: "hit", tabindex: 0}); g.dataset.k = key; return g; }
+
+const A = k => (DATA.arrows || {})[k] || "";
+// 그 단계 칸에서 앞 바퀴와 바뀐 줄 수 — 접힌 칸 겉 표시(두 폭 함께 · qa 11 126)
+function chgN(num) { return (DATA.roundDiff || []).filter(r => r.where.startsWith(num + " 칸")).length; }
+// 띠 · 장도 「바뀜 N」 — 칸 밖 자리(걸린 시간 · 되짚기 · 무엇이 검사하나)가 바뀌어도 겉에서 보이게
+function chgK(pre) { return (DATA.roundDiff || []).filter(r => r.where.startsWith(pre)).length; }
+const BADGE = {fs: 11.5, fw: 800, fill: "#d9480f", anchor: "end"};
+/* 세 갈래 — 자료에 sg 칸이 있을 때만(30-4 그림은 그대로) */
+const KD = DATA.kind || null;   // 업무 종류 판 — 이 종류가 지나는 단계 · 종류 칸 글
+const offStep = num => KD && KD.active && !KD.active.includes(num);
+function kindBox(x, y, w, narrow) {   // 종류 칸 — 언제 · 차례 · 카드에 적을 것 · 단계마다 장치 · 끝 · 쓴 높이를 돌려줌
+  const g = hit("kind"), LH = narrow ? 18 : 21, lw = narrow ? 0 : (KD.lw || 150);
+  const r = sgRect(x, y, w, 10, "#f3edff", "#7c3aed", g);
+  tx(x + 14, y + 26, KD.title, {fs: narrow ? 15 : 17, fw: 800, fill: "#7c3aed", maxW: w - 80}, g);
+  let yy = y + 50;
+  KD.rows.forEach(([lab, t2, mark]) => {   // 좁은 폭은 글을 접어 다 보임 · 넓은 폭은 한 줄 · mark "D" 는 문안(재권님 답 전)
+    const y0 = yy, D = mark === "D", col = D ? "#a35a00" : "#191f28";
+    if (D) yy += 4;
+    tx(x + 14, yy, lab, {fs: 12.5, fw: 800, fill: D ? "#a35a00" : "#4e5968"}, g);
+    if (narrow) { yy += LH; yy += wrap(x + 14, yy, t2, {fs: 12.5, fill: col, maxW: w - 28, lh: LH}, g) * LH + 4; }
+    else { tx(x + 14 + lw, yy, t2, {fs: 12.5, fill: col, maxW: w - 28 - lw}, g); yy += LH; }
+    if (D) { const rr = el("rect", {x: x + 6, y: y0 - 12, width: w - 12, height: yy - y0 + 2, rx: 6, fill: "none", stroke: "#c26b00", "stroke-width": 1.4, "stroke-dasharray": "5 3"}, g); g.insertBefore(rr, g.children[1]); yy += 6; } });
+  const h = yy - y + 2; r.setAttribute("height", h);
+  return h;
+}
+const BRS = DATA.branches || [];   // 분기 — 그 단계 뒤에서 길이 갈림 · 누르면 분기 칸 글
+function diamond(cx, cy, b, parent) {
+  const g = el("g", {class: "hit", tabindex: 0}, parent); g.dataset.k = "kind";
+  el("path", {d: `M${cx},${cy - 17} L${cx + 17},${cy} L${cx},${cy + 17} L${cx - 17},${cy} Z`, fill: "#fff3bf", stroke: "#e67700", "stroke-width": 2.2}, g);
+  tx(cx, cy + 5, b.n, {fs: 14, fw: 800, fill: "#b35c00", anchor: "middle"}, g);
+  return g;
+}
+const SG = DATA.sg || null, SGB = "#1b64da", SGP = "#7c3aed", SGT = "#03804f";
+const numFill = num => !SG ? "#4e5968" : (SG.gate.includes(num) ? SGP : SGB);
+/* 프로젝트 꼬리표 — 그 칸 줄 끝 작은 초록 알약(없으면 공통) · 쓴 폭을 돌려줌 */
+function projTag(xr, y, name, parent) {
+  if (!name) return 0;
+  const e = tx(xr - 8, y, name, {fs: 10.5, fw: 800, fill: SGT, anchor: "end"}, parent), b = e.getBBox();
+  const r = el("rect", {x: b.x - 6, y: b.y - 1, width: b.width + 12, height: b.height + 2, rx: 7, fill: "#e9f7ef", stroke: "#03b26c", "stroke-width": 1}, parent);
+  parent.insertBefore(r, e); return b.width + 18;
+}
+function wrap(x, y, t, o, parent) {   // 여러 줄 글 — 낱말 단위로 접고 maxLines 넘으면 「…」 · 쓴 줄 수
+  const words = t.split(" "), lines = []; let cur = "";
+  const probe = el("text", {x: -9999, y: -9999, "font-size": o.fs || 15, "font-weight": o.fw || 500});
+  for (const w of words) { probe.textContent = cur ? cur + " " + w : w; if (cur && probe.getComputedTextLength() > o.maxW) { lines.push(cur); cur = w; } else cur = probe.textContent; }
+  if (cur) lines.push(cur); probe.remove();
+  const n = Math.min(lines.length, o.maxLines || 99);
+  for (let i = 0; i < n; i++) tx(x, y + i * (o.lh || 20), i === n - 1 && n < lines.length ? lines[i] + " …" : lines[i], o, parent);
+  return n;
+}
+const isAsk = t => t.startsWith("ASK:"), bare = t => isAsk(t) ? t.slice(4) : t;
+function askPill(x, y, w, t, g, fs) {   // 여쭐 것 — 점선 주황(정해진 것처럼 안 보이게)
+  el("rect", {x, y, width: w, height: 22, rx: 11, fill: "#fff", stroke: "#c26b00", "stroke-width": 1.5, "stroke-dasharray": "4 3"}, g);
+  tx(x + 10, y + 15.5, "여쭐 것 — " + t, {fs: fs || 12, fw: 800, fill: "#a35a00", maxW: w - 20}, g);
+}
+function cardRow(x, y, label, t, fs, right, g) {   // 카드 한 줄 — 무리 이름을 재서 본문을 그 뒤에
+  const e = tx(x, y, label, {fs: fs - 1, fw: 800, fill: "#8b95a1"}, g), tw = Math.max(54, e.getBBox().width + 8);
+  tx(x + tw, y, t, {fs, maxW: right - x - tw}, g);
+}
+function cardLines(cd) {   // 여쭐 것 줄은 늘 보이게 앞으로
+  const all = []; cd.groups.forEach(([gname, items]) => items.forEach(t => all.push({g: gname, t: bare(t), ask: isAsk(t)})));
+  return all.filter(r => r.ask).concat(all.filter(r => !r.ask));
+}
+function sgRect(x, y, w, h, fill, stroke, g, extra) { return el("rect", Object.assign({class: "bx", x, y, width: w, height: h, rx: 12, fill, stroke, "stroke-width": 1.6}, extra || {}), g); }
+/* 틀 아래 — 2절 가리키는 방향 · 3절 프로젝트 몫 카드 · 4절 차례(닫힘 · 여쭐 것) · 01 판 그대로 · 넓은 폭 */
+function sgWide(y) {
+  const WW = 2080, L = 26, R = WW - 26, PT = DATA.point, PJ = DATA.pj, OD = DATA.order;
+  if (KD) y += kindBox(L, y, R - L, false) + 24;
+  (function () { const g = hit("point"); sgRect(L, y, R - L, 50, "#e8f3ff", SGB, g);
+    tx(L + 14, y + 21, PT.title, {fs: 15, fw: 800, fill: SGB}, g);
+    tx(L + 14, y + 41, PT.items.join(" · "), {fs: 12.5, fill: "#333d4b", maxW: R - L - 28}, g); })();
+  y += 86;
+  tx(L, y, PJ.title, {fs: 18, fw: 800}); tx(L + 520, y, PJ.plain, {fs: 13, fw: 600, fill: "#6b7684", maxW: R - L - 520});
+  const QH = 268, QG = 14, QW = (R - L - 5 * QG) / 6, qy = y + 14;
+  PJ.cards.forEach((cd, i) => { const g = hit("pj_" + cd.k), x = L + i * (QW + QG);
+    sgRect(x, qy, QW, QH, cd.common ? "#e8f3ff" : "#fff", cd.first ? "#03b26c" : (cd.common ? SGB : "#8b95a1"), g, cd.first ? {"stroke-width": 3} : {});
+    tx(x + 14, qy + 26, cd.name, {fs: 16, fw: 800, fill: cd.common ? SGB : "#191f28", maxW: QW - 80}, g);
+    if (cd.first) { el("rect", {x: x + QW - 62, y: qy + 10, width: 50, height: 22, rx: 11, fill: "#03b26c"}, g); tx(x + QW - 37, qy + 25.5, "① 먼저", {fs: 12, fw: 800, fill: "#fff", anchor: "middle"}, g); }
+    tx(x + 14, qy + 46, cd.head, {fs: 12, fw: 600, fill: "#6b7684", maxW: QW - 28}, g);
+    const rows = cardLines(cd), bottom = qy + QH - 30; let yy = qy + 70, shown = 0;
+    for (const r of rows) { const st = r.ask ? 28 : 19; if (yy + st - 14 > bottom) break;
+      if (r.ask) askPill(x + 10, yy - 15, QW - 20, r.t, g, 11.5); else cardRow(x + 14, yy, r.g, r.t, 12, x + QW - 14, g);
+      yy += st; shown++; }
+    tx(x + 14, qy + QH - 12, rows.length > shown ? `+${rows.length - shown}줄 — 누르면 전부` : "누르면 전부", {fs: 11.5, fw: 700, fill: SGB}, g); });
+  y = qy + QH + 26;
+  (function () { const g = hit("order"); sgRect(L, y, R - L, 86, "#fff", "#4e5968", g);
+    tx(L + 14, y + 24, OD.title, {fs: 16, fw: 800}, g);
+    tx(R - 14, y + 24, "결과물이 두 곳으로 · 화면 일과 셈 일은 다른 카드 — 누르면", {fs: 12.5, fw: 700, fill: SGB, anchor: "end"}, g);
+    const sw = 210, sg = 40; OD.steps.forEach(([t], i) => { const x = L + 14 + i * (sw + sg);
+      el("rect", {x, y: y + 40, width: sw, height: 32, rx: 16, fill: i === 0 ? "#e9f7ef" : "#f2f4f6", stroke: i === 0 ? "#03b26c" : "#8b95a1", "stroke-width": 1.5}, g);
+      el("circle", {cx: x + 18, cy: y + 56, r: 10, fill: i === 0 ? "#03b26c" : "#4e5968"}, g); tx(x + 18, y + 60.5, String(i + 1), {fs: 12, fw: 800, fill: "#fff", anchor: "middle"}, g);
+      tx(x + 34, y + 61, t, {fs: 14, fw: 800, maxW: sw - 44}, g);
+      if (i < OD.steps.length - 1) el("path", {d: `M${x + sw + 4},${y + 56} H${x + sw + sg - 6}`, fill: "none", stroke: "#191f28", "stroke-width": 3, "marker-end": "url(#f)"}, g); }); })();
+  (function () { const g = hit("order"), x = L + 14 + 4 * 250 + 10;
+    sgRect(x, y + 40, 560, 32, "#fff", "#03b26c", g, {rx: 16});
+    tx(x + 14, y + 61, OD.closedShort || "닫힘 — 기준 화면은 홀딩스 창(재권님 「화면 기준은 홀딩스」)", {fs: 13, fw: 800, fill: SGT, maxW: 534}, g); })();
+  (function () { const g = hit("ask"), x = L + 14 + 4 * 250 + 586;
+    sgRect(x, y + 40, R - 14 - x, 32, "#fff", "#c26b00", g, {rx: 16, "stroke-dasharray": "5 3"});
+    tx(x + 14, y + 61, "여쭐 것 — " + OD.ask.name + "(" + (OD.ask.where || "루트 「창 크기·배치는 지시 없이 바꾸지 않는다」 2 · 3번") + ")", {fs: 13, fw: 800, fill: "#a35a00", maxW: R - 14 - x - 28}, g); })();
+  y += 100;
+  (function () { const g = hit("sgfoot"); tx(L, y + 10, "5. 앞 판과 어떻게 이어지나 · 근거(말씀 원문) — 누르면", {fs: 13, fw: 700, fill: SGB}, g); })();
+  return y + 30;
+}
+/* 같은 묶음 · 좁은 폭 */
+function sgNarrow(y) {
+  const NW = 390, X = 12, CW = NW - 24, PT = DATA.point, PJ = DATA.pj, OD = DATA.order;
+  (function () { const g = hit("point"), y0 = y, body = el("g", {}, g); let yy = y0 + 22;
+    yy += 19 * wrap(X + 12, yy, PT.title, {fs: 13.5, fw: 800, fill: SGB, maxW: CW - 24, lh: 19}, body) + 2;
+    PT.items.forEach(t => { yy += 16 * wrap(X + 12, yy, "· " + t, {fs: 11.5, fill: "#333d4b", maxW: CW - 24, lh: 16, maxLines: 2}, body) + 4; });
+    const h = yy - y0 + 4; g.insertBefore(sgRect(X, y0, CW, h, "#e8f3ff", SGB), g.firstChild); y += h + 22; })();
+  y += 20 * wrap(X, y, PJ.title, {fs: 16, fw: 800, maxW: CW, lh: 21}) + 2;
+  y += 17 * wrap(X, y, PJ.plain, {fs: 12, fw: 600, fill: "#6b7684", maxW: CW, lh: 17}) + 10;
+  PJ.cards.forEach(cd => { const g = hit("pj_" + cd.k), y0 = y, rows = cardLines(cd), sh = rows.slice(0, 6);
+    const h = 58 + sh.reduce((a, r) => a + (r.ask ? 28 : 19), 0) + 22;
+    sgRect(X, y0, CW, h, cd.common ? "#e8f3ff" : "#fff", cd.first ? "#03b26c" : (cd.common ? SGB : "#8b95a1"), g, cd.first ? {"stroke-width": 3} : {});
+    tx(X + 12, y0 + 24, cd.name, {fs: 15, fw: 800, fill: cd.common ? SGB : "#191f28", maxW: CW - 90}, g);
+    if (cd.first) { el("rect", {x: X + CW - 62, y: y0 + 9, width: 50, height: 22, rx: 11, fill: "#03b26c"}, g); tx(X + CW - 37, y0 + 24.5, "① 먼저", {fs: 12, fw: 800, fill: "#fff", anchor: "middle"}, g); }
+    tx(X + 12, y0 + 43, cd.head, {fs: 11.5, fw: 600, fill: "#6b7684", maxW: CW - 24}, g);
+    let yy = y0 + 64; sh.forEach(r => { if (r.ask) { askPill(X + 8, yy - 15, CW - 16, r.t, g, 11); yy += 28; } else { cardRow(X + 12, yy, r.g, r.t, 11.5, X + CW - 12, g); yy += 19; } });
+    tx(X + 12, y0 + h - 10, rows.length > sh.length ? `+${rows.length - sh.length}줄 — 누르면 전부` : "누르면 전부", {fs: 11.5, fw: 700, fill: SGB}, g);
+    y += h + 10; });
+  y += 12;
+  (function () { const g = hit("order"), y0 = y, body = el("g", {}, g); let yy = y0 + 24;
+    yy += 19 * wrap(X + 12, yy, OD.title, {fs: 14, fw: 800, maxW: CW - 24, lh: 19}, body) + 6;
+    OD.steps.forEach(([t], i) => { el("rect", {x: X + 12, y: yy - 4, width: CW - 24, height: 30, rx: 15, fill: i === 0 ? "#e9f7ef" : "#f2f4f6", stroke: i === 0 ? "#03b26c" : "#8b95a1", "stroke-width": 1.5}, body);
+      el("circle", {cx: X + 30, cy: yy + 11, r: 10, fill: i === 0 ? "#03b26c" : "#4e5968"}, body); tx(X + 30, yy + 15.5, String(i + 1), {fs: 12, fw: 800, fill: "#fff", anchor: "middle"}, body);
+      tx(X + 48, yy + 16, t, {fs: 13.5, fw: 800, maxW: CW - 72}, body); yy += 30;
+      if (i < OD.steps.length - 1) { el("path", {d: `M${NW / 2},${yy} V${yy + 10}`, fill: "none", stroke: "#191f28", "stroke-width": 2.6, "marker-end": "url(#f)"}, body); yy += 14; } });
+    yy += 10; tx(X + 12, yy, "결과물이 두 곳으로 · 화면 일과 셈 일은 다른 카드 — 누르면", {fs: 11.5, fw: 700, fill: SGB, maxW: CW - 24}, body);
+    const h = yy - y0 + 14; g.insertBefore(sgRect(X, y0, CW, h, "#fff", "#4e5968"), g.firstChild); y += h + 10; })();
+  (function () { const g = hit("order"), y0 = y; sgRect(X, y0, CW, 50, "#fff", "#03b26c", g);
+    tx(X + 12, y0 + 21, OD.closedShort || "닫힘 — 기준 화면은 홀딩스 창", {fs: 13.5, fw: 800, fill: SGT, maxW: CW - 24}, g);
+    tx(X + 12, y0 + 40, OD.closedSub || "재권님 「화면 기준은 홀딩스」(12-10 11:0x)", {fs: 11.5, fill: SGT, maxW: CW - 24}, g); y += 60; })();
+  (function () { const g = hit("ask"), y0 = y; sgRect(X, y0, CW, 50, "#fff", "#c26b00", g, {"stroke-dasharray": "5 3"});
+    tx(X + 12, y0 + 21, "여쭐 것 — " + OD.ask.name, {fs: 13.5, fw: 800, fill: "#a35a00", maxW: CW - 24}, g);
+    tx(X + 12, y0 + 40, OD.ask.where || "루트 「창 크기·배치는 지시 없이 바꾸지 않는다」 2 · 3번", {fs: 11.5, fill: "#a35a00", maxW: CW - 24}, g); y += 64; })();
+  (function () { const g = hit("sgfoot"); tx(X, y + 8, "5. 앞 판과 어떻게 이어지나 · 근거 — 누르면", {fs: 12.5, fw: 700, fill: SGB}, g); y += 30; })();
+  return y;
+}
+/* 멈춤 표시 — 그 칸 위 알약 하나 · 누르면 목록(목록 줄은 그 문턱 절만 가리킴) */
+function stopMark(num, x, y, w, short) {
+  const st = (DATA.stops || {})[num]; if (!st) return;
+  const g = hit("stop" + num);
+  el("rect", {class: "bx", x, y, width: w, height: 20, rx: 10, fill: "#333d4b"}, g);
+  tx(x + w / 2, y + 14.5, short ? "⏸ 멈춤" : "⏸ 멈춤 · " + st.who, {fs: 11, fw: 800, fill: "#fff", anchor: "middle", maxW: w - 8}, g);
+}   // 화살표 글 — 바퀴 자료에서
+function drawWide() {
+  /* 둘째 판 꼴 — 칸을 줄이고 칸 사이를 넓혀 화살표 자리 · 앞으로 = 굵은 검정 · 되돌이 = 주황(열린 화살촉 · 「무엇이면 → 어디로」) · 고리는 ⑧ 아래로 꺼냄 */
+  const FW = "#191f28", BK = "#d9480f", SC = "#1b64da";
+  const WW = 2080;   // 넓은 폭 판 너비 — 재권님 창 비율에 맞춰 좌우 빈 곳 없이(svg viewBox 와 같은 값)
+  const CW = 215, G = (WW - 52 - 7 * CW) / 6, BH = 140, Y1 = 172, Y2 = 482;
+  const col = i => 26 + i * (CW + G), c = i => col(i) + CW / 2;
+  const fwd = d => el("path", {d, fill: "none", stroke: FW, "stroke-width": 4, "marker-end": "url(#f)"});
+  const back = d => el("path", {d, fill: "none", stroke: BK, "stroke-width": 2.6, "marker-end": "url(#b)"});
+  const tag = (x, y, t, color, anchor) => {   // 화살표 위 글 — 흰 바탕을 깔아 선과 안 겹치게
+    const e = tx(x, y + 4, t, {fs: 12.5, fw: 800, fill: color || BK, anchor: anchor || "middle"});
+    const b = e.getBBox(); const r = el("rect", {x: b.x - 5, y: b.y - 2, width: b.width + 10, height: b.height + 4, rx: 5, fill: "#f7f8fa"});
+    S.insertBefore(r, e); return e;
+  };
+
+  /* 머리 · 범례 */
+  tx(WW / 2, 34, DATA.title, {fs: 28, fw: 800, anchor: "middle"});
+  if (DATA.kindLine) tx(26, 34, DATA.kindLine, {fs: 13, fw: 800, fill: "#7c3aed", maxW: 520});   // 설명 그림 갈래 — 맨 위
+  tx(26, 58, DATA.sourceNow, {fs: 12.5, fw: 500, fill: "#6b7684", maxW: 1500});
+  tx(WW - 26, 58, "칸을 누르면 오른쪽에 그 칸 글 전부", {fs: 14, fw: 700, fill: SC, anchor: "end"});
+  (function () { const g = hit("round"); tx(WW - 26, 34, (SG ? `세 갈래 ${DATA.round} · 30-4 판과 바뀐 줄 ` : `바퀴 ${DATA.round} · 앞 바퀴와 바뀐 줄 `) + `${(DATA.roundDiff || []).length} — 누르면`, {fs: 15, fw: 800, fill: "#d9480f", anchor: "end"}, g); })();
+  let lx = 26;
+  DATA.legend.forEach(([k, name, what]) => {
+    if (k === "DEV") return;
+    chip(lx, 73, k, 13);
+    lx += tx(lx + 19, 84, name + " — " + what, {fs: 13.5, fw: 600, fill: "#4e5968"}).getComputedTextLength() + 40;
+  });
+  if (SG) { [[SGB, "총칙 뼈대(파랑 번호)"], [SGP, "그림 관문 몸 — 업무 디자인(보라 번호)"]].forEach(([c, t]) => {
+      el("circle", {cx: lx + 7, cy: 79, r: 7, fill: c}); lx += tx(lx + 19, 84, t, {fs: 13.5, fw: 700, fill: c}).getComputedTextLength() + 40; });
+    const g = el("g", {}); projTag(lx + 38, 84, "단타", g); tx(lx + 44, 84, "꼬리표 — 그 프로젝트만(없으면 공통)", {fs: 13.5, fw: 700, fill: SGT}); }
+  // 화살표 범례
+  let ax = 26; const AY = 106;
+  el("path", {d: `M${ax},${AY} H${ax + 44}`, stroke: FW, "stroke-width": 4, "marker-end": "url(#f)"});
+  ax += tx(ax + 54, AY + 5, "앞으로 가는 길", {fs: 14, fw: 700}).getComputedTextLength() + 90;
+  el("path", {d: `M${ax},${AY} H${ax + 44}`, stroke: BK, "stroke-width": 2.6, "marker-end": "url(#b)"});
+  ax += tx(ax + 54, AY + 5, "되돌아가는 길 — 「무엇이면 → 어디로」", {fs: 14, fw: 700, fill: BK}).getComputedTextLength() + 90;
+  el("path", {d: `M${ax},${AY} H${ax + 44}`, stroke: SC, "stroke-width": 2.4, "stroke-dasharray": "7 5", "marker-end": "url(#s)"});
+  ax += tx(ax + 54, AY + 5, SG ? "길 2 · 디자인 없이 바로" : "지름길 — 작은 고침", {fs: 14, fw: 700, fill: SC}).getComputedTextLength() + 90;
+
+
+  /* 단계 칸 — 이름 · 누가 · 장치 세 줄 · 「+더 · 어긋나면」 (누르면 전부) */
+  function card(st, x, y) {
+    const g = hit("s" + st.num);
+    if (offStep(st.num)) g.setAttribute("opacity", 0.32);   // 이 종류는 안 지나는 단계
+    el("rect", {class: "bx", x, y, width: CW, height: BH, rx: 12, fill: "#fff", stroke: "#d1d6db", "stroke-width": 1.4}, g);
+    el("circle", {cx: x + 20, cy: y + 22, r: 13, fill: numFill(st.num)}, g);
+    tx(x + 20, y + 27, st.num, {fs: 13, fw: 800, fill: "#fff", anchor: "middle"}, g);
+    const cn = chgN(st.num);   // 접힌 칸 겉에도 바뀐 줄 수(qa 11 126)
+    const low = SG && cn;   // 세 갈래는 바뀜 표시를 둘째 줄 오른쪽으로 — 칸 이름이 안 잘리게
+    tx(x + 40, y + 29, st.title, {fs: SG && st.title.length > 6 ? 17 : 19, fw: 800, maxW: CW - (cn && !low ? 104 : 90)}, g);
+    tx(x + CW - 10, y + 28, "›", {fs: 19, fw: 700, fill: "#b0b8c1", anchor: "end"}, g);
+    if (cn) tx(x + CW - (low ? 10 : 24), y + (low ? 50 : 27), `바뀜 ${cn}`, {fs: 11, fw: 800, fill: "#d9480f", anchor: "end"}, g);
+    tx(x + 12, y + 50, st.who, {fs: 12, fw: 600, fill: "#6b7684", maxW: CW - (low ? 70 : 24)}, g);
+    const five = SG && (SG.moreLines || []).includes(st.num);   // 겉에 다섯째 줄까지 보일 칸
+    const NL = five ? 5 : SG ? 4 : 3, Y0 = five ? 64 : SG ? 67 : 72, LH = five ? 13.5 : SG ? 15.5 : 19;   // 세 갈래는 훅 · 스킬 · 도구 · 룰 네 줄
+    st.items.slice(0, NL).forEach(([k, , t, pj], j) => { const yy = y + Y0 + j * LH; chip(x + 12, yy - 10, k, 11, g); const pw = projTag(x + CW - 4, yy, pj, g); tx(x + 27, yy, t, {fs: 12.5, fill: "MDX".includes(k) ? "#6b7684" : "#191f28", maxW: CW - 36 - pw}, g); });
+    const more = st.items.length - NL;
+    tx(x + 12, y + BH - 12, (more > 0 ? `장치 +${more} · ` : "") + `어긋나면 ${st.dev.length}가지 — 누르면`, {fs: 12, fw: 700, fill: "#a35a00", maxW: CW - 24}, g);
+  }
+  DATA.steps.forEach((st, i) => {
+    const r = i < 7 ? 0 : 1, k = i < 7 ? i : i - 7, x = col(k), y = r ? Y2 : Y1;
+    card(st, x, y);
+    stopMark(st.num, x + CW - 134, y - 24, 130);   // 칸 위 테 밖 · 오른쪽 — 칸으로 드는 화살과 안 겹치게
+    if (k) fwd(`M${x - G + 4},${y + 40} H${x - 4}`);
+  });
+  BRS.forEach(b => { const i = DATA.steps.findIndex(s => s.num === b.after), k = i < 7 ? i : i - 7, cx = col(k) + CW + G / 2, cy = (i < 7 ? Y1 : Y2) + 40;
+    const g = diamond(cx, cy, b);
+    b.short.forEach((s, j) => tx(cx, cy + 36 + j * 14, s, {fs: 11.5, fw: 800, fill: "#b35c00", anchor: "middle", maxW: G - 4}, g)); });
+  // 갈래와 선 — 둘째 줄 일곱째 칸(흐름 밖)
+  (function () {
+    const x = col(6), y = Y2, g = hit("lanes");
+    el("rect", {class: "bx", x, y, width: CW, height: BH, rx: 12, fill: "#f9fafb", stroke: "#d1d6db", "stroke-width": 1.4}, g);
+    tx(x + 12, y + 29, "갈래와 선", {fs: 19, fw: 800}, g);
+    tx(x + CW - 10, y + 28, "›", {fs: 19, fw: 700, fill: "#b0b8c1", anchor: "end"}, g);
+    tx(x + 12, y + 50, "누가 무엇을 만지나 — 흐름 밖", {fs: 12, fw: 600, fill: "#6b7684"}, g);
+    DATA.lanes.items.forEach(([k, , t], j) => { const yy = y + 72 + j * 19; chip(x + 12, yy - 10, k, 11, g); tx(x + 27, yy, t, {fs: 12.5, maxW: CW - 36}, g); });
+  })();
+
+  /* 앞으로 — ⑦ → ⑧ */
+  fwd(`M${c(6)},${Y1 + BH + 2} V${Y2 - 30} H${c(0) - 45} V${Y2 - 5}`);   // ⑧ 칸 왼쪽으로 — 오른쪽 위 멈춤 표시를 비킴
+  if (SG) tag(c(5) + 20, Y2 - 30, SG.lane1, SGP);   // 길 1 이름 — ⑦ → ⑧ 길 위
+  /* 지름길 — ① 작은 고침 → ⑦ */
+  el("path", {d: `M${c(0) + 40},${Y1 - 2} V${Y1 - 54} H${c(6) - 40} V${Y1 - 6}`, fill: "none", stroke: SC, "stroke-width": 2.4, "stroke-dasharray": "7 5", "marker-end": "url(#s)"});
+  tag((c(0) + c(6)) / 2, Y1 - 54, A("short"), SC);
+
+  /* 되돌이 — 첫 줄 위 */
+  back(`M${c(5) - 20},${Y1 - 2} V${Y1 - 34} H${c(2) + 10} V${Y1 - 6}`);
+  tag((c(2) + c(4)) / 2 + 10, Y1 - 34, A("b6_3"));   // ⑤ 화살 글과 안 겹치게 ③ ~ ⑤ 사이
+  back(`M${col(3) + 24},${Y1 - 2} V${Y1 - 14} H${col(2) + CW - 24} V${Y1 - 6}`);   // ④ 칸 왼쪽 위에서 나와 ③ 칸 오른쪽 위로
+  tag((col(2) + CW + col(3)) / 2, Y1 - 14, A("b4_3"));   // 칸 사이 틈 가운데 — ④ 위 멈춤 표시를 비킴
+
+  /* 바퀴에서 더해지는 되돌이 — 자료에 글이 있을 때만 그림 */
+  if (A("b5_3")) { back(`M${c(4)},${Y1 - 2} V${Y1 - 34}`); tag(c(4) + 10, Y1 - 20, A("b5_3"), BK, "start"); }   // ⑤ → ⑥→③ 길에 합류
+  if (A("b10_3")) { back(`M${c(2) + 40},${Y2 - 2} V${Y1 + BH + 6}`); tag(c(2) + 48, Y1 + BH + 128, A("b10_3"), BK, "start"); }   // ⑩ → ③ 곧장 위로
+  if (A("b6_2")) { const hy = Y1 + BH + 30, hop = x => `H${x + 7} a7,7 0 0 0 -14,0`;   // ③ 으로 오르는 세로줄 둘을 다리로 넘음
+    back(`M${c(5) - 40},${Y1 + BH + 2} V${hy} ${hop(c(2) + 40)} ${hop(c(2) - 30)} H${c(1) + 30} V${Y1 + BH + 6}`); tag((c(5) - 40 + c(1) + 30) / 2, Y1 + BH + 30, A("b6_2")); }   // ⑥ (ㅂ) → ②
+  /* 되돌이 — 두 줄 사이 */
+  back(`M${c(0) - 88},${Y2 - 2} V${Y1 + BH + 62} H${c(2) - 30} V${Y1 + BH + 6}`);
+  tag((c(0) - 88 + c(2) - 30) / 2, Y1 + BH + 62, A("b8_3"));
+  if (BRS.length) {   // 분기 판 — ⑪ 빠진 몫은 ⑧ 로(분기 ③ 아니오 · 그림 관문으로 안 감)
+    back(`M${c(3) + 30},${Y2 - 2} V${Y1 + BH + 100} H${col(0) + 42} V${Y2 - 6}`);
+    tag((c(3) + 30 + col(0) + 42) / 2 + 60, Y1 + BH + 100, A("b11_7"));
+  } else {
+    back(`M${c(3) + 30},${Y2 - 2} V${Y1 + BH + 100} H${c(6) + 50} V${Y1 + BH + 6}`);
+    tag((c(3) + 30 + c(6) + 50) / 2, Y1 + BH + 100, A("b11_7"));
+  }
+  // ⑨ → ⑧ — 칸 사이 짧은 되돌이
+  back(`M${col(1) - 4},${Y2 + BH - 34} H${col(0) + CW + 4}`);
+  tx(col(0) + CW + G / 2, Y2 + BH - 44, "부딪힘", {fs: 11.5, fw: 800, fill: BK, anchor: "middle"});
+
+  /* 끝까지 도는 고리 — ⑧ 아래 */
+  const LY = Y2 + BH + 36, bx = col(0) + 120, bw = SG ? 320 : 250, bh = 54, OR = "#c26b00";
+  const gl = hit("loop");
+  el("rect", {class: "bx", x: bx, y: LY, width: bw, height: bh, rx: 10, fill: "#fffaf2", stroke: OR, "stroke-width": 2}, gl);
+  tx(bx + 12, LY + 21, SG ? SG.loopTitle : "↻ 끝의 정의 대조", {fs: 15, fw: 800, fill: SG ? SGB : "#7a4300", maxW: bw - 60}, gl);
+  const lc = chgK("고리"); if (lc) tx(bx + bw - 10, LY + 21, `바뀜 ${lc}`, BADGE, gl);   // 고리 칸 겉에도 바뀜 표시
+  tx(bx + 12, LY + 42, "덜 된 몫이 있나? · 누르면 지금 있는 것", {fs: 12.5, fw: 700, fill: "#7a4300", maxW: bw - 20}, gl);   // 고리 안내 글을 고리 칸 안에
+  fwd(`M${col(0) + 150},${Y2 + BH + 2} V${LY - 4}`);                       // ⑧ → 대조
+  fwd(`M${bx + bw - 30},${LY - 2} V${Y2 + BH + 6}`);                        // 없음 → ⑨
+  tag(bx + bw - 30, Y2 + BH + 18, A("none9"), FW);
+  back(`M${bx - 2},${LY + bh / 2} H${col(0) + 40} V${Y2 + BH + 6}`);        // 있음 → ⑧
+  tag(col(0) + 104, LY + bh + 12, A("yes8"), BK, "start");   // 검수 되돌이 세로줄(95) 오른쪽
+  // 막힘 — 대조 오른쪽
+  const mx = bx + bw + 60, gm = hit("loop");
+  el("rect", {class: "bx", x: mx, y: LY, width: 320, height: bh, rx: 10, fill: "#fff5f5", stroke: "#e03131", "stroke-width": 1.8}, gm);
+  tx(mx + 12, LY + 21, "막힘 — 보고", {fs: 15, fw: 800, fill: "#c92a2a"}, gm);
+  tx(mx + 12, LY + 42, A("block") || "세 번에도 남음 → 작업우선순위 → 재권님", {fs: 12, fw: 700, fill: "#c92a2a", maxW: 300}, gm);
+  el("path", {d: `M${bx + bw + 2},${LY + bh / 2} H${mx - 4}`, fill: "none", stroke: "#e03131", "stroke-width": 2.6, "marker-end": "url(#r)"});
+  // ⑩ 검수 — 끝의 정의 토막이 덜 참 → ⑧
+  back(`M${col(2) + CW - 16},${Y2 + BH + 2} V${LY + bh + 26} H${col(0) + 95} V${Y2 + BH + 6}`);   // ⑧ 아래 촉 셋을 떼어 놓음 — 있음 40 · 검수 95 · 대조로 내려감 150   // 막힘 칸 오른쪽으로 비켜 감
+  tag((col(2) + CW - 16 + col(0) + 95) / 2 + 100, LY + bh + 26, A("b10_8"));
+  // ⑬ 다 되고 다 잼
+  tag(c(5), Y2 + BH + 22, A("done13"), "#03804f");
+  if (DATA.review) { const rx = col(2) + CW + 30, gr = hit("review");   // 되짚기 한 장 — 막힘 칸 옆 갈래
+    el("path", {d: `M${mx + 322},${LY + bh / 2} H${rx - 4}`, fill: "none", stroke: "#e03131", "stroke-width": 2, "stroke-dasharray": "5 4", "marker-end": "url(#r)"});
+    el("rect", {class: "bx", x: rx, y: LY, width: 270, height: bh, rx: 10, fill: "#fff", stroke: "#e03131", "stroke-width": 1.4}, gr);
+    const rc = chgK("되짚기"); tx(rx + 12, LY + 21, DATA.review.title, {fs: 14, fw: 800, fill: "#c92a2a", maxW: rc ? 190 : 250}, gr);
+    if (rc) tx(rx + 258, LY + 21, `바뀜 ${rc}`, BADGE, gr);
+    tx(rx + 12, LY + 42, DATA.review.short, {fs: 12, fw: 700, fill: "#c92a2a", maxW: 250}, gr);
+    const dash = d => el("path", {d, fill: "none", stroke: "#e03131", "stroke-width": 2, "stroke-dasharray": "5 4", "marker-end": "url(#r)"});
+    dash(`M${col(2) + CW - 16},${LY + bh - 6} H${rx - 4}`);   // ⑩ 걸림 세 번
+    tx(col(2) + CW - 10, LY + bh - 12, "⑩ 세 번", {fs: 11, fw: 800, fill: "#c92a2a"});
+    dash(`M${c(4) + 30},${LY + 14} H${rx + 274}`);   // ⑫ 뒤 메인 되돌림
+    tx(rx + 282, LY + 8, "⑫ 뒤 되돌림", {fs: 11, fw: 800, fill: "#c92a2a"}); }
+  /* 걸린 시간 띠 — 시작 ① 말씀 시각 → 끝 ⑬ 끝 보고 줄(만들 것 · 점선) */
+  if (DATA.timing) { const tx0 = col(5) - 10, tw = col(6) + CW - tx0, gt = hit("time");
+    el("rect", {class: "bx", x: tx0, y: LY, width: tw, height: bh, rx: 10, fill: "#fff", stroke: "#8b95a1", "stroke-width": 1.4, "stroke-dasharray": "6 4"}, gt);
+    const tc = chgK("걸린 시간"); tx(tx0 + 12, LY + 21, DATA.timing.title, {fs: 14, fw: 800, fill: "#333d4b", maxW: tw - (tc ? 90 : 24)}, gt);
+    if (tc) tx(tx0 + tw - 12, LY + 21, `바뀜 ${tc}`, BADGE, gt);
+    tx(tx0 + 12, LY + 42, DATA.timing.short, {fs: 12, fw: 700, fill: "#4e5968", maxW: tw - 24}, gt); }
+  /* ⑫ 뒤 메인 되돌림 → ⑧ — 고리 아래로 돌아감 */
+  // 메인 되돌림은 ⑧ 왼쪽 옆으로 듦
+  if (A("b12_8")) { back(`M${c(4) + 30},${Y2 + BH + 2} V${LY + bh + 48} H${col(0) - 14} V${Y2 + 70} H${col(0) - 4}`); tag((c(4) + 30 + col(0)) / 2 + 160, LY + bh + 48, A("b12_8")); }
+
+  /* 변수 넷 */
+  const VY = LY + bh + 70, VH = 1120 - 58 - VY, VW = (WW - 52 - 3 * 14) / 4;
+  DATA.vars.forEach((tb, i) => {
+    const x = 26 + i * (VW + 14), g = hit("v" + i);
+    el("rect", {class: "bx", x, y: VY, width: VW, height: VH, rx: 12, fill: "#fff", stroke: "#d1d6db", "stroke-width": 1.4}, g);
+    tx(x + 14, VY + 22, tb.title, {fs: 15, fw: 800, maxW: VW - 50}, g);
+    tx(x + VW - 10, VY + 22, "›", {fs: 18, fw: 700, fill: "#b0b8c1", anchor: "end"}, g);
+    const step = Math.min(34, (VH - 34) / tb.rows.length);   // 글 두 줄 — 상황 · 그 아래 대응(덜 잘리게)
+    tb.rows.forEach((r, j) => { const yy = VY + 42 + j * step; chip(x + 14, yy - 10, r.kind, 11, g);
+      tx(x + 30, yy, r.sit, {fs: 12.5, fw: 700, maxW: VW - 44}, g); tx(x + 30, yy + 14, "→ " + r.act, {fs: 12, fill: "#333d4b", maxW: VW - 44}, g); });
+  });
+  if (DATA.check) { const g = hit("check"), CK = DATA.check;   // 무엇이 검사하나 · 못 본다
+    el("rect", {class: "bx", x: 26, y: 1120 - 50, width: WW - 52, height: 26, rx: 8, fill: "#fff", stroke: "#d1d6db", "stroke-width": 1.2}, g);
+    tx(40, 1120 - 32, `무엇이 검사하나 — 있다 ${CK.have.length} · 만들 것 ${CK.make.length} · 못 본다 ${CK.cant.length} — 누르면 줄마다${chgK("무엇이 검사하나") ? " · 바뀜 " + chgK("무엇이 검사하나") : ""}`, {fs: 13, fw: 800, fill: "#191f28"}, g);
+    tx(WW - 38, 1120 - 32, "못 본다: " + CK.cant.map((t, i) => "①②③④⑤⑥⑦⑧⑨"[i] + " " + t.split(" — ")[0]).join("  "), {fs: 12, fw: 600, fill: "#6b7684", anchor: "end", maxW: 1480}, g); }
+  (function () { const g = hit("foot"); tx(26, 1113, DATA.foot[0], {fs: 12.5, fw: 600, fill: "#6b7684", maxW: 1540}, g); tx(WW - 26, 1113, "근거 · 잰 것 · 바꾼 줄 — 누르면", {fs: 12.5, fw: 700, fill: SC, anchor: "end"}, g); })();
+  if (SG) {   // 틀 아래 묶음 — 아래로 넘겨 봄
+    const yEnd = sgWide(1150);
+    document.documentElement.style.overflow = document.body.style.overflow = "auto";
+    S.style.height = "auto"; S.setAttribute("viewBox", `0 0 ${WW} ${yEnd}`);
+  }
+}
+/* 좁은 폭(폰) — 같은 자료를 한 줄로 세로로 쌓는다 · 화면은 아래로 넘겨 본다 · 칸을 누르면 같은 자세한 글 */
+function drawNarrow() {
+  const NW = 390, X = 12, CW = NW - 24, OR = "#c26b00";
+  document.documentElement.style.overflow = document.body.style.overflow = "auto";
+  S.style.height = "auto"; p.style.width = "100vw";
+  let y = 30;
+  tx(NW / 2, y, SG ? SG.narrowTitle[0] : "디자인 일 한 건이 지나는 길", {fs: 19, fw: 800, anchor: "middle", maxW: CW}); y += 20;
+  tx(NW / 2, y, SG ? SG.narrowTitle[1] : "단계마다 장치 · 어긋날 때 길", {fs: 14, fw: 700, fill: "#4e5968", anchor: "middle", maxW: CW}); y += 18;
+  if (DATA.kindLine) { tx(X, y, DATA.kindLine, {fs: 11.5, fw: 800, fill: "#7c3aed", maxW: CW}); y += 17; }
+  tx(X, y, DATA.sourceNow, {fs: 10.5, fill: "#6b7684", maxW: CW}); y += 18;
+  DATA.legend.forEach(([k, name, what], i) => {
+    const lx = X + (i % 2) * (CW / 2), ly = y + Math.floor(i / 2) * 18;
+    if (k === "DEV") { el("rect", {x: lx, y: ly - 10, width: 18, height: 11, rx: 3, fill: "#fff4e6"}); tx(lx + 23, ly, name, {fs: 11, fw: 700, fill: "#a35a00"}); return; }
+    chip(lx, ly - 10, k, 11); tx(lx + 16, ly, name + " — " + what, {fs: 11, fw: 600, fill: "#4e5968", maxW: CW / 2 - 20});
+  });
+  y += Math.ceil(DATA.legend.length / 2) * 18 + 2;
+  if (SG) { [[SGB, "파랑 번호 — 총칙 뼈대(길 둘 · 사슬 · 되풀이)"], [SGP, "보라 번호 — 그림 관문 몸(업무 디자인)"]].forEach(([c, t]) => {
+      el("circle", {cx: X + 6, cy: y - 4, r: 6, fill: c}); tx(X + 18, y, t, {fs: 11, fw: 700, fill: c, maxW: CW - 20}); y += 17; });
+    const g = el("g", {}); const w = projTag(X + 44, y, "단타", g); tx(X + 52, y, "프로젝트 꼬리표 — 그 프로젝트에만(없으면 공통)", {fs: 11, fw: 700, fill: SGT, maxW: CW - 56}); y += 17;
+    tx(X, y, SG.lane2, {fs: 11, fw: 700, fill: SGB, maxW: CW}); y += 17; }
+  tx(X, y, "칸을 누르면 그 칸 글 전부", {fs: 11.5, fw: 700, fill: "#1b64da"}); y += 18;
+  if (KD) y += kindBox(X, y, CW, true) + 16;
+  (function () { const g = hit("round"); tx(X, y, (SG ? `세 갈래 ${DATA.round} · 30-4 판과 바뀐 줄 ` : `바퀴 ${DATA.round} · 앞 바퀴와 바뀐 줄 `) + `${(DATA.roundDiff || []).length} — 누르면`, {fs: 12.5, fw: 800, fill: "#d9480f"}, g); })(); y += 14;
+  const box = (key, h, fill) => { const g = hit(key); el("rect", {class: "bx", x: X, y, width: CW, height: h, rx: 12, fill: fill || "#fff", stroke: "#d1d6db", "stroke-width": 1.3}, g); return g; };
+  DATA.steps.forEach((st, i) => {
+    const n = Math.min(st.dev.length, 2), h = 64 + st.items.length * 20 + 26 + n * 20 + 8, g = box("s" + st.num, h), y0 = y;
+    if (offStep(st.num)) g.setAttribute("opacity", 0.32);
+    el("circle", {cx: X + 20, cy: y0 + 22, r: 13, fill: numFill(st.num)}, g);
+    tx(X + 20, y0 + 27, st.num, {fs: 13, fw: 800, fill: "#fff", anchor: "middle"}, g);
+    tx(X + 40, y0 + 28, st.title, {fs: 18, fw: 800, maxW: CW - 70}, g);
+    tx(X + CW - 10, y0 + 27, "›", {fs: 18, fw: 700, fill: "#b0b8c1", anchor: "end"}, g);
+    stopMark(st.num, X + CW - 168, y0 + 12, 120);
+    const cn = chgN(st.num);
+    tx(X + 12, y0 + 50, st.who, {fs: 12, fw: 600, fill: "#6b7684", maxW: CW - (cn ? 84 : 24)}, g);
+    if (cn) tx(X + CW - 12, y0 + 50, `바뀜 ${cn}`, {fs: 11.5, fw: 800, fill: "#d9480f", anchor: "end"}, g);
+    st.items.forEach(([k, , t, pj], j) => { const yy = y0 + 72 + j * 20; chip(X + 12, yy - 10, k, 11, g); const pw = projTag(X + CW - 4, yy, pj, g); tx(X + 28, yy, t, {fs: 12.5, fill: "MDX".includes(k) ? "#6b7684" : "#191f28", maxW: CW - 40 - pw}, g); });
+    const dy = y0 + 64 + st.items.length * 20;
+    el("rect", {x: X + 6, y: dy, width: CW - 12, height: y0 + h - 6 - dy, rx: 7, fill: "#fff4e6"}, g);
+    tx(X + 14, dy + 16, "↩ 어긋나면 — 되돌아가는 길" + (st.dev.length > 2 ? ` · ${st.dev.length}가지 — 누르면 다` : ""), {fs: 11, fw: 800, fill: "#a35a00"}, g);
+    st.dev.slice(0, n).forEach((t, j) => tx(X + 14, dy + 34 + j * 20, t, {fs: 12.5, fw: 700, fill: "#7a4300", maxW: CW - 28}, g));
+    y += h;
+    if (st.num === "8") {   // ⑧ 다음에 끝까지 도는 고리 — 대조 · 덜 된 몫 · 검수 토막 · 막힘 · 다 되고 다 잼
+      line(`M${NW / 2},${y} V${y + 16}`, OR, 0, "o"); y += 18;
+      const L = DATA.loopNames, RV = DATA.review ? 62 : 0, hh = 26 + L.length * 52 + 30 + RV, gl = hit("loop");
+      el("rect", {class: "bx", x: X, y, width: CW, height: hh, rx: 12, fill: "#fffaf2", stroke: OR, "stroke-width": 1.4}, gl);
+      const lc = chgK("고리");
+      tx(X + 12, y + 20, (SG ? SG.loopNarrow : "") + "↻ 끝까지 도는 고리 — 다 되고 다 잰 뒤에만 재권님께", {fs: 13, fw: 800, fill: "#a35a00", maxW: CW - (lc ? 110 : 56)}, gl);
+      if (lc) tx(X + CW - 12, y + 20, `바뀜 ${lc}`, BADGE, gl);
+      L.forEach((n2, j) => {
+        const py = y + 30 + j * 52;
+        el("rect", {x: X + 10, y: py, width: CW - 20, height: 46, rx: 8, fill: "#fff", stroke: OR, "stroke-width": n2.k === "끝" ? 2 : 1.3}, gl);
+        tx(X + 20, py + 18, n2.name, {fs: 13.5, fw: 800, fill: "#7a4300", maxW: CW - 40}, gl);
+        tx(X + 20, py + 36, n2.sub, {fs: 11.5, fw: 600, fill: "#7a4300", maxW: CW - 40}, gl);
+      });
+      if (RV) { const g = hit("review"), ry = y + 30 + L.length * 52;   // 곁가지 — 막힘 · ⑩ 세 번 · ⑫ 뒤 되돌림에서 갈라짐 · 흐름(⑨)으로 안 감
+        el("rect", {class: "bx", x: X + 34, y: ry, width: CW - 44, height: 52, rx: 8, fill: "#fff", stroke: "#e03131", "stroke-width": 1.3, "stroke-dasharray": "5 3"}, g);
+        tx(X + 16, ry + 22, "↳", {fs: 16, fw: 800, fill: "#c92a2a"}, g);
+        const rc = chgK("되짚기"); tx(X + 44, ry + 20, "곁가지 — " + DATA.review.title + "(흐름 밖)", {fs: 13, fw: 800, fill: "#c92a2a", maxW: CW - (rc ? 124 : 64)}, g);
+        if (rc) tx(X + CW - 18, ry + 20, `바뀜 ${rc}`, BADGE, g);
+        tx(X + 44, ry + 40, DATA.review.from || DATA.review.short, {fs: 11.5, fw: 700, fill: "#c92a2a", maxW: CW - 64}, g); }
+      tx(X + 12, y + hh - 10, "지금 있는 것 · 그날 사례 · 긴 판 이름 — 누르면", {fs: 11.5, fw: 700, fill: "#1b64da"}, gl);
+      y += hh;
+    }
+    const BR = BRS.find(b => b.after === st.num);
+    if (BR) { line(`M${NW / 2},${y} V${y + 8}`, "#e67700", 0); y += 10;
+      const g = diamond(X + 22, y + 18, BR); tx(X + 46, y + 23, "분기 " + BR.n + " " + BR.q, {fs: 13, fw: 800, fill: "#b35c00", maxW: CW - 50}, g); y += 38; }
+    line(`M${NW / 2},${y} V${y + 16}`); y += 18;
+  });
+  // 갈래와 선
+  (function () { const h = 44 + DATA.lanes.items.length * 22 + 8, g = box("lanes", h, "#f9fafb"), y0 = y;
+    tx(X + 12, y0 + 26, "갈래와 선 — 누가 무엇을 만지나", {fs: 16, fw: 800, maxW: CW - 40}, g);
+    tx(X + CW - 10, y0 + 26, "›", {fs: 18, fw: 700, fill: "#b0b8c1", anchor: "end"}, g);
+    DATA.lanes.items.forEach(([k, , t], j) => { const yy = y0 + 52 + j * 22; chip(X + 12, yy - 10, k, 11, g); tx(X + 28, yy, t, {fs: 12.5, maxW: CW - 40}, g); });
+    y += h + 12; })();
+  // 걸린 시간 띠(만들 것) — 넓은 폭처럼 점선 테 · 짧은 글은 「 · 」 앞뒤 두 줄로 나눠 끝이 안 잘리게(qa 07 73 · 74)
+  if (DATA.timing) { const sp = DATA.timing.short.split(" · 「"), ln = sp.length > 1 ? [sp[0], "「" + sp.slice(1).join(" · 「")] : [DATA.timing.short];
+    const h = 44 + ln.length * 20, g = hit("time"), y0 = y;
+    el("rect", {class: "bx", x: X, y, width: CW, height: h, rx: 12, fill: "#fff", stroke: "#8b95a1", "stroke-width": 1.4, "stroke-dasharray": "6 4"}, g);
+    const tc = chgK("걸린 시간"); tx(X + 12, y0 + 24, DATA.timing.title, {fs: 14, fw: 800, fill: "#333d4b", maxW: CW - (tc ? 100 : 40)}, g);
+    if (tc) tx(X + CW - 28, y0 + 24, `바뀜 ${tc}`, BADGE, g);
+    tx(X + CW - 10, y0 + 24, "›", {fs: 18, fw: 700, fill: "#b0b8c1", anchor: "end"}, g);
+    ln.forEach((t, j) => tx(X + 12, y0 + 46 + j * 20, t, {fs: 11.5, fw: 700, fill: "#4e5968", maxW: CW - 24}, g)); y += h + 12; }
+  // 변수 넷
+  tx(X, y + 14, DATA.vars_title, {fs: 14, fw: 800, maxW: CW}); y += 24;
+  DATA.vars.forEach((tb, i) => {
+    const h = 40 + tb.rows.length * 34 + 6, g = box("v" + i, h), y0 = y;
+    tx(X + 12, y0 + 24, tb.title, {fs: 15, fw: 800, maxW: CW - 40}, g);
+    tx(X + CW - 10, y0 + 24, "›", {fs: 18, fw: 700, fill: "#b0b8c1", anchor: "end"}, g);
+    tb.rows.forEach((r, j) => { const yy = y0 + 48 + j * 34; chip(X + 12, yy - 10, r.kind, 11, g);
+      tx(X + 28, yy, r.sit, {fs: 12.5, fw: 700, maxW: CW - 40}, g); tx(X + 28, yy + 16, "→ " + r.act, {fs: 12, fill: "#333d4b", maxW: CW - 40}, g); });
+    y += h + 10;
+  });
+  if (DATA.check) { const CK = DATA.check, h = 34 + 3 * 20 + 8, g = box("check", h), y0 = y;
+    tx(X + 12, y0 + 24, "무엇이 검사하나 · 못 본다", {fs: 15, fw: 800, maxW: CW - 40}, g);
+    if (chgK("무엇이 검사하나")) tx(X + CW - 28, y0 + 24, `바뀜 ${chgK("무엇이 검사하나")}`, BADGE, g);
+    tx(X + CW - 10, y0 + 24, "›", {fs: 18, fw: 700, fill: "#b0b8c1", anchor: "end"}, g);
+    [["T", `있다 ${CK.have.length} — ` + CK.have[0]], ["M", `만들 것 ${CK.make.length} — ` + CK.make[0]], ["X", `못 본다 ${CK.cant.length} — ` + CK.cant[0]]].forEach(([k, t], j) => {
+      const yy = y0 + 48 + j * 20; chip(X + 12, yy - 10, k, 11, g); tx(X + 28, yy, t, {fs: 12, maxW: CW - 40}, g); });
+    y += h + 10; }
+  (function () { const g = hit("foot"); tx(X, y + 12, DATA.foot[0], {fs: 11, fw: 600, fill: "#6b7684", maxW: CW}, g); tx(X, y + 30, "근거 · 잰 것 · 바꾼 줄 — 누르면", {fs: 11.5, fw: 700, fill: "#1b64da"}, g); y += 44; })();
+  if (SG) y = sgNarrow(y + 16);
+  S.setAttribute("viewBox", `0 0 ${NW} ${y}`);
+}
+const p = document.getElementById("p"), pc = document.getElementById("pc");
+(innerWidth < 701 ? drawNarrow : drawWide)();   // 폭 단계 — 좁음 ~700px(「총칙 — 화면」 정한 값 7)
+
+/* 접기 — 「총칙 — 화면」 정한 값 2 접기 줄 · 테두리로 감싼 칸은 두 폭 모두 접고 편다
+   처음 모습 — 데스크탑 펼침 · 모바일 맨 위 칸만 펼침 · 접힌 칸은 번호 · 이름 · 「바뀜」 만 · 좁은 폭은 아래 칸이 올라온다
+   점검용 — ?fold=1 다 접음 · ?fold=0 다 펼침 */
+(function () {
+  const NARROW = innerWidth < 701, CH = 40, top = [...S.children].filter(e => e.tagName !== "defs");
+  const bb = e => { try { return e.getBBox(); } catch (_) { return null; } };
+  const tops = top.map(e => ({e, b: bb(e)}));
+  const boxes = [...S.querySelectorAll("rect.bx")].map(r => ({r, x: +r.getAttribute("x"), y: +r.getAttribute("y"), w: +r.getAttribute("width"), h: +r.getAttribute("height")})).filter(o => o.h >= 48);   // 테 두른 칸 전부(한 줄짜리 띠 · 칩은 뺌)
+  const leaves = [...S.querySelectorAll("text,rect,circle,path,line")].filter(e => !e.closest("defs") && !e.classList.contains("bx"));
+  let shift = 0;
+  boxes.forEach(o => {
+    const inside = leaves.map(e => ({e, b: bb(e)})).filter(({e, b}) => b && b.x >= o.x - 1 && b.x + b.width <= o.x + o.w + 1 && b.y >= o.y + (e.tagName === "text" ? 30 : 24) && b.y + b.height <= o.y + o.h + 2).map(({e}) => e);
+    o.chg = inside.filter(e => e.tagName === "text" && e.textContent.startsWith("바뀜 "));   // 접혀도 머리 줄로 올려 보임
+    o.inner = inside.filter(e => !o.chg.includes(e));
+    o.below = tops.filter(({b}) => b && b.y >= o.y + o.h - 1).map(({e}) => e);
+    const g = o.r.parentNode;
+    [...g.querySelectorAll("text")].filter(t => t.textContent === "›").forEach(t => t.remove());   // 「›」 자리를 접기 단추가 씀 — 누르면 글은 아래 줄 「누르면」 그대로
+    const bw = NARROW ? 34 : 40, bx = o.x + o.w - bw - 6, by = o.y + 8, f = el("g", {class: "fold", tabindex: 0}, g);
+    o.bx = bx;
+    leaves.forEach(e => { const b = bb(e); if (b && e.closest(".hit") === g && b.x + b.width > bx - 2 && b.x < bx + bw && b.y < by + 22 && b.y + b.height > by && !o.r.isSameNode(e))
+      e.setAttribute("transform", `translate(${-(bw + 10)},0)`); });   // 머리 줄 오른쪽 표(단타 등)를 단추 왼쪽으로 비킴
+    el("rect", {x: bx, y: by, width: bw, height: 22, rx: 6, fill: "#f2f4f6", stroke: "#d1d6db"}, f);
+    o.lab = tx(bx + bw / 2, by + 15.5, "접기", {fs: NARROW ? 11 : 12, fw: 700, fill: "#4e5968", anchor: "middle"}, f);
+    o.open = true;
+    const toggle = ev => { ev.stopPropagation(); ev.preventDefault(); set(o, !o.open); };
+    f.addEventListener("click", toggle); f.addEventListener("keydown", ev => { if (ev.key === "Enter") toggle(ev); });
+  });
+  function set(o, open) {
+    if (o.open === open) return; o.open = open;
+    o.inner.forEach(e => e.style.display = open ? "" : "none");
+    o.r.setAttribute("height", open ? o.h : CH);
+    o.lab.textContent = open ? "접기" : "펴기";
+    o.chg.forEach(t => { if (!t.dataset.y0) { t.dataset.y0 = t.getAttribute("y"); t.dataset.x0 = t.getAttribute("x"); }
+      t.setAttribute("y", open ? t.dataset.y0 : o.y + 27); t.setAttribute("x", open ? t.dataset.x0 : o.bx - 8); });
+    if (!NARROW) return;
+    const d = (o.h - CH) * (open ? -1 : 1);
+    o.below.forEach(e => { const dy = (+e.dataset.dy || 0) - d; e.dataset.dy = dy; e.setAttribute("transform", `translate(0,${dy})`); });
+    const vb = S.getAttribute("viewBox").split(" ").map(Number); vb[3] -= d; S.setAttribute("viewBox", vb.join(" "));
+  }
+  const fq = new URLSearchParams(location.search).get("fold");
+  if (fq === "1") boxes.forEach(o => set(o, false));
+  else if (fq !== "0" && NARROW) [...boxes].sort((a, b) => a.y - b.y).slice(1).reverse().forEach(o => set(o, false));   // 아래부터 접어야 올라온 자리가 안 엉킴
+})();
+
+/* 자세한 글 — 그 칸 글 전부(긴 판 글 토막을 옮김 · 바꾼 줄은 꼬리에 목록) */
+const C = (k, name) => `<span class="c c${k}">${esc(name)}</span>`;
+function detail(k) {
+  if (/^s\d/.test(k)) {   // 단계 칸 — s 뒤 숫자만(stop 멈춤과 가름)
+    const st = DATA.steps.find(s => "s" + s.num === k);
+    return `<h2>${esc(st.num)} ${esc(st.title)}</h2><p class="who">${esc(st.who)}</p><ul>` +
+      st.items.map(([kk, name, t, pj]) => `<li>${C(kk, name)}${pj ? C("N", pj) : ""}${esc(t)}</li>`).join("") + `</ul><h3>어긋나면</h3><ul class="dev">` +
+      st.dev.map(t => `<li>${esc(t)}</li>`).join("") + `</ul>`;
+  }
+  if (SG) { const ul = (a, cls) => `<ul${cls ? ` class="${cls}"` : ""}>` + a.map(t => `<li>${isAsk(t) ? C("D", "여쭐 것") : ""}${esc(bare(t))}</li>`).join("") + `</ul>`, OD = DATA.order;
+    if (k === "point") return `<h2>${esc(DATA.point.title)}</h2>` + ul(DATA.point.items);
+    if (k.startsWith("pj_")) { const cd = DATA.pj.cards.find(c => "pj_" + c.k === k);
+      return `<h2>${esc(cd.name)}</h2><p class="who">${esc(DATA.pj.title)} · ${esc(cd.head)}</p>` + cd.groups.map(([gn, items]) => `<h3>${esc(gn)}</h3>` + ul(items)).join("") + `<h3>qa 셈 — 프로젝트마다</h3>` + ul(DATA.pj.count); }
+    if (k === "order") return `<h2>${esc(OD.title)}</h2><p class="who">${esc(OD.plain)}</p><h3>차례</h3>` + ul(OD.steps.map(([, t], i) => (i + 1) + ". " + t)) +
+      `<h3>함께 가는 줄</h3>` + ul(OD.notes) + `<h3>${C("N", "닫힘")}${OD.closedMore ? "닫힘 둘" : "기준 화면"}</h3>` + ul([OD.closed].concat(OD.closedMore || [])) + `<h3>${C("D", "여쭐 것")}${esc(OD.ask.name)}</h3>` + ul(OD.ask.items, "dev");
+    if (k === "ask") return `<h2>여쭐 것 — ${esc(OD.ask.name)}</h2><p class="who">뜻이 바뀌는 곳이라 재권님 「응」 몫 · 아직 답 전</p>` + ul(OD.ask.items, "dev");
+    if (k === "sgfoot") return `<h2>${esc(DATA.link.title)}</h2>` + ul(DATA.link.items) + `<h3>뼈대 세 줄 — 총칙</h3>` + ul(DATA.skRows) + `<h3>근거</h3>` + ul(DATA.basis); }
+  if (k === "lanes") return `<h2>${esc(DATA.lanes.title)}</h2><ul>` + DATA.lanes.items.map(([kk, name, t]) => `<li>${C(kk, name)}${esc(t)}</li>`).join("") + `</ul>`;
+  if (k === "loop") {
+    const L = DATA.loop;
+    return `<h2>${esc(L.title)}</h2><p class="who">${esc(L.sub)}</p><h3>고리 칸 — 이 그림의 이름</h3><ul>` +
+      DATA.loopNames.map(n => `<li><b>${esc(n.name)}</b> — ${esc(n.sub)}<br><span class="who">긴 판: ${esc(n.long)}</span></li>`).join("") +
+      `</ul><p class="who">${esc(DATA.loopSrc)}</p><h3>긴 판 고리 칸 — 글자 옮김</h3><ul>` +
+      L.nodes.map(([kk, name, a, b]) => `<li>${C(kk, name)}<b>${esc(a)}</b> — ${esc(b)}</li>`).join("") +
+      `</ul><h3>화살 · 지금 있는 것 · 그날 사례</h3><ul class="dev">` + L.notes.map(t => `<li>${esc(t)}</li>`).join("") + `</ul>`;
+  }
+  if (k[0] === "v") {
+    const tb = DATA.vars[+k.slice(1)];
+    return `<h2>${esc(tb.title)}</h2><p class="who">${esc(DATA.vars_title)}</p><table><thead><tr><th>${esc(tb.head[0])}</th><th>${esc(tb.head[1])}</th><th>${esc(tb.head[2])}</th></tr></thead><tbody>` +
+      tb.rows.map(r => `<tr><th>${esc(r.sit)}</th><td>${C(r.kind, r.kindname)}${esc(r.who)}</td><td>${esc(r.act)}</td></tr>`).join("") + `</tbody></table>`;
+  }
+  if (k === "kind") return `<h2>${esc(KD.title)}</h2><p class="who">${esc(KD.plain)}</p>` + KD.rows.map(([a, b]) => `<h3>${esc(a)}</h3><p>${esc(b)}</p>`).join("") +
+    `<h3>더 — 원문 줄</h3><ul>` + KD.more.map(s => `<li>${esc(s)}</li>`).join("") + `</ul><p class="who">${esc(KD.src)}</p>`;
+  if (k === "check") { const CK = DATA.check, ul = (h, a, cls) => `<h3>${h}</h3><ul${cls ? ' class="dev"' : ""}>` + a.map(t => `<li>${esc(t)}</li>`).join("") + `</ul>`;
+    return `<h2>무엇이 검사하나 · 못 본다</h2><p class="who">${esc(CK.src)}</p>` + ul(`있다 ${CK.have.length}`, CK.have) + ul(`만들 것 ${CK.make.length}`, CK.make) + ul(`못 본다 ${CK.cant.length}`, CK.cant, 1); }
+  if (k.startsWith("stop")) { const st = DATA.stops[k.slice(4)];
+    return `<h2>⏸ 멈춤 — ${esc(st.name)}</h2><p class="who">누가 — ${esc(st.who)} · 목록을 다 「예」 해야 지나감 · ${esc(st.how)}</p><ul>` + st.list.map(t => `<li>${esc(t)}</li>`).join("") + `</ul><p class="who">${esc(st.src)}</p>`; }
+  if (k === "time") { const T = DATA.timing;
+    return `<h2>${esc(T.title)}</h2><p class="who">${esc(T.src)}</p>` + T.parts.map(([h, a]) => `<h3>${esc(h)}</h3><ul>` + a.map(t => `<li>${esc(t)}</li>`).join("") + `</ul>`).join(""); }
+  if (k === "review") { const R = DATA.review;
+    return `<h2>${esc(R.title)}</h2><p class="who">${esc(R.src)}</p>` + R.parts.map(([h, a]) => `<h3>${esc(h)}</h3><ul>` + a.map(t => `<li>${esc(t)}</li>`).join("") + `</ul>`).join(""); }
+  if (k === "round") {   // 앞 바퀴와 바뀐 줄 — 무엇(더함 · 고침 · 뺌) · 자리 · 앞 글 → 이 글 · 그 바퀴 손 메모
+    const R = DATA.roundDiff || [];
+    return `<h2>바퀴 ${esc(DATA.round)} — 앞 바퀴와 바뀐 줄 ${R.length}</h2><p class="who">${esc(DATA.roundSrc || "")}</p>` +
+      `<h3>이 바퀴에 넣은 것</h3><ul>` + (DATA.roundNote || []).map(t => `<li>${esc(t)}</li>`).join("") + `</ul>` +
+      // 뺀 줄은 따로 — 판 맨 위 「뺌 —」 줄 갈래와 같게(15-127)
+      ((li) => { const keep = R.filter(r => r.what !== "뺌"), gone = R.filter(r => r.what === "뺌");
+        return `<h3>바뀐 줄 ${keep.length}</h3><ul class="dev rd">` + (R.length ? keep.map(li).join("") : `<li>앞 바퀴 없음 — 첫 판</li>`) + `</ul>` +
+          (gone.length ? `<h3>뺌 ${gone.length}</h3><ul class="dev rd">` + gone.map(li).join("") + `</ul>` : ""); })
+      (r => `<li><b>${esc(r.what)}</b> · ${esc(r.where)}` + (r.old ? `<br>앞: ${esc(r.old)}` : "") + (r.new ? `<br>이제: ${esc(r.new)}` : "") + `</li>`);
+  }
+  if (k === "foot") return `<h2>만들 것 · 잰 것</h2><ul>` + DATA.foot.map(t => `<li>${esc(t)}</li>`).join("") + `</ul>` +
+    `<h3>긴 판과 다른 줄 — 룰에 들어가 맞춤</h3><ul class="dev">` + DATA.changed.map(c => `<li>${esc(c.칸)} · ${esc(c.까닭)}<br>긴 판: ${esc(c["긴 판"])}<br>이 판: ${esc(c["이 판"])}</li>`).join("") + `</ul>` +
+    `<p class="who">${esc(DATA.title)} · ${esc(DATA.source)}</p>`;
+  return "";
+}
+let cur = null;
+function close_() { p.classList.remove("open"); document.querySelectorAll(".hit.on").forEach(e => e.classList.remove("on")); cur = null; }
+document.querySelectorAll(".hit").forEach(g => {
+  const show = () => { if (cur === g) return close_(); document.querySelectorAll(".hit.on").forEach(e => e.classList.remove("on")); g.classList.add("on"); cur = g; pc.innerHTML = detail(g.dataset.k); p.classList.add("open"); p.scrollTop = 0; };
+  g.addEventListener("click", show); g.addEventListener("keydown", e => { if (e.key === "Enter") show(); });
+});
+document.getElementById("x").onclick = close_;
+document.addEventListener("keydown", e => { if (e.key === "Escape") close_(); });
+/* 찍기 · 대조용 — ?open=<칸> 이면 그 칸을 연 채로 · ?all=1 이면 모든 칸 글을 문서 끝에 숨겨 둠(대조 셈이 읽음) */
+const qs = new URLSearchParams(location.search), q = qs.get("open");
+if (qs.get("y") && innerWidth < 701) { const vb = S.getAttribute("viewBox").split(" "); S.setAttribute("viewBox", `0 ${+qs.get("y")} 390 844`); S.style.height = "100vh"; }   // 점검용 — 그 자리부터 한 화면
+if (SG && qs.get("y") && innerWidth >= 701) { S.setAttribute("viewBox", `0 ${+qs.get("y")} 2080 1120`); S.style.height = "100vh"; document.documentElement.style.overflow = document.body.style.overflow = "hidden"; }
+if (q) { const g = [...document.querySelectorAll(".hit")].find(e => e.dataset.k === q); if (g) g.dispatchEvent(new Event("click")); }
+if (qs.get("all")) { const d = document.createElement("div"); d.id = "all"; d.hidden = true; d.innerHTML = [...new Set([...document.querySelectorAll(".hit")].map(e => e.dataset.k))].map(detail).join("\n"); document.body.appendChild(d); }
+</script></body></html>
