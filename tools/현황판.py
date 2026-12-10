@@ -440,6 +440,23 @@ def 뒤에진행(카드):
     return ""
 
 
+def 말씀대기():
+    """보드 장부에 아직 못 넣은 재권님 말씀 — (줄 수, 가장 이른 「MM-DD HH:MM」) · 못 읽으면 None.
+    이번 분에 들어온 줄은 넣는 훅이 아직 도는 중일 수 있어 안 센다(말씀 넣기 훅은 먼저 대기에 적고 넣은 뒤 지움)."""
+    import glob as _glob
+    m = _모듈("hook_say_ledger", "hook-say-ledger.py")
+    if m is None:
+        return None
+    try:
+        p = m.pending_path()
+        줄들 = [r for f in [p] + _glob.glob(p + ".taking.*") for r in m._read(f)]
+    except Exception:
+        return None
+    지금 = time.strftime("%m-%d %H:%M")
+    묵은 = sorted(r.get("at") or "?" for r in 줄들 if r.get("at") != 지금)
+    return len(묵은), (묵은[0] if 묵은 else "")
+
+
 def 그리기():
     W = 칸폭()
     표 = 보드()
@@ -452,6 +469,11 @@ def 그리기():
 
     적기(BOLD + pad(" 세션 현황판", W - 9) + OFF + DIM + time.strftime("%H:%M:%S") + OFF)
     적기(DIM + 줄 + OFF)
+    대기 = 말씀대기()
+    if 대기 is None:
+        적기(YEL + " ⚠ 말씀 장부 대기 — 못 읽음(「없다」 가 아니라 「못 봤다」)" + OFF)
+    elif 대기[0]:
+        적기(YEL + BOLD + " ⚠ 말씀 장부 대기 %d" % 대기[0] + OFF + YEL + " — 보드에 못 적은 말씀 · 가장 이른 %s · 다음 훅이 넣음" % 대기[1] + OFF)
 
     # ── 맨 위 「재권님이 하실 것」 — 몇 개 걸려 있는지 한눈에 보이는 자리 ──
     물음 = []
