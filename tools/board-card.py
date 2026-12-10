@@ -447,6 +447,10 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
                 # (주식페이지_개발 지적). 안 끝난 하위가 있으면 되묻는다.
                 sys.exit("하위 항목 %d개가 안 끝났는데 열을 %s 으로? 하위 닫기는 --done \"<하위 일부>\" · 정말 옮기려면 --force"
                          % (len(left), column))
+        if column == "done" and t.get("column") != "done" and open_question(t.get("memo") or ""):
+            # 끝 칸 카드의 물음은 현황판이 안 센다 — 답 없이 옮기면 물음이 조용히 사라진다(다섯 갈래 ⑤ · 알리기만)
+            print("  알림 — 답 없는 물음이 남은 채 끝 칸으로 옮깁니다: 「%s」 · 닫으려면 `--answer \"<답>\"`" % open_question(t.get("memo") or "")[:60],
+                  file=sys.stderr)
         if column == "doing" and t.get("column") != "doing":
             branch_two(t)                       # 갈림 ② — 만드는 카드 첫 줄에 그림 「응」 시각
         if assign is not None and (assign.strip() or "") not in ("", "미배분") and not t.get("way") and not WAY_GIVEN:

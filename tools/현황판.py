@@ -209,7 +209,7 @@ def 보드():
             태그 = re.findall(r"\[([^\]]*)\]", s[:40])
             # 담당은 칸(`who`)이 먼저 · 없으면 제목 둘째 대괄호 (2026-10-03 — 라벨을 칸으로 옮기는 중)
             담당 = (t.get("who") or "").strip() or (태그[1].strip() if len(태그) > 1 else "")
-            표.setdefault(담당, []).append({
+            표.setdefault(라벨(담당), []).append({        # 담당을 긴 이름(주식페이지_개발1)으로 적은 카드도 한 꼴로 — 다섯 갈래 ④
                 "제목": re.sub(r"^\s*(\[[^\]]*\]\s*){1,2}", "", s).strip(),
                 "열": t.get("column") or "todo",
                 "때": t.get("updatedAt") or t.get("createdAt") or 0,
