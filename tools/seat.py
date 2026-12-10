@@ -70,7 +70,7 @@ def playbook_table():
 
 
 def find(doc, part):
-    hits = [s for s in doc["자리"] if part in s["자리"]]
+    hits = [s for s in doc["자리"] if s["자리"] == part] or [s for s in doc["자리"] if part in s["자리"]]   # 글자 그대로 같은 자리 먼저(「총관리」 가 직속 둘과 함께 걸림 · 작업우선순위 15:2x)
     if len(hits) != 1:
         sys.exit("자리 %d개 걸림 — 더 좁혀서: %s(자리: %s)" % (len(hits), part, " · ".join(s["자리"] for s in doc["자리"])))
     return hits[0]
@@ -90,6 +90,11 @@ def cmd_set(doc, part, who, why):
     if not why.strip().startswith("재권님"):
         sys.exit("근거는 재권님 말씀 — 「재권님 「…」(시각)」 꼴로")
     s = find(doc, part)
+    known = {x for t in doc["자리"] for x in t.get("세션") or []}
+    unknown = [x.strip() for x in who.split(",") if x.strip() and x.strip() not in known]
+    if unknown:
+        sys.exit("담당 파일에 없는 세션 이름 — %s · 새 세션이면 그 이름을 「무엇이 어디에 있나」 표에 먼저 올리고 룰팀에 청합니다(알려진 이름: %s)" % (
+            " · ".join(unknown), " · ".join(sorted(known))))
     old = s.get("조건") or " · ".join(s.get("세션") or [])
     s.pop("조건", None)
     s["세션"] = [x.strip() for x in who.split(",") if x.strip()]
