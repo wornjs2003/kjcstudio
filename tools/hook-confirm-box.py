@@ -36,6 +36,7 @@ import json
 import os
 import re
 import sys
+from urllib.parse import unquote
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hook_guard  # noqa: E402 — 엄격 스위치 · 파일 다시 읽기(훅 고장 감싸개)
 
@@ -442,7 +443,8 @@ def held_missing_link(text):
     for q in qs:
         o = next((o for o in got[1] if same_q(q, o)), None)
         urls = [u.rstrip(".,·") for u in URL_RE.findall(o or "")]
-        if urls and not any(u in text for u in urls):
+        plain = unquote(text)                    # 한글 파일 이름이 퍼센트로 풀린 꼴도 같은 주소로(qa 시뮬 덧)
+        if urls and not any(unquote(u) in plain for u in urls):
             return q, urls
     return None
 
