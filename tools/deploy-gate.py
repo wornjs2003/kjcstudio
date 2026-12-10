@@ -98,7 +98,7 @@ def check_notes(commits, need, cards, orig):
                 continue
             for t in cards:
                 memo = t.get("memo") or ""
-                if re.search(r"커밋 %s" % h[:7], memo) and "(추정)커밋 %s" % h[:7] not in memo:
+                if re.search(r"(?m)^\s*\d{1,2}:\d{2}\s+커밋 %s" % h[:7], memo):
                     return t
         return None
 
@@ -348,7 +348,7 @@ def main(argv):
         short = c[:7]
         for t in cards:
             memo = t.get("memo") or ""
-            if re.search(r"커밋 %s" % short, memo) and "(추정)커밋 %s" % short not in memo:
+            if re.search(r"(?m)^\s*\d{1,2}:\d{2}\s+커밋 %s" % short, memo):   # post-commit 줄(시각 바로 뒤 「커밋」)만 — 대조 · 메모 줄 가운데 해시는 안 셈(12-10 대조 줄로 잘못 이음)
                 return t.get("who")
         return None
 
