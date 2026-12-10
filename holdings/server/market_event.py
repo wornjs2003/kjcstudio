@@ -376,6 +376,49 @@ def _db_events(proxy, day):
     return out
 
 
+# 사건 기록이 없던 날의 매매 중단 구간 — 시장 → [(첫 빈 분, 다시 체결된 분)] · HHMM · 끝은 안 듦.
+# KIS 과거 1분봉이 비어 있는 구간을 잰 값이다(카드 「이벤트 대응 ⑧」). 이 날 밖은 사건 기록(market_event)에서 읽는다.
+PAST_HALTS = {
+    "20261015": {"KOSPI": [("1239", "1308")]},     # 서킷 1단계 — 중단 20분 + 단일가 10분
+    "20261106": {"KOSPI": [("0904", "0933")]},     # 코스피 거래 0 구간(코스닥은 정상)
+}
+_HALT_MARKET = {"코스피": "KOSPI", "코스닥": "KOSDAQ"}
+_halt_cache = {}                 # 날 → (읽은 시각, 구간) — 오늘은 TICK_SEC 마다 다시 읽는다
+
+
+def halt_windows(proxy, day):
+    """그날 매매가 멈춰 체결이 날 수 없던 구간 — {"KOSPI": [(HHMM 시작, HHMM 끝)], …} · 없으면 빈 사전.
+
+    서킷 1 · 2단계는 발동 시각 ~ 단일가 끝(`singleUntil`) · 3단계는 발동 시각 ~ 그날 끝.
+    사건 기록을 못 읽으면 None — 부르는 쪽은 봉을 그대로 둔다."""
+    if day in PAST_HALTS:
+        return PAST_HALTS[day]
+    hit = _halt_cache.get(day)
+    if hit and (day != _now().strftime("%Y%m%d") or time.time() - hit[0] < TICK_SEC):
+        return hit[1]
+    evs = _db_events(proxy, day)
+    if evs is None:
+        return None
+    out = {}
+    for name, rows in evs.items():
+        mk = _HALT_MARKET.get(name)
+        if not mk:
+            continue
+        for ev in rows:
+            if ev.get("type", "cb") != "cb" or not ev.get("at"):
+                continue
+            t0 = datetime.strptime(ev["at"][:8], "%H:%M:%S")
+            if t0.second:
+                t0 += timedelta(seconds=60 - t0.second)   # 발동한 분은 그 앞 체결이 들어 있다 — 다음 분부터
+            start = t0.strftime("%H%M")
+            if ev.get("stage") == 3:
+                out.setdefault(mk, []).append((start, "2400"))
+            elif ev.get("singleUntil"):
+                out.setdefault(mk, []).append((start, ev["singleUntil"][:5].replace(":", "")))
+    _halt_cache[day] = (time.time(), out)
+    return out
+
+
 def sys_check(name, bad, now):
     """KIS 장애 한 갈래 — bad 가 SYS_HOLD_SEC 이어지면 새 사건 · 풀리면 사건에 끝을 적는다. (새 사건 또는 끝난 사건, 무엇) 을 돌려준다."""
     x = _sys[name]

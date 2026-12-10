@@ -7396,6 +7396,46 @@ def flatten_carried(rows):
     return out
 
 
+HALT_BAR_MIN = {"1m": 1, "5m": 5}                 # blank_halted — 봉 한 칸의 길이(분)
+_code_mk = {"day": None, "map": {}}                # blank_halted — 종목 → 시장(KOSPI · KOSDAQ) · 하루 한 번 읽는다
+
+
+def _halt_market(code):
+    """감시 목록에서 그 종목의 시장 — 목록 밖이면 None(어느 시장 중단인지 못 가려 봉을 그대로 둔다)."""
+    day = datetime.now(KST).strftime("%Y%m%d")
+    if _code_mk["day"] != day:
+        _code_mk.update(day=day, map={r["stock_code"]: r["market"] for r in dart.universe_rows(None)})
+    return _code_mk["map"].get(code)
+
+
+def blank_halted(rows, code, period):
+    """매매가 멈춘 구간(서킷 · 거래 정지) 안에 든 분봉을 거래 없는 납작봉으로 — 화면에 낼 때만 · 저장은 그대로.
+
+    KIS 장중 받기는 거래 없는 시각을 물으면 마지막 체결 봉을 그 시각 봉처럼 돌려준다(flatten_carried 와 같은 버릇).
+    중단 중에는 그 되풀이가 한 칸씩 띄엄띄엄 실려 flatten_carried 의 이어진 되풀이 셈에 안 걸린다.
+    구간은 market_event.halt_windows(사건 기록 · 기록 없던 지난 날은 그 파일의 표) — 칸 전체가 구간 안인 봉만 비운다."""
+    step = HALT_BAR_MIN.get(period)
+    mk = _halt_market(code) if step else None
+    if not mk:
+        return rows
+    wins = {}
+    out = [dict(r) for r in rows]
+    for k, r in enumerate(out):
+        ts = str(r.get("ts", ""))
+        day, hm = ts[:8], ts[8:12]
+        if day not in wins:
+            wins[day] = (market_event.halt_windows(sys.modules[__name__], day) or {}).get(mk) or []
+        if not wins[day] or not (r.get("volume") or 0) > 0:
+            continue
+        end = datetime.strptime(hm, "%H%M") + timedelta(minutes=step)
+        end_hm = end.strftime("%H%M") if end.day == 1 else "2400"
+        if any(a <= hm and end_hm <= b for a, b in wins[day]):
+            p = out[k - 1] if k > 0 and str(out[k - 1].get("ts", ""))[:8] == day else None
+            c = p.get("close") if p and p.get("close") else r.get("close")
+            r.update(open=c, high=c, low=c, close=c, volume=0)
+    return out
+
+
 def drop_before_first_trade(rows):
     """분봉에서 **그날 첫 체결 전 · 마지막 체결 뒤의 거래량 0 봉**을 뺀다 — 화면에 낼 때만 (2026-10-03 지시).
 
@@ -10477,6 +10517,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if PERIODS[period]["kis"] is None:      # 분봉(1m · 5m)만 — 일봉 이상은 받은 그대로
                     if _is_kr_code(code):
                         rows = flatten_carried(rows)    # 앞 봉 복사 → 거래 없는 납작봉(2026-11-07)
+                        rows = blank_halted(rows, code, period)   # 매매 중단 구간 안 봉 → 납작봉
                     rows = drop_before_first_trade(rows)
                 # ── 안 받은 봉만 (2026-10-07 지시 — 「아직 안 받은 봉만 받아 덧붙이고, 받아 둔 봉은 다시 받지 않는다」) ──
                 # 화면이 마지막으로 받은 봉 시각을 since 로 보내면 **그 시각 이후의 봉 전부**(그 봉 포함 — 진행 중이라
