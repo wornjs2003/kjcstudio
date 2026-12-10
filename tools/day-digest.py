@@ -39,6 +39,13 @@ KINDS = (("[자동 깨우기", "깨우기"), ("Another Claude session sent a mes
 IMAGE_ONLY = re.compile(r"^\s*\[Image[^\]]*\]\s*$")                    # 그림 자리표만 든 글 조각
 AGENT_TOOLS = ("Agent", "Task")                  # 하위 작업자를 띄우는 도구 — 그 결과 글이 끝 보고
 AGENT_NOTICE = ("Async agent launched", "This agent's report was delivered")   # 띄웠다 · 보고는 메시지로 갔다는 안내 — 끝 보고가 아님
+START_NAME = re.compile(r"\[(?:자리|열린 일|기억) · ([^\]\s%]+)\]")   # 시작 훅(SessionStart)이 넣은 자기 이름 줄 — 그 기록 파일이 누구 창인지
+HOOK_FILE = re.compile(r"(hook[-_][\w-]+)\.py")
+REPEAT_WORDS = ("또 ", "또?", "또.", "몇번", "몇 번", "아직도", "다시 말", "했잖", "말했", "안되잖", "왜 또", "덜 된", "덜된", "이러네")   # 되풀이 지적 후보 낱말 — 판단은 읽는 쪽
+HOOK_MANY = 3                                    # 훅 막음이 하루 이보다 많으면 후보(룰북 「아침 되짚기」 2번 「같은 훅 하루 세 번 넘게」)
+SPLIT_DIR = "%s.세션별"                           # 세션별로 가른 파일 자리 — <날짜>.세션별/<세션>-<쪽>.md
+SPLIT_BYTES = 180000                             # 세션 파일 한 쪽의 바이트 한도 — 읽기 도구 한 번에 드는 크기(작업우선순위 12-11 「한 파일이 읽기 한도 안에」)
+BLOCKS_LOG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "logs", "hook-blocks.log")   # 답 끝 훅 막음 — 훅 파일 · 세션 번호가 함께 든 기록(tools/hook_retry.py 가 씀)
 
 
 def window(day):
@@ -143,10 +150,146 @@ def live_names():
     return names
 
 
+LEDGER_ROW = re.compile(r"^\s*(\d{1,2}:\d{2})\s+(?:넘김\([^)]*\)\s+)?(말씀|답) (\d+) ([^:]+):\s*(.*)$")
+
+
+def ledger_rows(day):
+    """하루 창에 걸친 말씀 장부 두 장(전날 · 그날)의 줄 — [(장부 날짜, 번호, 시각, 창, 갈래, 글, 짝 글)] · 보드를 못 읽으면 None.
+    짝 셈은 카드 도구(tools/board-card.py 의 ledger_lines · is_ledger) 한 곳을 부른다."""
+    import importlib.util
+    try:
+        spec = importlib.util.spec_from_file_location("board_card_dd", os.path.join(os.path.dirname(os.path.abspath(__file__)), "board-card.py"))
+        bc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bc)
+        doc, _ = bc.read()
+        ts = bc.tasks(doc)
+    except Exception:          # 보드를 못 읽음 — 후보 표에 「장부 못 읽음」 으로 내고 뽑기는 이어 감
+        return None
+    want = {(day - datetime.timedelta(days=1)).isoformat(), day.isoformat()}
+    out = []
+    for t in ts:
+        if not bc.is_ledger(t) or t["text"][-10:] not in want:
+            continue
+        _, pairs = bc.ledger_lines(t.get("memo"))
+        for l in (t.get("memo") or "").split("\n"):
+            m = LEDGER_ROW.match(l)
+            if m:
+                n = int(m.group(3))
+                out.append((t["text"][-10:], n, m.group(1), m.group(4).strip(), m.group(2), m.group(5), " / ".join(pairs.get(n, []))))
+    return out
+
+
+NEAR_MIN = 3                                     # 말씀과 장부 줄 시각이 이 분 안이면 같은 말씀으로 봄 — 「응」 같은 짧은 답이 다른 때 줄에 붙지 않게
+
+
+def _near(hm, b):
+    """기록 시각(「MM-DD HH:MM」)과 장부 줄(날짜 · 시각)이 같은 날 NEAR_MIN 분 안인가."""
+    if hm[:5] != b[0][5:]:
+        return False
+    h1, m1 = map(int, hm[6:].split(":"))
+    h2, m2 = map(int, b[2].split(":"))
+    return abs((h1 * 60 + m1) - (h2 * 60 + m2)) <= NEAR_MIN
+
+
+def _flat(s):
+    return re.sub(r"\s+", "", s or "")[:24]
+
+
+def candidates(out, day, start, sids):
+    """맨 위 후보 표 줄 — 말씀 표(장부 번호 · 짝) · 훅 막음 창별 갈래별 · 되풀이 지적 낱말 · 판단은 읽는 쪽(룰북 「아침 되짚기」 2번)."""
+    book = ledger_rows(day)
+    lines = ["## 후보 표 — 도구가 센 것(판단은 작업우선순위)", ""]
+    said = sorted(((r[0], r[2], name, r[4]) for name, rows in out.items() for r in rows if r[3] == "말씀"), key=lambda x: x[0])
+    lines += ["### 말씀 표 — %d 줄" % len(said), ""]
+    if book is None:
+        lines += ["- 장부 못 읽음 — 장부 번호 · 짝 칸은 비움(「없음」 이 아님)", ""]
+    lines += ["| 번호 | 시각 | 창 | 장부 번호 | 장부 짝 |", "|---|---|---|---|---|"]
+    used, no_pair, no_book, before = set(), 0, 0, 0
+    first = {}
+    for b in book or []:
+        first[b[0][5:]] = min(first.get(b[0][5:], "99:99"), b[2].zfill(5))
+    for i, (_, hm, name, text) in enumerate(said, 1):
+        hit = None
+        for b in book or []:
+            key = (b[0], b[1])
+            if key in used:
+                continue
+            if b[3] == name and _flat(b[5])[:16] and _flat(text).startswith(_flat(b[5])[:16]) and _near(hm, b):
+                hit = b
+                used.add(key)
+                break
+        if book is None:
+            ln, pr = "못 읽음", "못 읽음"
+        elif hit is None and hm[6:] < first.get(hm[:5], "99:99") and hm[:5] in first or hit is None and hm[:5] not in first:
+            ln, pr = "장부 생기기 전", "—"
+            before += 1
+        elif hit is None:
+            ln, pr = "장부에 없음", "—"
+            no_book += 1
+        else:
+            ln = "%s %s %d" % (hit[0][5:], hit[4], hit[1])
+            pr = hit[6] or ("답(짝 안 물음)" if hit[4] == "답" else "없음")
+            no_pair += pr == "없음"
+        lines.append("| %d | %s | %s | %s | %s |" % (i, hm, name, ln, pr.replace("|", "/")[:80]))
+    lines += ["", "- 장부 짝 없음 %s · 장부에 없음 %s · 장부 생기기 전 %s" % ((no_pair, no_book, before) if book is not None else ("못 셈",) * 3), ""]
+    hooks = {}
+    for name, rows in out.items():
+        for r in rows:
+            if r[3].startswith("훅 막음") and r[3] != "훅 막음":       # 답 끝 막음(「훅 막음」)은 아래 기록 파일이 훅 이름째 셈
+                key = (name, hook_label(r[4]))
+                hooks[key] = hooks.get(key, 0) + 1
+    logged = stop_blocks(start, sids)
+    if logged is None:
+        lines += ["- 답 끝 훅 막음 기록(%s) 못 읽음 — 답 끝 막음은 안 셈" % BLOCKS_LOG]
+    for key, n in (logged or {}).items():
+        hooks[key] = hooks.get(key, 0) + n
+    many = sorted(((n, k) for k, n in hooks.items() if n > HOOK_MANY), reverse=True)
+    lines += ["### 훅 막음 — 창 · 훅마다 하루 %d 번 넘는 것 %d 줄(막음 전체 %d)" % (HOOK_MANY, len(many), sum(hooks.values())), ""]
+    lines += ["- %s · %s — %d 번" % (k[0], k[1], n) for n, k in many] or ["- 없음"]
+    rep = [(hm, name, text) for _, hm, name, text in said if any(w in text for w in REPEAT_WORDS)]
+    lines += ["", "### 되풀이 지적 낱말이 든 말씀 — %d 줄(낱말 목록은 도구 상수 REPEAT_WORDS)" % len(rep), ""]
+    lines += ["- %s %s — %s" % (hm, name, re.sub(r"\s+", " ", mask(text))[:120]) for hm, name, text in rep] or ["- 없음"]
+    return lines + [""]
+
+
+def hook_label(text):
+    """도구 전 훅 막음 글의 훅 — 파일 이름 · 머리 [표] · 앞 글자."""
+    m = HOOK_FILE.search(text)
+    if m:
+        return m.group(1)
+    body = re.sub(r"^[^\n]*?hook error:\s*", "", text.strip())
+    m = re.match(r"\[([^\]]{1,30})\]", body)
+    return "도구 전 「%s」" % (m.group(1) if m else body[:20])
+
+
+def stop_blocks(start, sids):
+    """답 끝 훅 막음 기록 — {(세션, 훅 파일): 수} · 기록 파일을 못 읽으면 None · 세션 번호를 모르면 「번호 <앞 여덟 자>」."""
+    try:
+        f = open(BLOCKS_LOG, encoding="utf-8", errors="ignore")
+    except OSError:
+        return None
+    lo = start.astimezone(KST).strftime("%Y-%m-%d %H:%M")
+    hi = (start + datetime.timedelta(days=1)).astimezone(KST).strftime("%Y-%m-%d %H:%M")
+    out = {}
+    with f:
+        for l in f:
+            p = l.split("\t")
+            if len(p) < 3 or not (lo <= p[0] < hi):
+                continue
+            who = sids.get(p[2][:8]) or ("번호 %s" % p[2][:8] if p[2].strip("- ") else "번호 모름")
+            key = (who, p[1].replace(".py", ""))
+            out[key] = out.get(key, 0) + 1
+    return out
+
+
+def _safe(name):
+    return re.sub(r"[/\\:\s]+", "_", name).strip("_") or "이름없음"
+
+
 def read_file(path, start, end, out, cnt, names=None):
     """기록 한 파일에서 창 안의 줄을 out[세션 이름] 에 더한다 · 이름은 창 이름 칸 → 세션 주소 표 → 「<폴더> <파일 앞 여덟 자>」."""
     sid = os.path.basename(path)[:8]
-    name = (names or {}).get(sid) or "%s %s" % (os.path.basename(os.path.dirname(path))[len(WORK_PREFIX):], sid)
+    titled, started = "", ""
     tools, rows = {}, []
     with open(path, encoding="utf-8", errors="ignore") as f:
         for no, line in enumerate(f, 1):
@@ -154,7 +297,11 @@ def read_file(path, start, end, out, cnt, names=None):
                 r = json.loads(line)
             except ValueError:
                 continue
-            name = r.get("customTitle") or r.get("agentName") or name
+            titled = r.get("customTitle") or r.get("agentName") or titled
+            a = r.get("attachment") if r.get("type") == "attachment" else None
+            if isinstance(a, dict) and str(a.get("hookName") or "").startswith("SessionStart"):
+                m = START_NAME.search(str(a.get("content") or "") + str(a.get("stdout") or ""))
+                started = m.group(1) if m else started
             content = (r.get("message") or {}).get("content")
             if r.get("type") == "assistant":
                 for b in content or []:
@@ -185,6 +332,9 @@ def read_file(path, start, end, out, cnt, names=None):
                         cnt["뺀 하위 작업자 기록"] += 1
                 except ValueError:
                     continue
+    # 이름 차례 — 창 이름 칸 → 시작 훅 이름 줄(지난 기록도 남음) → 지금 세션 주소 표 → 「<폴더> <앞 여덟 자>」
+    name = titled or started or (names or {}).get(sid) or "%s %s" % (os.path.basename(os.path.dirname(path))[len(WORK_PREFIX):], sid)
+    cnt.setdefault("sids", {})[sid] = name
     if rows:
         out.setdefault(name, []).extend(rows)
 
@@ -208,16 +358,22 @@ def build(day):
         return None, "창 안 기록 없음 — %s ~ %s" % (start.astimezone(KST).strftime("%m-%d %H:%M"), end.astimezone(KST).strftime("%m-%d %H:%M"))
     last = (end - datetime.timedelta(minutes=1)).astimezone(KST).strftime("%m-%d %H:%M")
     lines = ["# 하루 되짚기 뽑은 판 — %s 아침까지(%s ~ %s)" % (day, start.astimezone(KST).strftime("%m-%d %H:%M"), last), "",
-             "뽑은 말씀 %d · 읽은 세션 %d · 못 읽음 %d · 뺀 하위 작업자 기록 %d" % (said, len(out), bad, cnt["뺀 하위 작업자 기록"]), ""]
+             "뽑은 말씀 %d · 읽은 세션 %d · 못 읽음 %d · 뺀 하위 작업자 기록 %d" % (said, len(out), bad, cnt["뺀 하위 작업자 기록"]),
+             "세션별로 가른 파일 — 같은 자리 「%s/」(세션마다 한 장 · 끊어 읽기용)" % (SPLIT_DIR % day), ""]
+    lines += candidates(out, day, start, cnt.get("sids", {}))
+    parts = {}
     for name in sorted(out):
         rows = sorted(out[name], key=lambda r: (r[0], r[1]))     # 시각 · 기록 줄 차례 — 대화 차례 그대로
-        lines += ["## %s — 말씀 %d · 답 %d" % (name, sum(1 for r in rows if r[3] == "말씀"), sum(1 for r in rows if r[3] == "답")), ""]
+        one = ["## %s — 말씀 %d · 답 %d" % (name, sum(1 for r in rows if r[3] == "말씀"), sum(1 for r in rows if r[3] == "답")), ""]
         for _, _, hm, kind, text, at in rows:
-            lines.append("- %s %s 〔%s〕" % (hm, kind, at))
-            lines += ["    " + l for l in mask(text).strip().splitlines()]
-        lines.append("")
-    lines.append("끝 — %s" % datetime.datetime.now(KST).strftime("%Y-%m-%d %H:%M"))
-    return "\n".join(lines) + "\n", {"said": said, "sessions": len(out), "bad": bad}
+            one.append("- %s %s 〔%s〕" % (hm, kind, at))
+            one += ["    " + l for l in mask(text).strip().splitlines()]
+        one.append("")
+        lines += one
+        parts[name] = one
+    stamp = "끝 — %s" % datetime.datetime.now(KST).strftime("%Y-%m-%d %H:%M")
+    lines.append(stamp)
+    return "\n".join(lines) + "\n", {"said": said, "sessions": len(out), "bad": bad, "parts": parts, "stamp": stamp}
 
 
 def main():
@@ -252,6 +408,28 @@ def main():
         f.write(text)
     os.replace(tmp, path)
     print("씀 — %s · %d 글자" % (path, len(text)))
+    sub = os.path.join(OUT_DIR, SPLIT_DIR % day)
+    os.makedirs(sub, exist_ok=True)
+    for old in glob.glob(os.path.join(sub, "*.md")):          # 다시 뽑으면 지난 판 세션 파일이 남지 않게
+        os.remove(old)
+    pages = 0
+    for name, one in info["parts"].items():
+        chunks, cur, size = [], [], 0
+        for l in one:                                           # 줄 사이에서만 끊음 — 한 줄이 한도보다 크면 그 줄만 한 쪽
+            n = len(l.encode("utf-8")) + 1
+            if cur and size + n > SPLIT_BYTES:
+                chunks.append(cur)
+                cur, size = [], 0
+            cur.append(l)
+            size += n
+        chunks.append(cur)
+        for i, c in enumerate(chunks, 1):
+            p = os.path.join(sub, "%s-%d.md" % (_safe(name), i))
+            with open(p + ".tmp", "w", encoding="utf-8") as f:
+                f.write("# 하루 되짚기 — %s · %s · %d / %d 쪽\n\n" % (day, name, i, len(chunks)) + "\n".join(c) + "\n" + info["stamp"] + "\n")
+            os.replace(p + ".tmp", p)
+        pages += len(chunks)
+    print("세션별 — %s · 세션 %d · %d 쪽" % (sub, len(info["parts"]), pages))
     return 0
 
 
