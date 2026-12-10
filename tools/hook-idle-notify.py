@@ -40,6 +40,7 @@ DOING_FRESH_H = 3        # 이만큼 안 고친 doing 카드는 「들고 있는
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOGS = os.environ.get("KJC_IDLE_LOGDIR") or os.path.join(os.path.dirname(HERE), "logs")   # 시험은 다른 폴더로 — 진짜 기록에 가짜 줄이 안 들어가게
 IDLE_LOG = os.path.join(LOGS, "idle.log")
+DEAD_LOG = os.path.join(LOGS, "hook-dead.log")   # 훅 고장 감싸개(tools/hook_guard.py)가 쓰는 기록
 STATE = os.path.join(LOGS, "idle-state.json")
 READ = os.path.join(LOGS, "idle-read.json")
 
@@ -134,23 +135,31 @@ def writer(data, me):
     jsave(STATE, state)
 
 
-def reader(event):
+def new_lines(path, key):
+    """기록 파일에서 지난번 읽은 뒤 더해진 오늘 줄(날짜 뗌) — 어디까지 읽었나는 READ 의 key 칸. 파일이 없으면 빈 목록."""
     try:
-        size = os.path.getsize(IDLE_LOG)
+        size = os.path.getsize(path)
     except OSError:
-        return
-    pos = jload(READ, {}).get("pos", 0)
+        return []
+    mark = jload(READ, {})
+    pos = mark.get(key, 0)
     if pos > size:
         pos = 0                                 # 파일이 새로 생겼다
     if pos == size:
-        return
-    with open(IDLE_LOG, "rb") as f:
+        return []
+    with open(path, "rb") as f:
         f.seek(pos)
         new = f.read().decode("utf-8", "ignore")
-    jsave(READ, {"pos": size})
+    mark[key] = size
+    jsave(READ, mark)
     today = time.strftime("%Y-%m-%d")
-    lines = [l[11:] for l in new.splitlines() if l.startswith(today)]   # 오늘 것만 · 날짜는 떼고
-    if not lines:
+    return [l[11:] for l in new.splitlines() if l.startswith(today)]   # 오늘 것만 · 날짜는 떼고
+
+
+def reader(event):
+    dead = new_lines(DEAD_LOG, "dead_pos")    # 훅 고장으로 멈춘 세션 — 늘 넣는다(재권님께 바로 보고)
+    lines = new_lines(IDLE_LOG, "pos")
+    if not (lines or dead):
         return
     wk = load("wake_sessions", "wake-sessions.py")
     cleared = [l for l in lines if CLEAR_MARK in l]           # 시작 훅이 남긴 비움 알림 줄 — 늘 넣는다(깨우기와 따로)
@@ -162,9 +171,12 @@ def reader(event):
         wake = []                                             # 세션 밖 주기 작업이 돌고 있으면 그쪽이 깨운다 — 두 번 깨우지 않게
     sids = {m.group(1) for l in wake for m in [SID.search(l)] if m}
     cleared = [l for l in cleared if not (SID.search(l) and SID.search(l).group(1) in sids)]   # 깨우기 줄로 이미 넣는 세션은 한 번만
-    if not (wake or idle or nxt or cleared):
+    if not (wake or idle or nxt or cleared or dead):
         return
     parts = []
+    if dead:
+        parts.append("[훅 고장 — 멈춘 세션 · tools/hook_guard.py] 아래 세션이 막는 훅의 고장으로 그 자리에서 멈췄습니다. 재권님께 바로 보고하고 룰팀(개념정의)에 고침을 청합니다 · "
+                     "고친 뒤 깨우기가 그 세션을 다시 돌립니다(루트 「총칙 — 일하는 절차」 막는 훅 고장 줄).\n  · " + "\n  · ".join(dead))
     if cleared:
         parts.append("[비운 세션 — 알림만 · tools/hook-session-start.py] 아래 세션이 /clear 로 비워져 새로 시작했습니다 — 그 창 상태를 말할 때 이 줄을 먼저 봅니다"
                      "(그 창에 /clear 를 다시 청하지 않습니다 · 깨우기는 세션 밖 주기 작업 몫).\n  · " + "\n  · ".join(cleared))
