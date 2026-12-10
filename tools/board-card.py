@@ -119,12 +119,15 @@ def _session_name_raw():
             for a in agents:
                 if sid and (a.get("agent_session") or {}).get("value") == sid:
                     return title(a)
+            # 창 번호 · 폴더로 찾을 때는 그 자리에 다른 세션이 앉아 있으면 안 믿는다 — 창 번호는 다시 쓰여
+            # 이름 없는 창이 옆 세션 이름(작업우선순위)을 얻었다
+            mine = lambda a: not sid or (a.get("agent_session") or {}).get("value") in (None, "", sid)
             for a in agents:
-                if pane and a.get("pane_id") == pane:
+                if pane and a.get("pane_id") == pane and mine(a):
                     return title(a)
             # 3순위 cwd — 같은 폴더에 둘이 앉으면(개발 폴더) 못 가르므로 하나일 때만
             here = os.path.realpath(os.getcwd())
-            same = [a for a in agents if os.path.realpath(a.get("cwd") or "") == here]
+            same = [a for a in agents if os.path.realpath(a.get("cwd") or "") == here and mine(a)]
             if len(same) == 1:
                 return title(same[0])
         except Exception:
