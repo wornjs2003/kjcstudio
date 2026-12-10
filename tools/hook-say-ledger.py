@@ -229,7 +229,7 @@ def board_lines(bc):
     if today is not None:
         subs = today.get("subs") or []
         out.append("오늘 우선 — %s · 하위 %d 중 끝 %d" % (today.get("text", "")[:50], len(subs), sum(1 for x in subs if x.get("done"))))
-    mine = [t for t in ts if bc.who_of(t) == label and t.get("column") in ("doing", "review") and not (t.get("text") or "").startswith("말씀 장부 ")]
+    mine = [t for t in ts if bc.who_of(t) == label and t.get("column") in ("doing", "review") and not bc.is_ledger(t)]
     mine.sort(key=lambda t: t.get("column") != "doing")          # 하는 일(doing) 먼저 · 검수 대기는 뒤
     room = CARD_LINES - len(out) - 1
     for t in mine[:room]:
