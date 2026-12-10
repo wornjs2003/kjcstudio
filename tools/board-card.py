@@ -1093,6 +1093,8 @@ def main(argv):
             line = head + v
             if flag == "--measuring":       # 재는 세션 이름을 줄에 — 남의 카드에 적어도 알릴 곳이 갈린다(qa 11-23)
                 line += " · 재는 세션 %s" % (label_of(session_name()) or "모름")
+    if line.startswith("끝의 정의 대조 — ") and not FORCE:
+        sub_count_check(argv[0], line)           # 「전체 N 중 M」 을 손 셈 대신 하위 항목 수와 맞춤(말씀 장부 보완 셋째 · 12-10 「이대로 해」)
     if line and re.match(r"\s*(\d{1,2}:\d{2}\s+)?검수 걸림\((qa|개념정의)\)", line) and not pointed(line):
         # 화면 · 동작 걸림은 잰 사실을 적고 절 이름이 없는 일이 많다 — 멈추면 qa 일이 선다(qa 시뮬 12-10 · 142 중 18) · 알리기만
         print("알림: 걸림 줄에 가리킴(룰 절 「…」 · 끝의 정의 N번 · 〔〕)이 없습니다 — 막음이면 가리키고, 못 가리키면 「덧 — …」 (룰북 디자인일흐름 「검수 보완」 8번)",
@@ -1398,6 +1400,28 @@ def cmd_ledger():
     for n, l in op:
         print("  " + l[:160])
     return 1 if op else 0
+
+
+def sub_count_check(key, line):
+    """끝의 정의 대조 줄의 「전체 N 중 M」 이 그 카드 하위 항목 수 · 끝난 수와 같은지 — 다르면 멈춤 · 하위가 없으면 지나감(못 셈).
+    재권님 「기억에 기대지 말고 기록에 기대는 방향으로 해」 → 「이대로 해」(12-10 11:5x) — 「22 → 0」 을 고른 셈 하나로 닫은 일을 막는다."""
+    m = LOOP_LINE.search(line)
+    if not m:
+        return
+    try:
+        doc, _ = read()
+    except Unseen:
+        return                                   # 못 보면 막지 않는다
+    hits = [t for t in tasks(doc) if key in t.get("text", "")]
+    if len(hits) != 1 or not hits[0].get("subs"):
+        return
+    subs = hits[0]["subs"]
+    got, total = loop_numbers(m)
+    done = sum(1 for x in subs if x.get("done"))
+    if (total, got) != (len(subs), done):
+        sys.exit("끝의 정의 대조 수가 하위 항목과 다릅니다 — 적은 것 전체 %d 중 %d · 카드 하위 %d 중 끝 %d. "
+                 "하위 항목을 맞추거나(--sub · --done \"<하위>\") 수를 카드대로 적으십시오 · 정말 다르게 셀 까닭이 있으면 --force"
+                 % (total, got, len(subs), done))
 
 
 def card_line(work, way, tag, memo):
