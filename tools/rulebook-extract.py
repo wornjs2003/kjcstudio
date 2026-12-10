@@ -30,7 +30,7 @@
 
     python3 tools/rulebook-extract.py            뽑아 쓴다(바뀐 것이 없으면 안 쓴다)
     python3 tools/rulebook-extract.py --check    쓰지 않고 견준다 — 0 같음 · 1 낡음(다시 뽑으십시오) · 2 못 셈
-    python3 tools/rulebook-extract.py --index [--check]   룰 색인 한 장(docs/룰색인.json · 이름표 → 파일 · 제목 · 기둥) — 같은 이름표 두 절이면 1
+    python3 tools/rulebook-extract.py --index [--check]   룰 색인 한 장(.claude/룰색인.json · 이름표 → 파일 · 제목 · 기둥) — 같은 이름표 두 절이면 1
 """
 import json
 import subprocess
@@ -566,7 +566,7 @@ def ref_docs():
     return {"title": "참고", "list": out}, None
 
 
-INDEX_OUT = os.path.join(ROOT, "docs", "룰색인.json")   # 룰 색인 한 장 — 서비스 밖(룰 책 데이터에 안 실어 옮기기를 안 밂 · rule-docs 「룰 절은 정해진 덩어리로 쓴다」 7번)
+INDEX_OUT = os.path.join(ROOT, ".claude", "룰색인.json")   # 룰 색인 한 장 — 서비스 밖(룰 책 데이터에 안 실어 옮기기를 안 밂 · rule-docs 「룰 절은 정해진 덩어리로 쓴다」 7번)
 TAG_RE = re.compile(r"^\s*-\s*\*\*이름표\*\*\s*—\s*(.+?)\s*$")
 PILLAR_RE = re.compile(r"^\s*-\s*\*\*바라보는 기둥\*\*\s*—\s*(.+?)\s*$")
 TAG_LOOK = 4                       # 머리줄 아래 몇 줄 안에서 이름표를 찾나 — 「바라보는 기둥」 줄과 빈 줄을 넘게
@@ -601,7 +601,7 @@ def build_index():
 
 
 def main_index():
-    """--index: 색인을 뽑아 docs/룰색인.json · --index --check: 견주기만 — 0 같음 · 1 낡음 또는 같은 이름표 두 절 · 2 못 셈."""
+    """--index: 색인을 뽑아 .claude/룰색인.json · --index --check: 견주기만 — 0 같음 · 1 낡음 또는 같은 이름표 두 절 · 2 못 셈."""
     try:
         idx, dup = build_index()
     except Exception as e:
