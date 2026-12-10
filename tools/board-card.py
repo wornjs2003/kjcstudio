@@ -1455,7 +1455,7 @@ PILE_MIN = 3               # 하위 작업자 켤 후보 문턱 — 루트 「�
 
 
 def piles(doc):
-    """세션별 줄 선 일 — 그 담당 todo · doing 카드(마지막 줄이 기다림 · 홀딩이면 뺌) + 오늘 우선 하위 그 세션 몫. 돌려줌: [(라벨, 수, 갈래별 수)] 많은 차례.
+    """세션별 줄 선 일 — 진행 카드(마지막 줄이 기다림 · 홀딩이면 뺌) + 다음 차례로 배분된 할 일(묵은 할 일 뺌) + 오늘 우선 하위 그 세션 몫. 돌려줌: [(라벨, 수, 갈래별 수)] 많은 차례.
     기다림 낱말 · 오늘 우선 몫은 이어 가기 훅(tools/hook-keep-going.py)의 셈을 쓴다."""
     spec = importlib.util.spec_from_file_location("keep_going_p", os.path.join(os.path.dirname(os.path.abspath(__file__)), "hook-keep-going.py"))
     kg = importlib.util.module_from_spec(spec)
@@ -1466,12 +1466,14 @@ def piles(doc):
     for lab in dict.fromkeys(labs):
         part = {"doing": 0, "todo": 0}
         for t in cards:
-            if who_of(t) != lab or t.get("column") not in ("todo", "doing") or (t.get("text") or "").startswith("말씀 장부 "):
+            if who_of(t) != lab or t.get("column") != "doing" or (t.get("text") or "").startswith("말씀 장부 "):
                 continue
             last = ((t.get("memo") or "").strip().splitlines() or [""])[-1]
             if kg.WAIT.search(last):
                 continue
-            part[t.get("column")] += 1
+            part["doing"] += 1
+        # 할 일은 다음 차례로 배분된 것만(이어 가기 훅 next_cards 의 todo) — 묵은 할 일은 안 셈(재권님 16:10 「응 그렇게 해」 · 장부 말씀 94)
+        part["todo"] = sum(1 for col, _ in kg.next_cards(sys.modules[__name__], doc, lab, cards) if col == "todo")
         part["today"] = len(kg.today_subs(sys.modules[__name__], cards, lab))
         out.append((lab, sum(part.values()), part))
     return sorted(out, key=lambda x: -x[1])
@@ -1487,7 +1489,7 @@ def cmd_piles():
     rows = piles(doc)
     hot = [r for r in rows if r[1] >= PILE_MIN]
     for lab, n, part in rows:
-        print("%s %d(진행 %d · 할 일 %d · 오늘 우선 %d)%s" % (lab, n, part["doing"], part["todo"], part["today"],
+        print("%s %d(진행 %d · 다음 차례 %d · 오늘 우선 %d)%s" % (lab, n, part["doing"], part["todo"], part["today"],
               " — 하위 작업자 켤 후보(작업우선순위가 재권님께 먼저 여쭘)" if n >= PILE_MIN else ""))
     return 1 if hot else 0
 
