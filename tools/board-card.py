@@ -5,6 +5,8 @@
     python3 tools/board-card.py --new "[갈래] 무엇" "<첫 줄>" [--todo]     담당 라벨은 자동
     python3 tools/board-card.py "<카드 제목 일부>" --today                         오늘 우선 표 달기(작업우선순위만 · 옛 표는 거둠 · 12-10)
     python3 tools/board-card.py --today-off | --today-table                         오늘 우선 표 거두기 · 보고 표 뽑기(하위 항목에서)
+    python3 tools/board-card.py "<카드>" --sub-who "<하위 일부>" "<작업>/<검증>"     오늘 우선 하위 담당(작업우선순위) — 작업 담당 --done 은 「작업 끝」 만
+    python3 tools/board-card.py "<카드>" --verified "<하위 일부>" "<근거>"         검증 끝(작업 담당 아닌 세션 · 「재권님 「…」」 근거면 재권님 확인) — 두 칸 차면 하위 끝
     python3 tools/board-card.py --say "<말씀>" | --pair <번호> "<짝>" | --ledger      말씀 장부(12-10) — 넣기 · 짝 달기 · 짝 없는 줄
     python3 tools/board-card.py "<카드 제목 일부>" --show                          카드 한 장 읽기 — 담당 · 열 · 업무 · 하위 · 메모(12-09)
                                          --work <업무> 가 있어야 만든다(없으면 업무 목록을 보이고 멈춤 · 못 고르면 --work 없음 · [미배분] 은 알리기만) — 12-09
@@ -561,7 +563,9 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
             t.setdefault("subs", []).append({"id": "s%d" % int(time.time() * 1000), "done": False, "text": sub})
         if done:
             for s in t.get("subs", []):
-                if done in s["text"]:
+                if done in s["text"] and t.get(TODAY_KEY):
+                    cmd_sub_work_done(s, own_label(session_name()))   # 오늘 우선 하위는 작업 끝만 — 끝은 검증 칸이 차야 · 강제 라벨 안 거침(qa 시뮬 12-10)
+                elif done in s["text"]:
                     s["done"] = True
                     if not s["text"].startswith("[됨]"):
                         s["text"] = "[됨] " + s["text"]
@@ -956,7 +960,7 @@ def design_parent(doc, t):
 
 KNOWN_FLAGS = {"--force", "--label", "--help", "--mine", "--gate", "--measuring-list", "--commit", "--merged", "--dry", "--new",
                "--todo", "--measured", "--ask", "--answer", "--after", "--measuring", "--sub", "--rank", "--tag", "--title",
-               "--assign", "--done", "--doing", "--review", "--done-when", "--done-check", "--kind", "--way", "--revert", "--check", "--check-run", "--work", "--show", "--design", "--fix", "--today", "--today-off", "--today-table", "--ledger", "--say", "--pair"}
+               "--assign", "--done", "--doing", "--review", "--done-when", "--done-check", "--kind", "--way", "--revert", "--check", "--check-run", "--work", "--show", "--design", "--fix", "--today", "--today-off", "--today-table", "--sub-who", "--verified", "--ledger", "--say", "--pair"}
 KINDS = ("가", "나", "다")   # 「일은 셋으로 가른다」 — 묻지 않음 · 하고 보인다 · 먼저 묻는다
 
 
@@ -1013,6 +1017,12 @@ def main(argv):
         return 0
     if len(argv) >= 2 and argv[1] == "--today":
         return cmd_today(argv[0])
+    if len(argv) >= 4 and argv[1] == "--sub-who":
+        return cmd_sub_who(argv[0], argv[2], argv[3])
+    if len(argv) >= 4 and argv[1] == "--verified":
+        return cmd_verify(argv[0], argv[2], argv[3])
+    if len(argv) >= 2 and argv[1] in ("--sub-who", "--verified"):
+        sys.exit("\"<카드>\" %s \"<하위 일부>\" \"%s\"" % (argv[1], "<작업>/<검증>" if argv[1] == "--sub-who" else "<근거 한 줄>"))
     if len(argv) >= 2 and argv[1] == "--show":
         # 카드 한 장 읽기 — 제목 · 담당 · 열 · 업무 칸 · 메모 · 하위(qa 재생 12-09 · 안 하던 세션이 카드 메모를 읽을 길이 없어 멈춤)
         doc, _ = read()
@@ -1253,21 +1263,150 @@ def cmd_today_off():
     print("거둠 — %s" % (" · ".join(gone) if gone else "달린 표 없음"))
 
 
+# 하위 항목의 두 칸 — 작업(만든 쪽 끝) · 검증(만든 쪽 아닌 세션이 다시 잰 끝). 표시는 하위 글 안 꼬리표라 보드 화면은 그대로 그린다.
+SUB_WHO = re.compile(r"\[작업 ([^\]·]+?) · 검증 ([^\]]+?)\]")
+WORK_DONE = "[작업 끝]"
+VERIFY_DONE = re.compile(r"\[검증 끝 ([^\]]+)\]")
+BY_JK = "재권님 확인"          # 재권님이 직접 보고 「응」 하신 것 — 검증 칸에 갈라 적는다
+JK_WHY = re.compile(r"^재권님\s*「[^」]+」.*?\b\d{1,2}:\d{2}")   # 재권님 근거 꼴 — 말씀 인용 + 시각(qa 시뮬 12-10 「재권님」 머리만으로 지나감)
+NO_CARD_SEATS = ("토론",)      # 카드를 안 만지는 자리 — 그 자리가 작업 담당이면 작업우선순위가 작업 끝을 대신 적는다
+SUB_MARKS = re.compile(r"^\s*(?:\[됨\]|\[작업 끝\]|\[검증 끝 [^\]]+\])\s*")
+
+
+def sub_owner(s):
+    """(작업 담당, 검증 담당) — 꼬리표가 없으면 (None, None)."""
+    m = SUB_WHO.search(s.get("text") or "")
+    return (m.group(1).strip(), m.group(2).strip()) if m else (None, None)
+
+
+def sub_body(s):
+    """하위 글에서 끝 표시 · 담당 꼬리표를 뗀 본문."""
+    t = s.get("text") or ""
+    while SUB_MARKS.match(t):
+        t = SUB_MARKS.sub("", t, count=1)
+    return SUB_WHO.sub("", t).strip()
+
+
+def _today_sub(key, part):
+    """오늘 우선 카드에서 글 일부로 하위 하나 — 못 찾거나 여럿이면 멈춤."""
+    doc, _ = read()
+    t = today_of(tasks(doc))
+    if t is None or key not in (t.get("text") or ""):
+        sys.exit("오늘 우선 표가 달린 카드가 아니다 — 두 칸(작업 · 검증)은 오늘 우선 카드 하위에만")
+    hits = [s for s in t.get("subs") or [] if part in (s.get("text") or "")]
+    if len(hits) != 1:
+        sys.exit("하위 %d개 걸림 — 더 좁혀서: %s" % (len(hits), part))
+    return hits[0]["id"]
+
+
+def cmd_sub_who(key, part, pair):
+    """하위에 담당 꼬리표 「[작업 A · 검증 B]」 — 작업우선순위만 · 둘은 다른 자리(검증 B 는 세션 이름 또는 「재권님」)."""
+    if not is_taskpriority():           # --force 로 안 열린다 — 담당 · 검증 칸은 강제 길이 없다(qa 시뮬 12-10)
+        sys.exit("하위 담당은 작업우선순위가 답니다(배분 자리)")
+    a, _, b = pair.partition("/")
+    a, b = a.strip(), b.strip()
+    if not a or not b or a == b:
+        sys.exit("「<작업 담당>/<검증 담당>」 — 둘 다 적고 서로 달라야 합니다(만든 쪽이 스스로 검증하지 않는다)")
+    sid = _today_sub(key, part)
+
+    def change(doc):
+        for t in tasks(doc):
+            for s in t.get("subs") or []:
+                if s.get("id") == sid:
+                    marks = SUB_WHO.sub("", s["text"]).strip()
+                    head = ""
+                    while SUB_MARKS.match(marks):
+                        m = SUB_MARKS.match(marks)
+                        head += m.group(0)
+                        marks = marks[m.end():]
+                    s["text"] = "%s[작업 %s · 검증 %s] %s" % (head, a, b, marks)
+                    touch(t)
+    apply(change)
+    print("하위 담당 — 작업 %s · 검증 %s" % (a, b))
+    return 0
+
+
+def cmd_sub_work_done(s, me):
+    """오늘 우선 하위의 작업 끝 — 작업 담당만 · 하위는 아직 안 끝남(검증 칸이 차야 끝)."""
+    a, _ = sub_owner(s)
+    if not a:
+        sys.exit("담당 꼬리표가 없는 하위 — 작업우선순위가 먼저 `--sub-who \"<하위>\" \"<작업>/<검증>\"` 로 답니다")
+    if me != a and not (a in NO_CARD_SEATS and is_taskpriority()):
+        sys.exit("이 하위의 작업 담당은 %s 입니다 — 작업 끝은 그 세션이 적습니다" % a)
+    if WORK_DONE not in s["text"]:
+        s["text"] = WORK_DONE + " " + s["text"]
+
+
+def cmd_verify(key, part, why):
+    """오늘 우선 하위의 검증 끝 — 작업 담당이 아닌 세션 · 작업 끝 뒤 · 근거 한 줄. 두 칸이 다 차면 하위 끝([됨])."""
+    me = own_label(session_name())     # 강제 라벨(KJC_BOARD_LABEL · --label)로 남의 검증을 못 적게(qa 시뮬 12-10)
+    if not why.strip():
+        sys.exit("검증 근거 한 줄을 주십시오 — 무엇을 다시 쟀나(재권님 확인이면 「재권님 「…」(시각)」)")
+    sid = _today_sub(key, part)
+    said = {}
+
+    def change(doc):
+        for t in tasks(doc):
+            for s in t.get("subs") or []:
+                if s.get("id") != sid:
+                    continue
+                a, b = sub_owner(s)
+                if not a:
+                    sys.exit("담당 꼬리표가 없는 하위 — 작업우선순위가 먼저 `--sub-who` 로 답니다")
+                if WORK_DONE not in s["text"] and not s.get("done"):   # 꼬리표 전에 닫힌 옛 「[됨]」 은 만든 쪽 끝이 적힌 것 — 작업 끝으로 본다
+                    sys.exit("작업 끝이 아직 없습니다 — 작업 담당(%s)이 `--done \"<하위>\"` 를 먼저" % a)
+                if me == a:
+                    sys.exit("작업 담당(%s)은 자기 일을 검증하지 않습니다 — 검증은 %s" % (a, b))
+                jk = why.strip().startswith("재권님")
+                if jk and not JK_WHY.match(why.strip()):
+                    sys.exit("재권님 확인 근거는 말씀 인용 · 시각을 함께 — 「재권님 「<말씀>」(HH:MM)」 꼴")
+                if not jk and me != b:
+                    sys.exit("이 하위의 검증 담당은 %s 입니다 — 재권님이 직접 보신 것이면 근거를 「재권님 「…」」 로 시작" % b)
+                mark = "[검증 끝 %s]" % (BY_JK if jk else me)
+                if not VERIFY_DONE.search(s["text"]):
+                    s["text"] = mark + " " + s["text"]
+                s["done"] = True
+                if not s["text"].startswith("[됨]"):
+                    s["text"] = "[됨] " + s["text"]
+                t["memo"] = (t.get("memo") or "").rstrip() + "\n  %s 검증(%s) — %s — %s" % (now(), me, sub_body(s)[:40], why.strip())
+                touch(t)
+                said["m"] = mark
+    apply(change)
+    print("검증 끝 — %s" % said.get("m", ""))
+    return 0
+
+
 def today_table(t):
-    """보고 표 — 하위 항목마다 「항목 · 상태 · 남은 것」(4번) · 손으로 쓰지 않게 카드에서 뽑는다."""
+    """보고 표 — 하위 항목마다 「항목 · 작업 · 검증」(룰북 일하는 방식 「오늘 우선」 4번) · 손으로 쓰지 않게 카드에서 뽑는다.
+    끝은 검증 칸까지 찬 것만 · 꼬리표 없이 닫힌 옛 하위는 「검증 없음 — 만든 쪽 값으로 닫힘」 으로 갈라 낸다."""
     subs = t.get("subs") or []
-    left = [x for x in subs if not x.get("done")]
-    out = ["오늘 우선 — %s (표 %s · 하위 %d 중 끝 %d)" % (LABELS.sub("", t.get("text", "")).strip() or t.get("text", ""),
-                                                  t.get(TODAY_KEY), len(subs), len(subs) - len(left)),
-           "", "| 항목 | 상태 |", "|---|---|"]
+    rows, n_done, n_wait, n_none = [], 0, 0, 0
     for x in subs:
-        글 = re.sub(r"^\s*\[됨\]\s*", "", x.get("text", "")).replace("|", "/")   # 끝난 하위에 붙은 [됨] 은 상태 칸과 두 번이라 뗀다(qa 시뮬)
-        out.append("| %s | %s |" % (글, "끝" if x.get("done") else "남음"))
+        a, b = sub_owner(x)
+        txt = x.get("text") or ""
+        v = VERIFY_DONE.search(txt)
+        if not a:
+            work = "끝(담당 없음)" if x.get("done") else "남음(담당 없음)"
+            check = "없음 — 만든 쪽 값으로 닫힘" if x.get("done") else "—(담당 없음)"
+            n_none += 1
+        else:
+            work = "끝(%s)" % a if (WORK_DONE in txt or x.get("done")) else "남음(%s)" % a
+            check = ("끝(%s)" % v.group(1)) if v else ("기다림(%s)" % b if WORK_DONE in txt else "—(%s)" % b)
+            if v and x.get("done"):
+                n_done += 1
+            elif WORK_DONE in txt:
+                n_wait += 1
+        rows.append("| %s | %s | %s |" % (sub_body(x).replace("|", "/"), work, check))
+    title = LABELS.sub("", t.get("text", "")).strip() or t.get("text", "")
+    out = ["오늘 우선 — %s (표 %s · 하위 %d · 검증까지 끝 %d · 검증 기다림 %d · 담당 없음 %d)"
+           % (title, t.get(TODAY_KEY), len(subs), n_done, n_wait, n_none),
+           "", "| 항목 | 작업 | 검증 |", "|---|---|---|"] + rows
     if not subs:
-        out.append("| (하위 항목 없음 — `--sub` 로 나눠 주십시오) | 못 셈 |")
-        out += ["", "남은 것 못 셈 — 하위 항목 없음"]          # 0 이 아니다(qa 시뮬)
+        out.append("| (하위 항목 없음 — `--sub` 로 나눠 주십시오) | 못 셈 | 못 셈 |")
+        out += ["", "남은 것 못 셈 — 하위 항목 없음"]          # 0 이 아니다
         return "\n".join(out)
-    out += ["", "남은 것 %d%s" % (len(left), (" — " + left[0].get("text", "")[:40]) if left else "")]
+    left = [x for x in subs if not x.get("done") or not VERIFY_DONE.search(x.get("text") or "")]   # 검증 칸이 빈 「끝」 도 남음
+    out += ["", "남은 것 %d%s" % (len(left), (" — " + sub_body(left[0])[:40]) if left else "")]
     return "\n".join(out)
 
 

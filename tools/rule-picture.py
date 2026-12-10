@@ -8,6 +8,7 @@
     python3 tools/rule-picture.py <그림.json> [--show]     세 수 · --show 면 줄마다
     python3 tools/rule-picture.py --build <이름>           장치 표에서 단계마다 요약 넷(훅 · 스킬 · 도구 · 룰)을 뽑아 .claude/그림/<이름>.글.json 에 씀
     python3 tools/rule-picture.py --stale                  .claude/그림/*.글.json 중 룰이 바뀌어 낡은 것 수(종료 1 · 없으면 0 · 못 읽으면 2)
+    python3 tools/rule-picture.py --new <그림.json> [판]    그 판(기본 HEAD) 뒤 새로 더해진 펼친 줄 — 사람이 원천 절과 뜻을 대 볼 목록(종료 1 · 없으면 0)
     종료 0 다른 줄 0 · 1 다른 줄 있음 · 2 못 잼(그림 · 룰을 못 읽음)
 
 셈(qa 손셈 12-10 12:2x 와 같은 셈)
@@ -129,7 +130,8 @@ def same(a, b):
 
 
 def words(t):
-    return set(re.findall(r"[가-힣A-Za-z0-9_\-]{2,}", t))
+    """낱말 모음 — 숫자 · 붙임표만인 토막(바퀴 번호 10-89 · 날짜)은 뺌: 뜻이 없어 맞음 비율을 잰 자리마다 흔든다."""
+    return {w for w in re.findall(r"[가-힣A-Za-z0-9_\-]{2,}", t) if not re.fullmatch(r"[0-9\-]+", w)}
 
 
 PIC_DIR = ".claude/그림"                             # 뽑은 룰 글 자리 — 룰팀 · 서비스 밖(창구 검토 — 배치 파일 docs/그림/ 과 가름)
@@ -194,6 +196,44 @@ def stale():
     return 1 if old else 0
 
 
+def pair_candidates(data_path):
+    """그린 판 html 을 찾는 차례 — 데이터 곁 같은 이름 · 그리기 도구(docs/그림/그리기.py)가 내는 temp/그림-<이름>.html."""
+    name = os.path.splitext(os.path.basename(data_path))[0]
+    beside = re.sub(r"\.json$", ".html", data_path)
+    out = [beside] if beside != data_path else []
+    return out + [os.path.join(ROOT, "temp", "그림-%s.html" % name)]
+
+
+def rest_lines(pic):
+    """그림 단계 칸의 펼친 줄(겉 요약 넷 밖) 글 모음."""
+    out = set()
+    for st in pic.get("steps") or []:
+        for it in st.get("items") or []:
+            t = (it[2] if len(it) > 2 else "") or ""
+            if not re.match(r"^(훅|스킬|도구|룰) — ", t):
+                out.add(t)
+    return out
+
+
+def new_lines(path, rev):
+    """그 판 뒤 새로 더해진 펼친 줄 — 그 절 낱말만 섞어 지어낸 줄은 낱말 셈으로 못 가려(진짜 요약 줄도 낱말 짝이 0 인 것이 많음 · 12-10 잼) 사람이 뜻을 대 본다."""
+    try:
+        now = json.load(open(path, encoding="utf-8"))
+    except Exception as e:
+        print("못 잼 — 그림 데이터를 못 읽음(%s)" % type(e).__name__)
+        return 2
+    rel = os.path.relpath(os.path.abspath(path), ROOT)
+    r = subprocess.run(["git", "-C", ROOT, "show", "%s:%s" % (rev, rel)], capture_output=True, text=True)
+    if r.returncode:
+        print("못 잼 — %s 판에 그 그림이 없음(처음 그림이면 줄 전부가 대 볼 목록)" % rev)
+        return 2
+    added = sorted(rest_lines(now) - rest_lines(json.loads(r.stdout)))
+    print("새 펼친 줄 %d — %s 뒤 · 꼬리가 가리킨 절과 뜻이 같은지 사람이 대 봄" % (len(added), rev))
+    for t in added:
+        print("  · " + t[:120])
+    return 1 if added else 0
+
+
 def main(argv):
     global REV
     if "--index" in argv:                           # 담은 판에서 읽음 — 커밋 전 훅이 부름
@@ -203,6 +243,8 @@ def main(argv):
         return build(argv[1])
     if argv[:1] == ["--stale"]:
         return stale()
+    if argv[:1] == ["--new"] and len(argv) > 1:
+        return new_lines(argv[1], argv[2] if len(argv) > 2 else "HEAD")
     if not argv or argv[0].startswith("--"):
         print(__doc__.split("\n\n")[2])
         return 2
@@ -294,16 +336,19 @@ def main(argv):
     for n in sorted(set(by) - drawn):               # 장치 표에 있는데 그림에 없는 단계
         rule_only.append("%d — 그림에 그 단계 없음" % n)
     fp_note = ""
-    pair = re.sub(r"\.json$", ".html", argv[0])
-    if pair != argv[0] and os.path.exists(pair):   # 그림에 박힌 지문 ↔ 지금 장치 표 지문
+    now = fingerprint(summary_of(table_by()))
+    data_fp = pic.get("ruleFingerprint")
+    if data_fp and data_fp != now:                  # 데이터 칸 지문도 센다 — 그린 판 html 만 보면 데이터만 낡은 것을 놓친다
+        fp_note += " · 데이터 지문 낡음(데이터 %s · 표 %s)" % (data_fp, now)
+    pair = next((p for p in pair_candidates(argv[0]) if os.path.exists(p)), None)
+    if pair:                                        # 그림에 박힌 지문 ↔ 지금 장치 표 지문
         m = re.search(r'name="kjc-rule-fingerprint"\s+content="([^"]+)"', open(pair, encoding="utf-8").read())
-        now = fingerprint(summary_of(table_by()))
         if not m:
-            fp_note = " · 그림 지문 없음"
+            fp_note += " · 그림 지문 없음"
         elif m.group(1) != now:
-            fp_note = " · 그림 지문 낡음(그림 %s · 표 %s)" % (m.group(1), now)
+            fp_note += " · 그림 지문 낡음(그림 %s · 표 %s)" % (m.group(1), now)
     else:
-        fp_note = " · 그림 지문 못 잼(짝 그림 파일 없음)"
+        fp_note += " · 그림 지문 못 잼(짝 그림 파일 없음 — 찾은 자리 %s)" % " · ".join(os.path.relpath(p, ROOT) for p in pair_candidates(argv[0]))
     print("그림 룰 대조 — 그림에만 %d · 룰에만 %d · 원천 못 찾음 %d · 한 절에 안 모임 %d · 가리킴 못 따라감 %d(못 잼)%s"
           % (len(pic_only), len(rule_only), len(nosrc), len(loose), ptr, fp_note))
     if show:

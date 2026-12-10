@@ -138,6 +138,27 @@ def mine(bc, t, who):
 
 
 
+def today_subs(bc, cards, who):
+    """오늘 우선 카드(남의 카드여도)의 안 끝난 하위 중 내 몫 — 작업 담당이고 작업 끝 전 · 검증 담당이고 작업 끝 뒤.
+    오늘 일이 남의 카드 하위에만 있으면 이어 갈 카드가 0 으로 세어져 압축 뒤 아무도 안 깨운다."""
+    if not hasattr(bc, "sub_owner"):
+        return []
+    today = bc.today_of(cards)
+    if today is None:
+        return []
+    out = []
+    for s in today.get("subs") or []:
+        if s.get("done"):
+            continue
+        a, b = bc.sub_owner(s)
+        worked = bc.WORK_DONE in (s.get("text") or "")
+        if a == who and not worked:
+            out.append(("오늘 우선 하위 · 작업", bc.sub_body(s)[:50]))
+        elif b == who and worked:
+            out.append(("오늘 우선 하위 · 검증", bc.sub_body(s)[:50]))
+    return out
+
+
 def left_cards(bc, doc, who):
     """이어 갈 카드 이름들 — doing(기다림 아님) · 다음 업무 카드(next_cards) · 앞 일이 끝난 todo."""
     out = []
@@ -162,6 +183,7 @@ def left_cards(bc, doc, who):
             else:
                 label = "끝의 정의 덜 참 · %d번째" % n
             out.append((label, t.get("text", "")[:50]))
+    out += today_subs(bc, cards, who)
     seen = {x[1] for x in out}
     out += [("다음 카드 · " + c, n) for c, n in next_cards(bc, doc, who, cards) if n not in seen]
     return sorted(out, key=lambda x: x[0] != "doing")
