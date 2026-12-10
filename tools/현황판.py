@@ -266,6 +266,30 @@ def _대기사정(돌고):
             return re.sub(r"^\s*\d{1,2}:\d[\dxX]\s+", "", 줄들[-1]).strip()   # 「13:1x」 처럼 끝이 x 인 시각도 뗀다
     return ""
 
+def 표뒤물음(c, 단때):
+    """카드의 열린 물음이 오늘 우선 표를 단 뒤(단때 「YYYY-MM-DD HH:MM」)에 낸 것인가.
+    메모 줄은 「HH:MM」 만 들어 날짜가 없다 — 카드가 오늘 고쳐졌고, 메모 끝에서 거슬러 시각이 줄지 않는 오늘 줄들 안에 그 물음이 있고, 그 시각이 단 시각 뒤일 때만 참."""
+    m = re.match(r"(\d{4}-\d{2}-\d{2})\s+(\d{1,2}):(\d{2})", 단때 or "")
+    if not m or not 묻는중(c["메모"]):
+        return False
+    if time.strftime("%Y-%m-%d", time.localtime((c["때"] or 0) / 1000)) != m.group(1) or m.group(1) != time.strftime("%Y-%m-%d"):
+        return False
+    선 = int(m.group(2)) * 60 + int(m.group(3))
+    머리 = re.compile(r"^\s*(\d{1,2}):(\d{2})\s")
+    뒤 = None
+    for 줄 in reversed(c["메모"].split("\n")):
+        t = 머리.match(줄)
+        if not t:
+            continue
+        분 = int(t.group(1)) * 60 + int(t.group(2))
+        if 뒤 is not None and 분 > 뒤:
+            return False                   # 시각이 거꾸로 커짐 — 그 앞은 지난날 줄
+        if re.match(r"^\s*\d{1,2}:\d{2}\s+묻는 중:", 줄):
+            return 분 >= 선
+        뒤 = 분
+    return False
+
+
 def 물음들(카드):
     """그 세션이 지금 걸어 둔 물음 전부."""
     return [q for q in (묻는중(c["메모"]) for c in 카드) if q]
@@ -448,10 +472,10 @@ def 그리기():
     오늘 = 오늘카드(표) if 오늘거르기 else None
     세운 = 0
     if 오늘 is not None:
-        # 오늘 우선 동안 다른 카드의 물음은 세워 둔다 — 지우지 않고 수만 한 줄(룰북 일하는 방식 「오늘 우선」 2번 · 현황판 줄)
+        # 오늘 우선 표를 달기 전에 걸려 있던 물음만 세워 둔다 — 그 뒤 새로 낸 물음은 응답 대기로 보임(룰북 일하는 방식 「오늘 우선」 2번 · 현황판 줄)
         for cs in 표.values():
             for c in cs:
-                if c is not 오늘 and c["열"] in 도는열 + ("todo",) and 묻는중(c["메모"]):
+                if c is not 오늘 and c["열"] in 도는열 + ("todo",) and 묻는중(c["메모"]) and not 표뒤물음(c, 오늘["오늘"]):
                     c["세움"] = True
                     세운 += 1
         끝 = sum(오늘["하위"])
