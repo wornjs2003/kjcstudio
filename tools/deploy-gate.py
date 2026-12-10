@@ -360,6 +360,12 @@ def main(argv):
             memo = t.get("memo") or ""
             if commit_line(short, memo):
                 return t.get("who")
+        # 잇기 줄이 없으면 커밋 메시지의 「카드: <제목 일부>」 줄 — 직행 도구 커밋은 카드에 줄을 못 남긴다(창구 12-10)
+        for ln in git("log", "-1", "--format=%B", c).splitlines():
+            k = ln.strip()[3:].strip() if ln.strip().startswith("카드:") else ""
+            hits = [t for t in cards if k and k in (t.get("text") or "")] if k else []
+            if len(hits) == 1:
+                return hits[0].get("who")
         return None
 
     bad = []
