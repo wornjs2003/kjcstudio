@@ -98,7 +98,7 @@ def check_notes(commits, need, cards, orig):
                 continue
             for t in cards:
                 memo = t.get("memo") or ""
-                if re.search(r"커밋 %s" % h[:7], memo) and "(추정)커밋 %s" % h[:7] not in memo:
+                if re.search(r"(?m)^\s*\d{1,2}:\d{2}\s+커밋 %s" % h[:7], memo):
                     return t
         return None
 
@@ -160,6 +160,19 @@ def loop_notes(need, cards, orig):
             print("  덜 참 — " + x)
         for x in none[:8]:
             print("  못 셈 — " + x)
+
+
+def picture_note():
+    """룰을 그린 그림 글이 낡았나 — main 판(이 폴더)으로 셈 · 알리기만(재권님 「룰 문서를 수정하면 그림도 같이 수정한다」 12-10 · 문안 temp/개념정의-그림룰짝.md)."""
+    try:
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "rule-picture.py"), "--stale"], capture_output=True, text=True, timeout=20)
+    except Exception as e:
+        print("알림 — 그림 글 낡음 못 잼(%s)" % type(e).__name__)
+        return
+    if r.returncode == 1:
+        print("알림 — " + r.stdout.strip() + "(막지 않음)")
+    elif r.returncode == 2:
+        print("알림 — 그림 글 낡음 못 잼")
 
 
 def main(argv):
@@ -335,7 +348,7 @@ def main(argv):
         short = c[:7]
         for t in cards:
             memo = t.get("memo") or ""
-            if re.search(r"커밋 %s" % short, memo) and "(추정)커밋 %s" % short not in memo:
+            if re.search(r"(?m)^\s*\d{1,2}:\d{2}\s+커밋 %s" % short, memo):   # post-commit 줄(시각 바로 뒤 「커밋」)만 — 대조 · 메모 줄 가운데 해시는 안 셈(12-10 대조 줄로 잘못 이음)
                 return t.get("who")
         return None
 
@@ -352,6 +365,7 @@ def main(argv):
 
     check_notes(commits, need, cards, orig)
     loop_notes(need, cards, orig)
+    picture_note()
     if not bad:
         print("통과 — 서비스에 닿는 커밋 %d 개 모두 검수 통과 줄이 있다(%s)" % (len(need), rng))
         return 0

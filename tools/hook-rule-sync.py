@@ -36,6 +36,8 @@ import tempfile
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
+TOTAL_CHARS = 9500         # 넘칠 때 넣는 글 전체 한도 — 훅 글은 1만 자에서 잘린다(공식 hooks · tools/work_rules.py LIMIT 과 같은 결)
+TITLE_CHARS = 2000         # 넘칠 때 제목 목록 몫
 MAX_CHARS = 12000          # 넣는 본문의 한도 — 넘으면 절 제목 목록 + 읽는 명령만
 NAMES = ("CLAUDE.md", "SKILL.md")
 RULE_DIRS = (":(glob).claude/rules/**/*.md", ":(glob).claude/work/**/*.md", ":(glob).claude/playbook/**/*.md", ":(glob)docs/플레이북.md")   # 플레이북 한 장도 룰 문서   # 룰북(2026-12-08 루트 본문을 옮긴 자리)   # 업무 룰 파일(2026-12-08)도 자리로 센다   # 경로 조건 룰 파일(2026-11-24 루트에서 옮김) — 이름이 아니라 자리로 센다
@@ -149,8 +151,25 @@ def build(cwd, sid, event):
             titles.append("%s 「%s」(지워짐)" % (p, t))
     body = "\n\n".join(parts)
     if len(body) > MAX_CHARS:
-        body = ("바뀐 절이 많아 제목만 적습니다 — `git show main:<파일>` 로 그 절을 읽으십시오.\n  · "
-                + "\n  · ".join(titles))
+        # 넘치면 다 버리고 제목만 내던 것을(qa 12-10 — 폴더 다섯에 기둥 줄 본문 0) 바뀐 줄 먼저 한도까지 넣고 나머지만 제목으로 · 전체가 훅 글 한도 안에
+        order = sorted(range(len(parts)), key=lambda i: (" · 새 절 ──" in parts[i], len(parts[i])))   # 바뀐 줄(짧은 것) 먼저 · 새 절 통째는 뒤
+        budget = TOTAL_CHARS - TITLE_CHARS - 600
+        kept, used = [], 0
+        for i in order:
+            if used + len(parts[i]) + 2 <= budget:
+                kept.append(i)
+                used += len(parts[i]) + 2
+        rest = [titles[i] for i in range(len(parts)) if i not in kept and i < len(titles)]
+        body = "\n\n".join(parts[i] for i in sorted(kept))
+        if rest:
+            shown_t, tl = [], 0
+            for x in rest:
+                if tl + len(x) + 5 > TITLE_CHARS:
+                    break
+                shown_t.append(x)
+                tl += len(x) + 5
+            body += ("\n\n바뀐 절이 많아 아래는 제목만 — `git show main:<파일>` 로 그 절을 읽으십시오.\n  · " + "\n  · ".join(shown_t)
+                     + ("\n  · … 외 %d 절 — 받기(merge staging) 뒤 사라짐" % (len(rest) - len(shown_t)) if len(rest) > len(shown_t) else ""))
     for p, mb in todo:
         shown[p] = mb
     with open(sf, "w", encoding="utf-8") as f:

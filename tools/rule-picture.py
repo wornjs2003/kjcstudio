@@ -6,6 +6,8 @@
 라는 훅을 만들어서 지켜지도록 하고 제대로 됬는지 검증까지 되도록 만들어.」(2026-12-10 12:1x · 작업우선순위 창) · 문안 temp/개념정의-그림룰짝.md.
 
     python3 tools/rule-picture.py <그림.json> [--show]     세 수 · --show 면 줄마다
+    python3 tools/rule-picture.py --build <이름>           장치 표에서 단계마다 요약 넷(훅 · 스킬 · 도구 · 룰)을 뽑아 .claude/그림/<이름>.글.json 에 씀
+    python3 tools/rule-picture.py --stale                  .claude/그림/*.글.json 중 룰이 바뀌어 낡은 것 수(종료 1 · 없으면 0 · 못 읽으면 2)
     종료 0 다른 줄 0 · 1 다른 줄 있음 · 2 못 잼(그림 · 룰을 못 읽음)
 
 셈(qa 손셈 12-10 12:2x 와 같은 셈)
@@ -29,14 +31,19 @@ TABLE_HEAD = "| 단계 | 훅 | 스킬 | 도구 | 룰(업무 파일 · 경로 룰
 KINDS = {"H": 1, "S": 2, "T": 3, "R": 4}            # 그림 칸 머리 → 장치 표 칸 번호
 CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮"
 COVER = 0.6                                         # 가리킨 자리 글에 낱말이 이만큼 들면 그 자리가 원천(짐작 값 · qa 재생으로 잰다)
-MISS_RATE = 0.9                                     # 낱말이 이만큼 넘게 룰 글에 없으면 원천 못 찾음(qa 셈과 같음)
+FOUND_RATE = 0.9                                    # 펼친 줄 낱말이 룰 문서 전체에 이만큼 들어야 원천 찾음(qa 손셈 잣대 — 앞 판은 9할 「없어야」 못 찾음이라 거의 안 걸림)
+SECTION_RATE = 0.8                                  # 그리고 한 절 안에 이만큼 — 흔한 낱말로 지어낸 줄은 전체에는 있어도 한 절에 안 모임(짐작 값 · qa 재생으로 잰다)
+OLD_PIC_SRC = re.compile(r"원천\s*[:：][^)）]*(바퀴|앞 판|그림|판\))")   # 원천을 룰이 아니라 앞 그림으로 적은 줄 — 원천 못 찾음
+TAIL = re.compile(r"\s*—\s*원천\s*[:：]\s*(\S+)\s*「([^」]+)」\s*$")   # 펼친 줄 꼬리 「— 원천: <파일 경로> 「<절 제목>」」 — 있으면 그 절 하나 안에서만 셈(개발3 청 12-10 (가))
+TAIL_RATE = 0.5                                     # 꼬리가 가리킨 절 안에 낱말이 이만큼 들면 원천 찾음(짐작 값 · qa 재생으로 잰다)
+REV = "HEAD"                                        # 룰 글을 읽는 판 — --index 면 담은 판(커밋 전 훅이 커밋 순간 낡음을 보게)
 RULE_GLOBS = ["CLAUDE.md", "*/CLAUDE.md", ".claude/rules/*.md", ".claude/work/*.md", ".claude/playbook/*.md",
               ".claude/commands/*.md", ".claude/skills/*/SKILL.md", "docs/플레이북.md"]
 
 
 def rule_text(path):
     try:
-        return subprocess.run(["git", "-C", ROOT, "show", "HEAD:" + path], capture_output=True, text=True, timeout=10).stdout
+        return subprocess.run(["git", "-C", ROOT, "show", ("%s:" % REV if REV else ":") + path], capture_output=True, text=True, timeout=10).stdout
     except Exception:
         return ""
 
@@ -89,7 +96,7 @@ def split_top(text):
     return names
 
 
-PTR = re.compile(r"(업무|룰북)\s*([가-힣A-Za-z]+(?:\s[가-힣]+)?)\s*(?:「([^」]+)」)?")
+PTR = re.compile(r"(?<!「)(업무|룰북)\s*([가-힣A-Za-z]+(?:\s[가-힣]+)?)\s*(?:「([^」]+)」)?")
 
 
 def resolve(cell):
@@ -125,7 +132,77 @@ def words(t):
     return set(re.findall(r"[가-힣A-Za-z0-9_\-]{2,}", t))
 
 
+PIC_DIR = ".claude/그림"                             # 뽑은 룰 글 자리 — 룰팀 · 서비스 밖(창구 검토 — 배치 파일 docs/그림/ 과 가름)
+
+
+def summary_of(by):
+    """단계 수 → {H,S,T,R: 「훅 — …」 글} — 그림 칸 겉 요약 넷의 원천."""
+    heads = (("H", "훅"), ("S", "스킬"), ("T", "도구"), ("R", "룰"))
+    return {str(n): {k: "%s — %s" % (h, cells[i] or "없음") for i, (k, h) in enumerate(heads)} for n, cells in sorted(by.items())}
+
+
+def table_by():
+    rows = table_rows(rule_text(RULE_FILE))
+    by = {}
+    for n, cells in rows:
+        cur = by.setdefault(n, ["", "", "", ""])
+        for k in range(4):
+            cur[k] = (cur[k] + " / " + cells[k]).strip(" /") if cells[k] not in ("—", "") else cur[k]
+    return by
+
+
+def fingerprint(obj):
+    import hashlib
+    return hashlib.sha1(json.dumps(obj, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:12]
+
+
+def build(name):
+    by = table_by()
+    if not by:
+        print("못 잼 — 장치 표를 못 읽음(%s)" % RULE_FILE)
+        return 2
+    steps = summary_of(by)
+    doc = {"source_sections": ["%s 「일하는 절차 — 단계마다 도는 장치」" % RULE_FILE], "fingerprint": fingerprint(steps), "steps": steps,
+           "읽는법": "steps[단계 수][H|S|T|R] = 그림 칸 겉 요약 넷 글 · 이 파일은 tools/rule-picture.py --build 가 씀(손으로 안 고침) · 그림 파일에 fingerprint 를 박아 낡음을 가름"}
+    os.makedirs(os.path.join(ROOT, PIC_DIR), exist_ok=True)
+    p = os.path.join(ROOT, PIC_DIR, name + ".글.json")
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(doc, f, ensure_ascii=False, indent=1)
+        f.write("\n")
+    os.replace(tmp, p)
+    print("씀 — %s · 단계 %d · 지문 %s" % (os.path.relpath(p, ROOT), len(steps), doc["fingerprint"]))
+    return 0
+
+
+def stale():
+    import glob
+    by = table_by()
+    if not by:
+        print("못 잼 — 장치 표를 못 읽음")
+        return 2
+    now = fingerprint(summary_of(by))
+    old = []
+    for p in sorted(glob.glob(os.path.join(ROOT, PIC_DIR, "*.글.json"))):
+        try:
+            fp = json.load(open(p, encoding="utf-8")).get("fingerprint")
+        except Exception:
+            fp = None
+        if fp != now:
+            old.append(os.path.basename(p)[:-len(".글.json")])
+    print("그림 글 낡음 %d%s" % (len(old), (" — " + " · ".join(old) + " · `python3 tools/rule-picture.py --build <이름>` 로 다시 뽑아 같은 커밋에") if old else ""))
+    return 1 if old else 0
+
+
 def main(argv):
+    global REV
+    if "--index" in argv:                           # 담은 판에서 읽음 — 커밋 전 훅이 부름
+        REV = ""
+        argv = [a for a in argv if a != "--index"]
+    if argv[:1] == ["--build"] and len(argv) > 1:
+        return build(argv[1])
+    if argv[:1] == ["--stale"]:
+        return stale()
     if not argv or argv[0].startswith("--"):
         print(__doc__.split("\n\n")[2])
         return 2
@@ -144,10 +221,19 @@ def main(argv):
         cur = by.setdefault(n, ["", "", "", ""])
         for k in range(4):
             cur[k] = (cur[k] + " / " + cells[k]).strip(" /") if cells[k] not in ("—", "") else cur[k]
-    corpus = set()
+    sections, corpus = [], set()                    # 룰 문서 전체 · 절마다 낱말 모음
     for g in RULE_GLOBS:
         for f in subprocess.run(["git", "-C", ROOT, "ls-files", g], capture_output=True, text=True).stdout.split():
-            corpus |= words(rule_text(f))
+            for chunk in re.split(r"\n(?=#{1,4} )", rule_text(f)):
+                ws = words(chunk)
+                if ws:
+                    sections.append(ws)
+                    corpus |= ws
+    def in_all(ws):
+        return sum(1 for w in ws if w in corpus) / len(ws) >= FOUND_RATE
+    def in_one(ws):
+        return any(sum(1 for w in ws if w in sec) / len(ws) >= SECTION_RATE for sec in sections)
+    loose = []                                      # 전체에는 있는데 한 절에 안 모인 줄(지어낸 줄 후보) — 따로 셈
     pic_only, rule_only, nosrc, ptr = [], [], [], 0
     for st in pic.get("steps") or []:
         try:
@@ -177,17 +263,54 @@ def main(argv):
             for y in r:
                 if not any(same(x, y) for x in p):
                     rule_only.append("%d %s · %s — %s" % (n, st.get("title"), it[1], y[:50]))
+        have = {KINDS[it[0]] - 1 for it in summary}
+        for k in range(4):                          # 요약 줄이 통째로 빠진 칸도 룰에만으로 셈
+            if k not in have:
+                for y in split_top(cells[k]):
+                    rule_only.append("%d %s · 요약 줄 없음 — %s" % (n, st.get("title"), y[:50]))
         for it in rest:
-            ws = words(it[2] or "")
-            if ws and sum(1 for w in ws if w not in corpus) / len(ws) > MISS_RATE:
-                nosrc.append("%d %s — %s" % (n, st.get("title"), (it[2] or "")[:60]))
-    print("그림 룰 대조 — 그림에만 %d · 룰에만 %d · 원천 못 찾음 %d · 가리킴 못 따라감 %d(못 잼)"
-          % (len(pic_only), len(rule_only), len(nosrc), ptr))
+            t = it[2] or ""
+            m = TAIL.search(t)
+            if m:                                   # 꼬리가 있으면 그 절 하나만 본다 — 절이 없거나 낱말이 안 모이면 못 찾음
+                body = words(t[:m.start()])
+                chunks = re.split(r"\n(?=#{1,4} )", rule_text(m.group(1)))
+                sec = chunks[:1] if m.group(2) == "머리" else [c for c in chunks if m.group(2) in c.split("\n", 1)[0]]   # 「머리」 = 첫 절 머리 줄 앞(스킬 머리 when_to_use 등)
+                if not sec:
+                    nosrc.append("%d %s — 꼬리 절 없음(%s 「%s」)" % (n, st.get("title"), m.group(1), m.group(2)[:30]))
+                elif body and sum(1 for w in body if w in words(sec[0])) / len(body) < TAIL_RATE:
+                    nosrc.append("%d %s — 꼬리 절에 안 모임 — %s" % (n, st.get("title"), t[:50]))
+                continue
+            ws = words(t)
+            if OLD_PIC_SRC.search(t) or (ws and not in_all(ws)):
+                nosrc.append("%d %s — %s" % (n, st.get("title"), t[:60]))
+            elif ws and not in_one(ws):
+                loose.append("%d %s — %s" % (n, st.get("title"), t[:60]))
+    drawn = set()
+    for st in pic.get("steps") or []:
+        try:
+            drawn.add(int(st.get("num")))
+        except (TypeError, ValueError):
+            pass
+    for n in sorted(set(by) - drawn):               # 장치 표에 있는데 그림에 없는 단계
+        rule_only.append("%d — 그림에 그 단계 없음" % n)
+    fp_note = ""
+    pair = re.sub(r"\.json$", ".html", argv[0])
+    if pair != argv[0] and os.path.exists(pair):   # 그림에 박힌 지문 ↔ 지금 장치 표 지문
+        m = re.search(r'name="kjc-rule-fingerprint"\s+content="([^"]+)"', open(pair, encoding="utf-8").read())
+        now = fingerprint(summary_of(table_by()))
+        if not m:
+            fp_note = " · 그림 지문 없음"
+        elif m.group(1) != now:
+            fp_note = " · 그림 지문 낡음(그림 %s · 표 %s)" % (m.group(1), now)
+    else:
+        fp_note = " · 그림 지문 못 잼(짝 그림 파일 없음)"
+    print("그림 룰 대조 — 그림에만 %d · 룰에만 %d · 원천 못 찾음 %d · 한 절에 안 모임 %d · 가리킴 못 따라감 %d(못 잼)%s"
+          % (len(pic_only), len(rule_only), len(nosrc), len(loose), ptr, fp_note))
     if show:
-        for h, xs in (("그림에만", pic_only), ("룰에만", rule_only), ("원천 못 찾음", nosrc)):
+        for h, xs in (("그림에만", pic_only), ("룰에만", rule_only), ("원천 못 찾음", nosrc), ("한 절에 안 모임", loose)):
             for x in xs:
                 print("  %s · %s" % (h, x))
-    return 0 if not (pic_only or rule_only or nosrc) else 1
+    return 0 if not (pic_only or rule_only or nosrc or loose or "낡음" in fp_note or "없음" in fp_note) else 1
 
 
 if __name__ == "__main__":

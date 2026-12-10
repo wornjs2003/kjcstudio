@@ -52,11 +52,12 @@ def files():
 
 def norm(line):
     t = line.strip()
-    if not t or t.startswith(("#", "|", "```")) or set(t) <= set("-─| "):
+    if not t or t.startswith(("#", "```")) or set(t) <= set("-─|: "):
         return None
     t = re.sub(r"^(\d+\.|[-*>]|\s)+\s*", "", t)
-    t = t.replace("**", "").strip()
-    if len(t) <= MIN_LEN or SKIP.match(t):
+    t = t.replace("**", "")
+    t = re.sub(r"\s+", " ", t).strip()          # 칸 띄움만 다른 줄도 같은 줄(qa 다시 셈 12-10)
+    if len(t) < MIN_LEN or SKIP.match(t):         # 딱 서른 자도 셈 · 표 줄도 셈(qa 다시 셈 — 표 줄 11 · 서른 자 8)
         return None
     return t
 
@@ -141,9 +142,10 @@ def main(argv):
                     cur = i
                 head_at[i] = cur
             note = {}
+            has = {head_at.get(i) for i, l in enumerate(lines) if l.startswith("- 결정 줄은 `")}   # 이미 가리킴이 있는 절엔 또 안 붙임(qa 다시 셈 — 아홉 절에 두 번)
             for i in idx:
                 h = head_at.get(i)
-                if h is not None and h not in note:
+                if h is not None and h not in note and h not in has:
                     note[h] = keeper[f][i]
             out = []
             for i, l in enumerate(lines):

@@ -12,6 +12,7 @@
 import importlib.util
 import json
 import os
+import re
 import sys
 import time
 
@@ -21,8 +22,10 @@ if hasattr(sys.stdout, "reconfigure"):
 SHORT_ANSWER = 30          # ▶ 가 열린 뒤 이 글자 수 아래 말은 「답」 줄로 — 짐작 값(qa 재생으로 잰다)
 ASK_HEADS = ("▶", "답 기다림(")   # 물음 끝줄 두 꼴 — 새 물음 ▶ · 걸린 물음 「답 기다림(시각 · 카드)」(「재권님이 확인하실 것은 맨 아래에 둔다」 1번 · 작업우선순위 잼 12:00 — 둘째 꼴을 못 봐 「응 그렇게 해」 가 말씀으로)
 SKIP_HEAD = ("<", "/", "[자동 깨우기")   # 세션 메시지 · 작업 알림 · 명령(/clear 같은) · 깨우기 도구가 넣는 줄(WAKE_MARK)은 말씀이 아니다(작업우선순위 잼 12:08 — 말씀 11 로 쌓임)
+PASTED = re.compile(r"<pasted_content\b[^>]*>(.*?)</pasted_content[^>]*>", re.S)   # 붙여 넣은 글 덩어리 — 재권님이 치신 말이 아니다
+PASTED_LINES = 3           # 붙인 글만 있을 때 장부에 넣는 앞 줄 수
 HERE = os.path.dirname(os.path.abspath(__file__))
-LOG = os.path.join(os.path.dirname(HERE), "logs", "say-ledger.log")
+LOG =os.path.join(os.path.dirname(HERE), "logs", "say-ledger.log")
 
 
 def log(msg):
@@ -32,6 +35,13 @@ def log(msg):
             f.write("%s %s\n" % (time.strftime("%m-%d %H:%M:%S"), msg))
     except OSError:
         pass
+
+
+def split_pasted(raw):
+    """(치신 말, 붙인 글) — 붙인 글 덩어리를 떼어 낸 나머지와 덩어리 안 글을 돌려준다 · 덩어리가 없으면 (raw, "")."""
+    inner = [m.strip() for m in PASTED.findall(raw)]
+    typed = re.sub(r"\s+", " ", PASTED.sub(" ", raw)).strip()
+    return typed, "\n".join(x for x in inner if x)
 
 
 def last_answer_has_box(path):
@@ -95,14 +105,22 @@ def main():
         d = json.load(sys.stdin)
     except ValueError:
         return 0
-    text = (d.get("prompt") or "").strip()
-    if not text or text.startswith(SKIP_HEAD) or "<cross-session-message" in text:
+    raw = (d.get("prompt") or "").strip()
+    if "<cross-session-message" in raw:
+        return 0
+    text, pasted = split_pasted(raw)
+    if not text and pasted:
+        text = "(붙인 글만) " + " / ".join(pasted.splitlines()[:PASTED_LINES])   # 제 말 없이 붙인 글만이면 앞 몇 줄(문안 2번 「긴 글은 앞 몇 줄」)
+    elif pasted:
+        text = "%s (붙인 글 %d자 뺌)" % (text, len(pasted))
+    if not text or text.startswith(SKIP_HEAD):
         return 0
     try:
         spec = importlib.util.spec_from_file_location("board_card", os.path.join(HERE, "board-card.py"))
         bc = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(bc)
-        kind = "답" if len(text) <= SHORT_ANSWER and last_answer_has_box(d.get("transcript_path")) else "말씀"
+        typed = text.split(" (붙인 글 ")[0] if pasted else text   # 「답」 가름은 재권님이 치신 토막 길이로
+        kind = "답" if typed and not typed.startswith("(붙인 글만)") and len(typed) <= SHORT_ANSWER and last_answer_has_box(d.get("transcript_path")) else "말씀"
         r = bc.cmd_say(text, bc.session_name() or "?", kind=kind, note=d.get("transcript_path") or "")
         log("%s %d · %s" % (kind, r.get("n", 0), text[:40]))
         board_lines(bc)
