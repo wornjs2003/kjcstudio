@@ -28,6 +28,7 @@
     python3 tools/board-card.py "<카드 제목 일부>" --work <업무>                     업무 칸 — .claude/work/<업무>.md · 진행으로 두면 훅이 그 업무 룰을 넣는다
     python3 tools/board-card.py "<카드 제목 일부>" --ask "<물음>" --check "<명령>"   손일 물음에 「됐나 재는 명령」(읽기만 · 됐으면 종료 0)
     python3 tools/board-card.py --check-run                                         이 세션 손일 물음마다 그 명령을 돌려 종료 0 이면 「답: 됨」 으로 닫는다
+    python3 tools/board-card.py "<카드 제목 일부>" --fix "<빠진 것 | 재권님 「…」>"        수정 길 줄 — 「HH:MM 수정: …」(룰북 디자인일흐름 「디자인 일 흐름 — 4~13번」 4번 · 옮기기 문턱이 셀 줄머리)
     python3 tools/board-card.py "<카드 제목 일부>" --design                         이 카드가 디자인 일인가(메모 첫 줄이 「디자인」 업무 그림 카드를 가리킴) · 맞으면 종료 0 · 아니면 1
     python3 tools/board-card.py "<카드 제목 일부>" --revert "<재권님 말씀>"          되돌려 — 「HH:MM 되돌려: …」 · 되돌림 커밋은 카드 주인 세션 · 메인에서 깨진 것의 되돌림만 창구(룰북 디자인일흐름 「메인 되돌림 길」 ②)
     모르는 인자(--로 시작)는 막는다 — 전에는 말없이 버렸다(2026-12-07 --done-when 이 그렇게 사라짐)
@@ -520,6 +521,9 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
                   file=sys.stderr)          # 알리기만(qa 12-08 덧)
         if not to_col and line and line.startswith("묻는 중:") and t.get("column") == "done":
             to_col = "doing"
+            if not t.get("work") and NO_WORK_LINE not in (t.get("memo") or ""):
+                # 물음은 막지 않는다(막으면 물음이 안 적힘) — 업무 칸 빈 채 진행으로 되살아남만 알린다(qa 시뮬 12-10)
+                print("알림: 업무 칸이 빈 카드가 물음으로 진행에 되살아납니다 — `--work <업무>` 를 따로 적어 주십시오", file=sys.stderr)
         if to_col and t.get("column") != to_col:
             moved["from"], moved["to"] = t.get("column"), to_col
             t["column"] = to_col
@@ -859,7 +863,7 @@ def design_parent(doc, t):
 
 KNOWN_FLAGS = {"--force", "--label", "--help", "--mine", "--gate", "--measuring-list", "--commit", "--merged", "--dry", "--new",
                "--todo", "--measured", "--ask", "--answer", "--after", "--measuring", "--sub", "--rank", "--tag", "--title",
-               "--assign", "--done", "--doing", "--review", "--done-when", "--done-check", "--kind", "--revert", "--check", "--check-run", "--work", "--show", "--design"}
+               "--assign", "--done", "--doing", "--review", "--done-when", "--done-check", "--kind", "--revert", "--check", "--check-run", "--work", "--show", "--design", "--fix"}
 KINDS = ("가", "나", "다")   # 「일은 셋으로 가른다」 — 묻지 않음 · 하고 보인다 · 먼저 묻는다
 
 
@@ -945,7 +949,7 @@ def main(argv):
             sys.exit("--measured 는 메모 줄과 따로 적으십시오")
         line = "측정 끝"
     for flag, head in (("--ask", "묻는 중: "), ("--answer", "답: "), ("--after", "뒤에 진행: "), ("--measuring", "측정 중: "),
-                       ("--done-when", "끝의 정의: "), ("--done-check", "끝의 정의 대조 — "), ("--revert", "되돌려: ")):
+                       ("--done-when", "끝의 정의: "), ("--done-check", "끝의 정의 대조 — "), ("--revert", "되돌려: "), ("--fix", "수정: ")):
         if flag in argv:
             i = argv.index(flag)
             v = (argv[i + 1] if i + 1 < len(argv) else "").strip()
@@ -953,10 +957,13 @@ def main(argv):
                 sys.exit("%s 에 글을 주십시오" % flag)
             argv = argv[:i] + argv[i + 2:]
             if line:
-                sys.exit("--ask · --answer · --after · --measuring · --done-when · --revert 는 한 번에 하나만, 메모 줄과도 따로 적으십시오")
+                sys.exit("--ask · --answer · --after · --measuring · --done-when · --revert · --fix 는 한 번에 하나만, 메모 줄과도 따로 적으십시오")
             line = head + v
             if flag == "--measuring":       # 재는 세션 이름을 줄에 — 남의 카드에 적어도 알릴 곳이 갈린다(qa 11-23)
                 line += " · 재는 세션 %s" % (label_of(session_name()) or "모름")
+    if line and re.match(r"\s*검수 걸림\(막음\)", line) and not re.search(r"「[^」]+」|끝의 정의[^·]*\d+\s*(번|줄)|〔", line):
+        # 막음 걸림 줄은 끝의 정의 줄 번호나 룰 절 이름(「…」)을 가리킨다 — 못 가리키면 「덧」(룰북 디자인일흐름 「검수 보완」 8번)
+        sys.exit("검수 걸림(막음) 줄에는 가리킴이 있어야 합니다 — 룰 절 이름 「…」 이나 「끝의 정의 N번」 · 못 가리키면 막음이 아니라 「덧 — …」 으로 적습니다")
     if line and re.search(r"(묻는 중|답):", line) and not ASK_HEAD.match(line):
         # 줄 가운데의 표기는 현황판이 못 본다(2026-10-14 셈: 줄 앞 7 · 가운데 35) — 막지 않고 알린다
         print("알림: 메모 줄 가운데의 「묻는 중:」 · 「답:」 은 현황판이 못 봅니다 — --ask \"<물음>\" · --answer \"<답>\" 로 따로 적으십시오",
