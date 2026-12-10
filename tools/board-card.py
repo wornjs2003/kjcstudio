@@ -1789,7 +1789,7 @@ def relay_record(ts, window, kind, n, body):
 
 def relay_write(rec):
     """넣기 기록 한 줄 — 「YYYY-MM-DD HH:MM<탭>json」 · 못 쓰면 조용히(장부 쓰기는 이미 끝남)."""
-    if not rec or os.environ.get("KJC_SAY_RELAY", "off") != "on":
+    if not rec or os.environ.get("KJC_SAY_RELAY", "on") != "on":
         return                          # 스위치가 꺼져 있으면 안 씀 — 켜는 날 쌓인 줄이 한꺼번에 들지 않게
     here = os.path.dirname(os.path.abspath(__file__))
     d = os.environ.get("KJC_IDLE_LOGDIR")
