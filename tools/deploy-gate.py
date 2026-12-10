@@ -44,7 +44,9 @@ QA, DEF = "검수 통과(qa)", "검수 통과(개념정의)"
 # 통과 · 걸림 줄 — **줄 머리**(시각 다음)가 그 글자로 시작할 때만, 그리고 「—」 앞의 해시만 센다. 줄 가운데에 그 글자가 있는
 # 설명문(커밋 기록 · 「…에서 멈춤(없는 줄 검수 통과(개념정의))」 · 본문의 다른 해시)을 통과로 셌다(qa 시뮬 · 2026-10-15)
 # 시각이 둘인 줄(「15:00 15:00 검수 통과(qa) …」 — 도구가 붙인 시각 앞에 세션이 손으로 시각을 또 적음 · 11-20 창구 찾음)도 줄 머리로 본다
-VERDICT = re.compile(r"^\s*(?:(\d{1,2}:\d{2})\s+)?(?:\d{1,2}:\d{2}\s+)?검수 (통과|걸림)\((qa|개념정의)\)\s*(.*)$")
+# 걸림은 「검수 걸림(qa · 막음)」 · 「검수 걸림(막음)」 꼴도 센다(「총칙 — 코딩 기본」 ② 막음 꼴 · qa 시뮬 12-10 — 전에는 그 줄을 안 읽어 막음이 있어도 지나갔다)
+# 누가 막았나가 없는 「(막음)」 은 두 검수자 다 걸린 것으로 본다(안전한 쪽 — 둘 다 통과 줄이 다시 와야 지나감)
+VERDICT = re.compile(r"^\s*(?:(\d{1,2}:\d{2})\s+)?(?:\d{1,2}:\d{2}\s+)?검수 (통과|걸림)\((qa|개념정의|막음)(?:\s*·\s*막음)?\)\s*(.*)$")
 HEX = re.compile(r"(?<![0-9A-Za-z])[0-9a-f]{7,40}(?![0-9A-Za-z])")
 
 
@@ -299,8 +301,10 @@ def main(argv):
             m = VERDICT.match(ln)
             if not m:
                 continue
+            if m.group(3) == "막음" and m.group(2) != "걸림":
+                continue                       # 「검수 통과(막음)」 은 없는 꼴
             seq += 1
-            kind = QA if m.group(3) == "qa" else DEF
+            kinds = (QA, DEF) if m.group(3) == "막음" else ((QA,) if m.group(3) == "qa" else (DEF,))
             head = m.group(4).split("—")[0]
             fulls = [x for x in (full(h) for h in HEX.findall(head)) if x]
             # 한 통과 줄의 해시는 **한 묶음**이다(「329b42a+f7502a6」 — 걸린 것 + 고친 것). 고친 것이 옮길 끝(tip)에 아직 없으면
@@ -317,7 +321,8 @@ def main(argv):
                 else:
                     got.add(f)
             # 같은 분(HH:MM)이면 걸림이 이긴다 — 안전한 쪽(qa 물음 · 그날 같은 분에 걸림 · 정정이 붙은 적이 있다)
-            events.append(((m.group(1) or "").zfill(5), 0 if m.group(2) == "통과" else 1, seq, kind, m.group(2), got))
+            for kind in kinds:
+                events.append(((m.group(1) or "").zfill(5), 0 if m.group(2) == "통과" else 1, seq, kind, m.group(2), got))
     for _, _, _, kind, verdict, got in sorted(events):
         for f in got:
             if verdict == "통과":

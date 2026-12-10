@@ -28,7 +28,9 @@
     python3 tools/board-card.py "<카드 제목 일부>" --work <업무>                     업무 칸 — .claude/work/<업무>.md · 진행으로 두면 훅이 그 업무 룰을 넣는다
     python3 tools/board-card.py "<카드 제목 일부>" --ask "<물음>" --check "<명령>"   손일 물음에 「됐나 재는 명령」(읽기만 · 됐으면 종료 0)
     python3 tools/board-card.py --check-run                                         이 세션 손일 물음마다 그 명령을 돌려 종료 0 이면 「답: 됨」 으로 닫는다
-    python3 tools/board-card.py "<카드 제목 일부>" --revert "<재권님 말씀>"          되돌려 — 「HH:MM 되돌려: …」 · 되돌림 커밋은 카드 주인 세션
+    python3 tools/board-card.py "<카드 제목 일부>" --fix "<빠진 것 | 재권님 「…」>"        수정 길 줄 — 「HH:MM 수정: …」(룰북 디자인일흐름 「디자인 일 흐름 — 4~13번」 4번 · 옮기기 문턱이 셀 줄머리)
+    python3 tools/board-card.py "<카드 제목 일부>" --design                         이 카드가 디자인 일인가(메모 첫 줄이 「디자인」 업무 그림 카드를 가리킴) · 맞으면 종료 0 · 아니면 1
+    python3 tools/board-card.py "<카드 제목 일부>" --revert "<재권님 말씀>"          되돌려 — 「HH:MM 되돌려: …」 · 되돌림 커밋은 카드 주인 세션 · 메인에서 깨진 것의 되돌림만 창구(룰북 디자인일흐름 「메인 되돌림 길」 ②)
     모르는 인자(--로 시작)는 막는다 — 전에는 말없이 버렸다(2026-12-07 --done-when 이 그렇게 사라짐)
     python3 tools/board-card.py "<카드 제목 일부>" --measured                       재기 끝 — 「HH:MM 측정 끝」
     python3 tools/board-card.py --measuring-list [<포트> …]                         열린 측정 (0 없음 · 1 있음 · 2 못 봄) — 8765 · 8764 재시작 전에 센다
@@ -80,7 +82,16 @@ class Unseen(Exception):
 
 
 # ── 세션 이름 → 담당 라벨 ───────────────────────────────────
+GENERIC_NAMES = {"claude code", "claude"}   # 창 제목이 세션 이름 대신 내는 두루 이름 — 이름으로 쓰면 엉뚱한 라벨 카드가 생긴다
+
+
 def session_name():
+    """세션 이름 — 두루 이름(GENERIC_NAMES)은 못 얻음(빈 글)으로 본다 · 그러면 부르는 쪽이 멈추고 --label 을 청한다."""
+    name = _session_name_raw()
+    return "" if name.strip().lower() in GENERIC_NAMES else name
+
+
+def _session_name_raw():
     sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     pane = os.environ.get("HERDR_PANE_ID", "")
     if sid or pane:
@@ -425,6 +436,9 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
                 # (주식페이지_개발 지적). 안 끝난 하위가 있으면 되묻는다.
                 sys.exit("하위 항목 %d개가 안 끝났는데 열을 %s 으로? 하위 닫기는 --done \"<하위 일부>\" · 정말 옮기려면 --force"
                          % (len(left), column))
+        if column == "doing" and t.get("column") != "doing" and not t.get("work") and not work \
+                and NO_WORK_LINE not in (t.get("memo") or ""):
+            need_work(None, "진행으로 옮기는 카드(--doing)")   # 업무 칸이 비면 그 업무 룰이 안 실린다(판 30-4 6장 · qa 12-09 진행 여덟 중 하나)
         if assign is not None:
             new_label = assign.strip() or label_of(session_name())
             if not new_label:
@@ -507,6 +521,9 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
                   file=sys.stderr)          # 알리기만(qa 12-08 덧)
         if not to_col and line and line.startswith("묻는 중:") and t.get("column") == "done":
             to_col = "doing"
+            if not t.get("work") and NO_WORK_LINE not in (t.get("memo") or ""):
+                # 물음은 막지 않는다(막으면 물음이 안 적힘) — 업무 칸 빈 채 진행으로 되살아남만 알린다(qa 시뮬 12-10)
+                print("알림: 업무 칸이 빈 카드가 물음으로 진행에 되살아납니다 — `--work <업무>` 를 따로 적어 주십시오", file=sys.stderr)
         if to_col and t.get("column") != to_col:
             moved["from"], moved["to"] = t.get("column"), to_col
             t["column"] = to_col
@@ -515,7 +532,8 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
         if line and line.startswith(("묻는 중:", "답:", "뒤에 진행:")):
             # 물음 · 답은 그 카드 담당 세션이 적는다 — 남의 카드에 물음을 걸면 그 세션 줄이 「답 기다림」 이 된다(qa 2026-10-14)
             mine_label = label_of(session_name())
-            if who_of(t) and mine_label and who_of(t) != mine_label:
+            design_ask = is_taskpriority() and t.get("work") == "디자인"   # 그림 물음 · 「응」 은 작업우선순위가 그림 카드에 적는다(룰북 디자인일흐름 「디자인 일 흐름 — 4~13번」 7번)
+            if who_of(t) and mine_label and who_of(t) != mine_label and not design_ask:
                 sys.exit("남의 카드(담당 %s)입니다 — 물음 · 답 · 뒤에 진행은 담당 세션이 적습니다. 그 세션에 알리십시오" % who_of(t))
             opened = open_question(t.get("memo") or "")
             if line.startswith("답:") and not opened:
@@ -525,6 +543,9 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
                 sys.exit("이 카드에 답 안 받은 물음이 있습니다 — 「%s」. 답을 먼저 --answer 로 적거나, 물음을 하나로 합쳐 주십시오" % opened[:60])
         if line:
             t["memo"] = (t.get("memo") or "").rstrip() + "\n  %s %s" % (now(), line)
+            for g in last_commit_blocks(t.get("memo") or "", line):
+                t["memo"] = t["memo"].rstrip() + "\n  %s %s" % (now(), g)
+                print("알림: 「마지막 커밋」 해시의 통과 줄이 덜 차 걸림으로 적었습니다 — %s" % g)
         if sub:
             t.setdefault("subs", []).append({"id": "s%d" % int(time.time() * 1000), "done": False, "text": sub})
         if done:
@@ -543,6 +564,44 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
     if "hint" in moved:
         print("  " + moved["hint"])
     return moved.get("card")
+
+
+LAST_COMMIT = re.compile(r"마지막 커밋 ([0-9a-f]{7,40})")
+PASS_LINE = re.compile(r"검수 통과\((?P<who>[^)]+)\) (?P<h>[0-9a-f]{7,40}) — (?P<rest>.*)")
+FULLNESS = re.compile(r"전체 (\d+) 중 (\d+) 채움")
+NOT_MEASURED = re.compile(r"못 잼 ([1-9]\d*)")
+
+
+def last_commit_blocks(memo, line):
+    """「마지막 커밋 <해시>」 줄이 있는 해시의 통과 줄이 덜 찼으면(전체 N 중 M 채움 · M<N 또는 못 잼 1 이상) 걸림 줄을 낸다.
+    새 줄이 통과 줄이면 그 줄만 · 새 줄이 「마지막 커밋」 줄이면 그 해시의 앞 통과 줄을 다시 센다(룰북 디자인일흐름 「검수 보완」 7번).
+    중간 커밋(마지막 커밋 줄 없음)은 덜 참만으로 걸지 않는다. 이미 같은 해시 걸림 줄이 그 뒤에 있으면 다시 안 적는다."""
+    lasts = set(LAST_COMMIT.findall(memo))
+    if not lasts:
+        return []
+    cands = []
+    m = PASS_LINE.search(line)
+    if m:
+        cands = [m]
+    elif LAST_COMMIT.search(line):
+        h = LAST_COMMIT.search(line).group(1)
+        cands = [x for x in PASS_LINE.finditer(memo) if x.group("h").startswith(h) or h.startswith(x.group("h"))]
+    out = []
+    for c in cands:
+        h = c.group("h")
+        if not any(h.startswith(l) or l.startswith(h) for l in lasts):
+            continue
+        f = FULLNESS.search(c.group("rest"))
+        short = f and int(f.group(2)) < int(f.group(1))
+        nm = NOT_MEASURED.search(c.group("rest"))
+        if not (short or nm):
+            continue
+        if re.search(r"검수 걸림\([^)]+\) %s — 「검수 보완」 7번" % re.escape(h), memo.split(c.group(0))[-1]):
+            continue
+        why = (f.group(0) if short else "") + (" · " if short and nm else "") + (nm.group(0) if nm else "")
+        # 걸림 줄은 통과 줄을 낸 검수자 이름으로 — 누가 다시 통과 줄을 적어야 하나가 보이게(옮기기 문턱은 이 꼴과 「(막음)」 꼴을 다 센다)
+        out.append("검수 걸림(%s) %s — 「검수 보완」 7번 마지막 커밋인데 끝의 정의 덜 참(%s · 그 통과 줄을 도구가 걸림으로)" % (c.group("who"), h, why))
+    return out
 
 
 NO_WORK = "없음"            # 업무를 못 고르는 카드(메모 · 홀딩 · 운영) — 칸에 안 넣고 메모에 「업무 없음」 한 줄
@@ -653,6 +712,11 @@ def cmd_commit(dry):
     # **커밋 메시지에 「카드: <제목 일부>」 줄이 있으면 그 카드다** (2026-10-03) — 낱말 겹침은 짐작이라
     # 가운뎃점 제목(「주·월·년봉」 → 한 글자가 빠져 「년봉」 하나만 남는다)에서 엉뚱한 카드를 골랐다.
     body = g("log", "-1", "--format=%B")
+    if re.search(r"(?m)^\(cherry picked from commit [0-9a-f]{7,40}\)\s*$", body):   # git 이 붙이는 줄 꼴만 — 메시지 본문에 그 글자를 인용한 커밋은 안 거름
+        # 짝 꼬리 커밋(창구가 메인 쪽 가지로 옮긴 사본)은 적지 않는다 — 원래 해시가 이미 그 카드에 있고, 낱말이 겹치면
+        # 창구 진행 카드에 적혀 개발 서버 가지라 그 카드를 끝으로 옮길 수 있었다(판 30-4 4-2 · 창구 검토)
+        print("  보드: 짝 꼬리 커밋이라 카드에 안 적음 (%s)" % h)
+        return 0
     named = ""
     for ln in body.splitlines():
         mm = re.match(r"^\s*카드\s*[:：]\s*(\S.*)$", ln)
@@ -822,9 +886,53 @@ def cmd_merged(dry):
     return 0
 
 
+def _rule_titles():
+    """룰 문서 절 제목 모음(루트 · .claude 아래 · 플레이북) — 막음 걸림 줄의 「…」 가 정말 룰 절을 가리키나 셀 때."""
+    out = []
+    for p in ["CLAUDE.md", "docs/플레이북.md"] + glob.glob(".claude/**/*.md", recursive=True):
+        try:
+            for ln in io.open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), p), encoding="utf-8"):
+                if ln.startswith("#"):
+                    out.append(ln.lstrip("#").strip())
+        except OSError:
+            pass
+    return out
+
+
+def pointed(line):
+    """막음 걸림 줄이 가리킴을 가졌나 — 끝의 정의 토막(전체 N 중 M 채움 · 끝의 정의 N번) · 〔바퀴-번호〕 · 룰 절 제목에 든 「…」.
+    아무 「…」 나 세면 화면 글(「저장」 단추)도 가리킴이 된다(qa 시뮬 12-10)."""
+    if re.search(r"전체 \d+ 중 \d+ 채움|끝의 정의 \d+\s*번|〔", line):
+        return True
+    names = re.findall(r"「([^」]{4,})」", line)
+    if not names:
+        return False
+    titles = _rule_titles()
+    return any(any(n in t for t in titles) for n in names)
+
+
+def design_parent(doc, t):
+    """디자인 일(만드는 카드)이면 그 카드가 가리키는 그림 카드를, 아니면 None.
+    디자인 일 = 메모 첫 줄이 「그림 카드」 낱말과 업무 칸 「디자인」 인 끝나지 않은 다른 카드의 제목(담당 대괄호 뺀 앞 20자 · 6자 이상)을 담은 카드 — 업무 칸으로 가르지 않는다
+    (만드는 카드의 업무 칸은 화면고침 등 · 룰북 디자인일흐름 「검수 보완」 2번)."""
+    lines = [x.strip() for x in (t.get("memo") or "").split("\n") if x.strip()]
+    if not lines:
+        return None
+    first = lines[0]
+    if "그림 카드" not in first:
+        return None                    # 첫 줄이 「그림 카드 「<제목>」 …」 꼴일 때만(낱말만 겹친 첫 줄이 맞던 것 — qa 시뮬 12-10)
+    for o in tasks(doc):
+        if o is t or o.get("work") != "디자인" or o.get("column") == "done":
+            continue                   # 끝난 그림 카드는 안 셈(같은 앞 글자의 옛 그림이 맞던 것)
+        key = re.sub(r"^(\[[^\]]+\]\s*)+", "", o.get("text") or "")[:20]
+        if len(key) >= 6 and key in first:
+            return o
+    return None
+
+
 KNOWN_FLAGS = {"--force", "--label", "--help", "--mine", "--gate", "--measuring-list", "--commit", "--merged", "--dry", "--new",
                "--todo", "--measured", "--ask", "--answer", "--after", "--measuring", "--sub", "--rank", "--tag", "--title",
-               "--assign", "--done", "--doing", "--review", "--done-when", "--done-check", "--kind", "--revert", "--check", "--check-run", "--work", "--show"}
+               "--assign", "--done", "--doing", "--review", "--done-when", "--done-check", "--kind", "--revert", "--check", "--check-run", "--work", "--show", "--design", "--fix"}
 KINDS = ("가", "나", "다")   # 「일은 셋으로 가른다」 — 묻지 않음 · 하고 보인다 · 먼저 묻는다
 
 
@@ -868,6 +976,18 @@ def main(argv):
             print("  %s %s" % ("✓" if x.get("done") else "○", x.get("text", "")))
         print((t.get("memo") or "").rstrip())
         return 0
+    if len(argv) >= 2 and argv[1] == "--design":
+        # 이 카드가 디자인 일인가 — 셈 한 곳(룰북 디자인일흐름 「검수 보완」 2번 · 창구 기계 검사도 이것을 부른다)
+        doc, _ = read()
+        hits = [t for t in tasks(doc) if argv[0] in t.get("text", "")]
+        if len(hits) != 1:
+            sys.exit("카드 %d개 걸림 — 더 좁혀서: %s" % (len(hits), argv[0]))
+        pic = design_parent(doc, hits[0])
+        if pic is None:
+            print("디자인 일 아님 — 메모 첫 줄이 업무 칸 「디자인」 인 그림 카드를 가리키지 않음")
+            return 1
+        print("디자인 일 — 그림 카드 「%s」" % pic.get("text", ""))
+        return 0
     if argv[0] == "--new":
         text = argv[1] if len(argv) > 1 else ""
         nw = None
@@ -898,7 +1018,7 @@ def main(argv):
             sys.exit("--measured 는 메모 줄과 따로 적으십시오")
         line = "측정 끝"
     for flag, head in (("--ask", "묻는 중: "), ("--answer", "답: "), ("--after", "뒤에 진행: "), ("--measuring", "측정 중: "),
-                       ("--done-when", "끝의 정의: "), ("--done-check", "끝의 정의 대조 — "), ("--revert", "되돌려: ")):
+                       ("--done-when", "끝의 정의: "), ("--done-check", "끝의 정의 대조 — "), ("--revert", "되돌려: "), ("--fix", "수정: ")):
         if flag in argv:
             i = argv.index(flag)
             v = (argv[i + 1] if i + 1 < len(argv) else "").strip()
@@ -906,10 +1026,13 @@ def main(argv):
                 sys.exit("%s 에 글을 주십시오" % flag)
             argv = argv[:i] + argv[i + 2:]
             if line:
-                sys.exit("--ask · --answer · --after · --measuring · --done-when · --revert 는 한 번에 하나만, 메모 줄과도 따로 적으십시오")
+                sys.exit("--ask · --answer · --after · --measuring · --done-when · --revert · --fix 는 한 번에 하나만, 메모 줄과도 따로 적으십시오")
             line = head + v
             if flag == "--measuring":       # 재는 세션 이름을 줄에 — 남의 카드에 적어도 알릴 곳이 갈린다(qa 11-23)
                 line += " · 재는 세션 %s" % (label_of(session_name()) or "모름")
+    if line and re.match(r"\s*(\d{1,2}:\d{2}\s+)?검수 걸림\((막음|qa|개념정의)[^)]*\)", line) and not pointed(line):
+        # 막음 걸림 줄은 끝의 정의 줄 번호나 룰 절 이름(「…」)을 가리킨다 — 못 가리키면 「덧」(룰북 디자인일흐름 「검수 보완」 8번)
+        sys.exit("검수 걸림(막음) 줄에는 가리킴이 있어야 합니다 — 룰 절 이름 「…」 이나 「끝의 정의 N번」 · 못 가리키면 막음이 아니라 「덧 — …」 으로 적습니다")
     if line and re.search(r"(묻는 중|답):", line) and not ASK_HEAD.match(line):
         # 줄 가운데의 표기는 현황판이 못 본다(2026-10-14 셈: 줄 앞 7 · 가운데 35) — 막지 않고 알린다
         print("알림: 메모 줄 가운데의 「묻는 중:」 · 「답:」 은 현황판이 못 봅니다 — --ask \"<물음>\" · --answer \"<답>\" 로 따로 적으십시오",
