@@ -3,6 +3,8 @@
 
     python3 tools/board-card.py "<카드 제목 일부>" "<붙일 줄>" [--sub "<하위>"] [--done "<하위 일부>"]
     python3 tools/board-card.py --new "[갈래] 무엇" "<첫 줄>" [--todo]     담당 라벨은 자동
+    python3 tools/board-card.py "<카드 제목 일부>" --today                         오늘 우선 표 달기(작업우선순위만 · 옛 표는 거둠 · 12-10)
+    python3 tools/board-card.py --today-off | --today-table                         오늘 우선 표 거두기 · 보고 표 뽑기(하위 항목에서)
     python3 tools/board-card.py "<카드 제목 일부>" --show                          카드 한 장 읽기 — 담당 · 열 · 업무 · 하위 · 메모(12-09)
                                          --work <업무> 가 있어야 만든다(없으면 업무 목록을 보이고 멈춤 · 못 고르면 --work 없음 · [미배분] 은 알리기만) — 12-09
                                          --assign 으로 [미배분] 밖 담당을 줄 때도 업무 칸이 없으면 같게 멈춤 · 작업우선순위가 남의 카드를 만들면 메모에 「배분(작업우선순위) — 재권님 「…」」
@@ -944,7 +946,7 @@ def design_parent(doc, t):
 
 KNOWN_FLAGS = {"--force", "--label", "--help", "--mine", "--gate", "--measuring-list", "--commit", "--merged", "--dry", "--new",
                "--todo", "--measured", "--ask", "--answer", "--after", "--measuring", "--sub", "--rank", "--tag", "--title",
-               "--assign", "--done", "--doing", "--review", "--done-when", "--done-check", "--kind", "--way", "--revert", "--check", "--check-run", "--work", "--show", "--design", "--fix"}
+               "--assign", "--done", "--doing", "--review", "--done-when", "--done-check", "--kind", "--way", "--revert", "--check", "--check-run", "--work", "--show", "--design", "--fix", "--today", "--today-off", "--today-table"}
 KINDS = ("가", "나", "다")   # 「일은 셋으로 가른다」 — 묻지 않음 · 하고 보인다 · 먼저 묻는다
 
 
@@ -976,6 +978,18 @@ def main(argv):
         return cmd_merged("--dry" in argv)
     if argv[0] == "--check-run":
         return cmd_check_run()
+    if argv[0] == "--today-off":
+        return cmd_today_off()
+    if argv[0] == "--today-table":
+        doc, _ = read()
+        t = today_of(tasks(doc))
+        if t is None:
+            print("오늘 우선 표가 달린 카드 없음")
+            return 1
+        print(today_table(t))
+        return 0
+    if len(argv) >= 2 and argv[1] == "--today":
+        return cmd_today(argv[0])
     if len(argv) >= 2 and argv[1] == "--show":
         # 카드 한 장 읽기 — 제목 · 담당 · 열 · 업무 칸 · 메모 · 하위(qa 재생 12-09 · 안 하던 세션이 카드 메모를 읽을 길이 없어 멈춤)
         doc, _ = read()
@@ -1156,6 +1170,77 @@ def cmd_way(key, way):
             t["way"] = way
             touch(t)
     apply(change)
+
+
+# ── 오늘 우선 표 (2026-12-10 재권님 「가로 해」 · 룰북 일하는 방식 「오늘 우선」) ──
+TODAY_KEY = "today"          # 카드 칸 이름 — 현황판 · 훅이 같은 칸을 읽는다(한 곳)
+
+
+def today_of(ts):
+    """오늘 우선 표가 달린 카드 — 없으면 None. 표는 하나라 여럿이면 가장 늦게 단 것."""
+    on = [t for t in ts if t.get(TODAY_KEY) and t.get("column") != "done"]
+    return max(on, key=lambda t: t[TODAY_KEY]) if on else None
+
+
+def cmd_today(key):
+    """그 카드에 오늘 우선 표를 단다 — 작업우선순위만 · 같은 때 둘은 없음(옛 표는 거두고 그 카드에 한 줄)."""
+    if not is_taskpriority():
+        sys.exit("오늘 우선 표는 작업우선순위가 답니다(룰북 일하는 방식 「오늘 우선」 1번)")
+    gone = []
+
+    def change(doc):
+        ts = tasks(doc)
+        hits = [t for t in ts if key in t.get("text", "")]
+        if len(hits) != 1:
+            sys.exit("카드 %d개 걸림 — 더 좁혀서: %s" % (len(hits), key))
+        t = hits[0]
+        stamp = time.strftime("%Y-%m-%d %H:%M")
+        for o in ts:
+            if o is not t and o.get(TODAY_KEY):
+                o.pop(TODAY_KEY)
+                o["memo"] = (o.get("memo") or "").rstrip() + "\n  %s 오늘 우선 거둠 — 새 표 「%s」" % (now(), t.get("text", "")[:40])
+                touch(o)
+                gone.append(o.get("text", "")[:50])
+        if not t.get(TODAY_KEY):
+            t[TODAY_KEY] = stamp
+            t["memo"] = (t.get("memo") or "").rstrip() + "\n  %s 오늘 우선 표 닮" % now()
+            touch(t)
+    apply(change)
+    print("오늘 우선 표 — 「%s」" % key)
+    for g in gone:
+        print("  옛 표 거둠 — %s" % g)
+
+
+def cmd_today_off():
+    """오늘 우선 표를 거둔다 — 끝의 정의가 다 찼거나 재권님이 거두실 때(5번)."""
+    if not is_taskpriority():
+        sys.exit("오늘 우선 표는 작업우선순위가 거둡니다")
+    gone = []
+
+    def change(doc):
+        for o in tasks(doc):
+            if o.get(TODAY_KEY):
+                o.pop(TODAY_KEY)
+                o["memo"] = (o.get("memo") or "").rstrip() + "\n  %s 오늘 우선 거둠" % now()
+                touch(o)
+                gone.append(o.get("text", "")[:50])
+    apply(change)
+    print("거둠 — %s" % (" · ".join(gone) if gone else "달린 표 없음"))
+
+
+def today_table(t):
+    """보고 표 — 하위 항목마다 「항목 · 상태 · 남은 것」(4번) · 손으로 쓰지 않게 카드에서 뽑는다."""
+    subs = t.get("subs") or []
+    left = [x for x in subs if not x.get("done")]
+    out = ["오늘 우선 — %s (표 %s · 하위 %d 중 끝 %d)" % (LABELS.sub("", t.get("text", "")).strip() or t.get("text", ""),
+                                                  t.get(TODAY_KEY), len(subs), len(subs) - len(left)),
+           "", "| 항목 | 상태 |", "|---|---|"]
+    for x in subs:
+        out.append("| %s | %s |" % (x.get("text", "").replace("|", "/"), "끝" if x.get("done") else "남음"))
+    if not subs:
+        out.append("| (하위 항목 없음 — `--sub` 로 나눠 주십시오) | 못 셈 |")
+    out += ["", "남은 것 %d%s" % (len(left), (" — " + left[0].get("text", "")[:40]) if left else "")]
+    return "\n".join(out)
 
 
 def card_line(work, way, tag, memo):
