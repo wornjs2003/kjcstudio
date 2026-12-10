@@ -35,7 +35,8 @@
 ── 못 하는 것 ──
 
     VI   한 바퀴 사이에 30건 넘게 몰리면 넘친 것은 못 본다 — 연속 조회(`tr_cont`)를 안 한다. 30건이 다 새것이던 바퀴를 `overflow` 로 센다
-    급등 +20% 넘는 종목이 30개를 넘으면 30위 밖은 못 본다 — 30위가 `SURGE_PCT` 이상이던 바퀴를 `overflow` 로 센다
+    급등 +20% 넘는 종목이 30개를 넘으면 순위 30위 밖은 못 본다 — 30위가 `SURGE_PCT` 이상이던 바퀴를 `overflow` 로 센다.
+         감시 목록(시총 문턱 이상) 종목은 그 시세로 따로 줍는다(`_watch_surges`) — 30위 밖으로 밀려도 빠지지 않는 것은 그 종목들뿐이다
 """
 
 import json
@@ -189,6 +190,26 @@ def _vi_item(r):
 
 # ── +20% 급등 ───────────────────────────────────────────────────────
 
+def _watch_surges(proxy, cfg):
+    """감시 목록(시총 문턱 이상) 시세에서 `SURGE_PCT` 이상인 줄 — 순위 30행 밖으로 밀린 큰 종목을 줍는다.
+
+    거래 비율 바퀴가 1분마다 받아 둔 시세 캐시를 탄다(그 바퀴 간격 + 한 바퀴 안이면 KIS 를 안 부른다).
+    못 받으면 빈 목록 · 까닭은 `_status["watchError"]` — 순위 길은 그대로 돈다."""
+    import turnover
+    try:
+        codes = [r["stock_code"] for r in dart.universe_rows(None)
+                 if (r["stock_code"] or "").isdigit() and len(r["stock_code"]) == 6]
+        quotes, _ = proxy.fetch_quotes_multi(cfg, codes, max_age=turnover.TURN_INTERVAL + TICK)
+    except Exception as e:
+        _status["watchError"] = "%s: %s" % (type(e).__name__, safe_message(e, 80))
+        return []
+    _status["watchError"] = None
+    out = [{"code": c, "name": q.get("name") or c, "pct": q.get("pct"), "price": q.get("price")}
+           for c, q in (quotes or {}).items() if q.get("pct") is not None and q["pct"] >= SURGE_PCT]
+    out.sort(key=lambda r: -r["pct"])
+    return out
+
+
 def _surge_new(proxy, now, baseline):
     # 09:00 직후 순위 캐시(`MOVERS_TTL`)는 장 전(넥스트레이드 포함 · 통합) 순위일 수 있다 — 캐시 열쇠에 시장 구분이 없다.
     # 그 동안은 건너뛴다. 안 그러면 장 전에만 +20% 였던 종목이 「정규장 급등」 으로 간다(2026-10-26 개념정의 검수 덧말)
@@ -198,7 +219,7 @@ def _surge_new(proxy, now, baseline):
     cfg = proxy.load_secrets()
     rows = proxy.fetch_movers(cfg, "up", "all") or []
     lines = []
-    for r in rows:
+    for r in rows + _watch_surges(proxy, cfg):
         pct = r.get("pct")
         code = r.get("code")
         if pct is None or pct < SURGE_PCT or not code or code in _seen["surge"]:
