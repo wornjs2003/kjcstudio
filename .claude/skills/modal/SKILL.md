@@ -4,6 +4,8 @@ description: 모달을 만들거나 고칠 때 반드시 읽는다. 「자세히
 when_to_use: 모달 · 모델(모달의 오기) · 팝업 · 자세히 · 더보기 · 「← 목록」 · data-modal · kh-fold · kh-sec-more · kh-w-more · stock-view.js · openModal · stockModal 이 나올 때. 「눌러도 화면이 안 바뀌게」 · 「그 자리에서 열리게」 같은 말도 이 룰이다.
 ---
 
+**바라보는 기둥** — 「총칙 — 화면」
+
 # 모달 룰 (holdings)
 
 **먼저 화면 룰을 읽는다(2026-11-24)** — 화면 · 색 · 칸 크기 룰은 루트 `CLAUDE.md` 에서 `.claude/rules/screen.md` 로 옮겼다. 화면 파일을 안 열었으면 저절로 안 들어오니 읽기 도구(Read)로 `.claude/rules/screen.md` 를 나눠 읽는다(cat 은 출력이 잘린다)(CLAUDE.md 「이 문서 밖에 있는 룰」).

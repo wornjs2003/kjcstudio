@@ -4,6 +4,8 @@ description: 개발 · 메인 자리(개발 폴더 · 메인의 데이터와 876
 when_to_use: market.db · 개발 DB · 8765 · 재시작 · 올리기 · install.command · launchctl · kis-proxy.plist · KJC_DB_PATH · journal_mode · WAL · holdings/data · secrets.json · 토큰 캐시 · 「메인에서 재 보자」 · 「메인 걸로 돌려 보자」 가 나올 때. 시험 코드가 메인 경로를 가리키려 할 때도 이 룰이다.
 ---
 
+**바라보는 기둥** — 「총칙 — 서버와 자리」
+
 # 개발 · 메인 자리는 재권님 허락 없이 건드리지 않는다
 
 재권님 말씀 그대로다 (2026-10-01).
