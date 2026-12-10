@@ -485,6 +485,57 @@ def c_doc_head():
     return "룰 파일 머리 칸 · 상태", len(files), hits, LOOK, (지시, "「룰 파일 머리」 · 묶음 ⑧ 「응」 (2026-12-09)")
 
 
+def _pillars():
+    """기둥 이름 목록 — 루트 「## 총칙 — X」 제목에서 읽는다(박지 않음) · 날짜 괄호는 뗀다."""
+    t = rd(os.path.join(ROOT, "CLAUDE.md"))
+    return [re.sub(r"\s*\(20\d\d-[^)]*\)\s*$", "", m).strip() for m in re.findall(r"^## (총칙 — .+)$", t, re.M)]
+
+
+def c_pillar_lines():
+    """「바라보는 기둥」 줄 — ① 줄 없는 룰 파일 ② 줄 없는 루트 큰 절(총칙 절 밖) ③ 기둥 목록 밖 이름(봐야 할 자리 · 막지 않음).
+    총칙빠짐 문안 2절 검사 둘(재권님 「좋아 이대(로)」 12-10 11:5x). 룰 파일 범위는 폴더 · 이름으로 셈(경로 룰 · 업무 · 룰북 · 절차서 · 이름 CLAUDE.md · SKILL.md).
+    룰 파일 안 절은 파일 머리 줄에 딸린 것으로 센다 · 「참고」 는 기둥 목록 밖이지만 그 이름 줄은 따로 낸다(여덟째로 세울지 재권님 답 전)."""
+    pil = _pillars()
+    if not pil:
+        return "바라보는 기둥 줄", 0, ["루트 총칙 절 제목을 못 읽음 — 못 잼"], LOOK, (지시, "총칙빠짐 2절")
+    files = []
+    for d in (".claude/rules", ".claude/work", ".claude/playbook", ".claude/commands"):
+        q = os.path.join(ROOT, d)
+        if os.path.isdir(q):
+            files += [os.path.join(d, f) for f in sorted(os.listdir(q)) if f.endswith(".md")]
+    try:
+        ls = subprocess.run(["git", "ls-files", "*CLAUDE.md", "*SKILL.md"], capture_output=True, text=True, cwd=ROOT, timeout=10).stdout.split()
+    except Exception:
+        return "바라보는 기둥 줄", 0, ["git ls-files 를 못 돌림 — 못 잼"], LOOK, (지시, "총칙빠짐 2절")
+    files += [f for f in ls if os.path.basename(f) in ("CLAUDE.md", "SKILL.md") and f != "CLAUDE.md"]
+    hits = []
+    line = re.compile(r"\*\*바라보는 기둥\*\* — 「([^」]+)」")
+    def odd(name):
+        return not any(name.startswith(x) for x in pil)
+    for f in files:
+        t = rd(os.path.join(ROOT, f))
+        m = line.search(t)
+        if not m:
+            hits.append(f + " — 기둥 줄 없음")
+        elif odd(m.group(1)):
+            hits.append(f + " — 기둥 목록 밖: " + m.group(1)[:24])
+    root = rd(os.path.join(ROOT, "CLAUDE.md"))
+    parts = re.split(r"(?m)^(## .+)$", root)
+    n = 0
+    for i in range(1, len(parts), 2):
+        head, body = parts[i], parts[i + 1]
+        if head.startswith("## 총칙"):
+            continue
+        n += 1
+        top = re.split(r"(?m)^#{3,4} ", body)[0]
+        m = line.search(top)
+        if not m:
+            hits.append("CLAUDE.md 「%s」 — 기둥 줄 없음" % head[3:40])
+        elif odd(m.group(1)):
+            hits.append("CLAUDE.md 「%s」 — 기둥 목록 밖: %s" % (head[3:30], m.group(1)[:24]))
+    return "바라보는 기둥 줄(룰 파일 · 루트 큰 절)", len(files) + n, hits, LOOK, (지시, "총칙빠짐 2절 · 재권님 「좋아 이대(로)」 (2026-12-10)")
+
+
 def strip_js_comments(src):
     """JS 의 /* */ 와 // 주석을 뺀다 — 줄 수는 그대로 둔다.
 
@@ -1195,7 +1246,7 @@ def c_long_new_func():
 
 CHECKS = [c_bat_nonascii, c_py_encoding, c_send_error_korean,
           c_scrollbar, c_common_css_link, c_bat_timeout, c_modal_links, c_hook_exec, c_nav_gutter, c_shared_css, c_main_guard, c_rule_sync, c_rule_text, c_main_ok_log, c_doc_head, c_root_moved, c_screen_timers,
-          c_glossary, c_glossary_copy, c_same_source, c_alert_links, c_old_place_names, c_secret_in_repo, c_late_open_hours, c_rule_sentences, c_core_copy, c_broad_except, c_long_new_func, c_comment_history]
+          c_glossary, c_glossary_copy, c_same_source, c_alert_links, c_old_place_names, c_secret_in_repo, c_late_open_hours, c_rule_sentences, c_core_copy, c_broad_except, c_long_new_func, c_comment_history, c_pillar_lines]
 
 
 def main():
