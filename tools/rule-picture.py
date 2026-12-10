@@ -212,10 +212,11 @@ def stale():
 
 
 def pair_candidates(data_path):
-    """그린 판 html 을 찾는 차례 — 데이터 곁 같은 이름 · 그리기 도구(docs/그림/그리기.py)가 내는 temp/그림-<이름>.html."""
+    """그린 판 html 을 찾는 차례 — 저장소 자리 docs/그림/<이름>/판.html(룰 책이 거는 판 · 맨 앞) · 데이터 곁 같은 이름 · 그리기 도구가 내는 temp/그림-<이름>.html."""
     name = os.path.splitext(os.path.basename(data_path))[0]
     beside = re.sub(r"\.json$", ".html", data_path)
-    out = [beside] if beside != data_path else []
+    out = [os.path.join(os.path.dirname(os.path.abspath(data_path)), name, "판.html")]
+    out += [beside] if beside != data_path else []
     out.append(os.path.join(ROOT, "temp", "그림-%s.html" % name))
     # 그리는 세션은 자기 폴더 temp 에 그린다 — 같은 저장소의 다른 작업 폴더 temp 도 보고 가장 새 판을 앞에
     try:
