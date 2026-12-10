@@ -5,6 +5,7 @@
     python3 tools/board-card.py --new "[갈래] 무엇" "<첫 줄>" [--todo]     담당 라벨은 자동
     python3 tools/board-card.py "<카드 제목 일부>" --today                         오늘 우선 표 달기(작업우선순위만 · 옛 표는 거둠 · 12-10)
     python3 tools/board-card.py --today-off | --today-table                         오늘 우선 표 거두기 · 보고 표 뽑기(하위 항목에서)
+    python3 tools/board-card.py --say "<말씀>" | --pair <번호> "<짝>" | --ledger      말씀 장부(12-10) — 넣기 · 짝 달기 · 짝 없는 줄
     python3 tools/board-card.py "<카드 제목 일부>" --show                          카드 한 장 읽기 — 담당 · 열 · 업무 · 하위 · 메모(12-09)
                                          --work <업무> 가 있어야 만든다(없으면 업무 목록을 보이고 멈춤 · 못 고르면 --work 없음 · [미배분] 은 알리기만) — 12-09
                                          --assign 으로 [미배분] 밖 담당을 줄 때도 업무 칸이 없으면 같게 멈춤 · 작업우선순위가 남의 카드를 만들면 메모에 「배분(작업우선순위) — 재권님 「…」」
@@ -946,7 +947,7 @@ def design_parent(doc, t):
 
 KNOWN_FLAGS = {"--force", "--label", "--help", "--mine", "--gate", "--measuring-list", "--commit", "--merged", "--dry", "--new",
                "--todo", "--measured", "--ask", "--answer", "--after", "--measuring", "--sub", "--rank", "--tag", "--title",
-               "--assign", "--done", "--doing", "--review", "--done-when", "--done-check", "--kind", "--way", "--revert", "--check", "--check-run", "--work", "--show", "--design", "--fix", "--today", "--today-off", "--today-table"}
+               "--assign", "--done", "--doing", "--review", "--done-when", "--done-check", "--kind", "--way", "--revert", "--check", "--check-run", "--work", "--show", "--design", "--fix", "--today", "--today-off", "--today-table", "--ledger", "--say", "--pair"}
 KINDS = ("가", "나", "다")   # 「일은 셋으로 가른다」 — 묻지 않음 · 하고 보인다 · 먼저 묻는다
 
 
@@ -978,6 +979,18 @@ def main(argv):
         return cmd_merged("--dry" in argv)
     if argv[0] == "--check-run":
         return cmd_check_run()
+    if argv[0] == "--ledger":
+        return cmd_ledger()
+    if argv[0] == "--say":
+        if len(argv) < 2 or not argv[1].strip():
+            sys.exit("--say \"<재권님 말씀 글 그대로>\" — 다른 창에서 받은 말씀을 장부에 넣는다")
+        r = cmd_say(argv[1], session_name() or "?")
+        print("장부 말씀 %d" % r["n"] + (" · 새 장부(넘김 %d)" % r["new"] if "new" in r else ""))
+        return 0
+    if argv[0] == "--pair":
+        if len(argv) < 3 or not argv[1].isdigit():
+            sys.exit("--pair <번호> \"<짝>\"")
+        return cmd_pair(int(argv[1]), argv[2])
     if argv[0] == "--today-off":
         return cmd_today_off()
     if argv[0] == "--today-table":
@@ -1244,6 +1257,121 @@ def today_table(t):
         return "\n".join(out)
     out += ["", "남은 것 %d%s" % (len(left), (" — " + left[0].get("text", "")[:40]) if left else "")]
     return "\n".join(out)
+
+
+# ── 말씀 장부 (2026-12-10 재권님 「기억에 기대지 말고 기록에 기대는 방향으로 해」 → 저장 자리 「가 로 해」) ──
+LEDGER_TITLE = "말씀 장부 %s"     # 날마다 카드 한 장 · 날짜는 YYYY-MM-DD
+LEDGER_OWNER = "작업우선순위"
+SAY_CUT = 300                     # 한 줄에 넣는 글자 — 넘으면 앞만 두고 기록 자리를 붙인다
+SAY_LINE = re.compile(r"^\s*(?:\d{1,2}:\d{2}\s+)?(?:넘김\([^)]*\)\s+)?(말씀|답) (\d+)\b")
+PAIR_LINE = re.compile(r"^\s*(?:\d{1,2}:\d{2}\s+)?짝 (\d+):\s*(.*)$")
+PAIR_KINDS = ("할 일", "답해 드림", "답", "홀딩", "몫 없음")
+
+
+def ledger_lines(memo):
+    """(말씀 줄 {번호: 줄}, 짝 {번호: [짝 글]}) — 「답」 줄은 짝을 안 묻는다."""
+    says, pairs = {}, {}
+    for l in (memo or "").split("\n"):
+        m = SAY_LINE.match(l)
+        if m and m.group(1) == "말씀":
+            says[int(m.group(2))] = l.strip()
+        m = PAIR_LINE.match(l)
+        if m:
+            pairs.setdefault(int(m.group(1)), []).append(m.group(2).strip())
+    return says, pairs
+
+
+def ledger_open(memo):
+    """짝 없는 말씀 줄 — [(번호, 줄)]."""
+    says, pairs = ledger_lines(memo)
+    return [(n, says[n]) for n in sorted(says) if n not in pairs]
+
+
+def _ledger(ts, day):
+    hits = [t for t in ts if t.get("text") == LEDGER_TITLE % day]
+    return hits[0] if hits else None
+
+
+def cmd_say(text, window, kind="말씀", note=""):
+    """재권님 말씀 한 줄을 그날 장부 카드에 쌓는다 — 장부가 없으면 만들고, 어제 장부의 짝 없는 줄을 넘기고 닫는다."""
+    day = time.strftime("%Y-%m-%d")
+    body = re.sub(r"\s+", " ", text or "").strip()
+    if len(body) > SAY_CUT:
+        body = body[:SAY_CUT] + " …" + ((" (기록 " + note + ")") if note else "")
+    out = {}
+
+    def change(doc):
+        ts = tasks(doc)
+        t = _ledger(ts, day)
+        if t is None:
+            ms = int(time.time() * 1000)
+            t = {"id": "t%dl" % ms, "text": LEDGER_TITLE % day, "column": "doing", "subs": [], "links": [], "due": "",
+                 "priority": "normal", "createdAt": ms, "updatedAt": ms, "tag": "룰·문서", "who": LEDGER_OWNER,
+                 "work": "배분", "memo": "  %s 장부 — 훅이 말씀을 쌓고 작업우선순위가 줄마다 짝(--pair)을 단다" % now()}
+            old = sorted([o for o in ts if (o.get("text") or "").startswith("말씀 장부 ") and o.get("column") != "done"],
+                         key=lambda o: o.get("text"))
+            carried = 0
+            for o in old:
+                for n, l in ledger_open(o.get("memo")):
+                    l2 = re.sub(r"^\s*(?:\d{1,2}:\d{2}\s+)?(?:넘김\([^)]*\)\s+)?", "", l)
+                    t["memo"] += "\n  넘김(%s) %s" % (o["text"][-5:], l2)
+                    carried += 1
+                o["column"] = "done"
+                o["memo"] = (o.get("memo") or "").rstrip() + "\n  %s 장부 닫음 — 짝 없는 줄 %d 은 「%s」 로 넘김" % (now(), carried, t["text"])
+                touch(o)
+            ts.append(t)
+            out["new"] = carried
+        nums = [int(m.group(2)) for m in (SAY_LINE.match(l) for l in t["memo"].split("\n")) if m]
+        n = max(nums) + 1 if nums else 1
+        t["memo"] = t["memo"].rstrip() + "\n  %s %s %d %s: %s" % (now(), kind, n, window or "?", body)
+        touch(t)
+        out["n"] = n
+    apply(change)
+    return out
+
+
+def cmd_pair(n, pair):
+    """장부 말씀 <번호> 에 짝 한 줄 — 할 일 <카드>[ / <하위>] · 답해 드림 HH:MM · 답 · 홀딩 <카드> · 몫 없음 — <까닭>. 여러 줄 된다."""
+    pair = (pair or "").strip()
+    if not pair.startswith(PAIR_KINDS):
+        sys.exit("짝은 다섯 중 하나로 시작 — %s" % " · ".join(PAIR_KINDS))
+    day = time.strftime("%Y-%m-%d")
+
+    def change(doc):
+        ts = tasks(doc)
+        t = _ledger(ts, day)
+        if t is None:
+            sys.exit("오늘 장부가 없다 — 말씀이 아직 안 쌓였다")
+        says, _ = ledger_lines(t.get("memo"))
+        if n not in says:
+            sys.exit("장부에 말씀 %d 이 없다(답 줄은 짝을 안 단다)" % n)
+        if pair.startswith(("할 일 ", "홀딩 ")):
+            ref = pair.split(" ", 2)[2] if pair.startswith("할 일 ") else pair.split(" ", 1)[1]
+            card, _, sub = ref.partition(" / ")
+            hits = [x for x in ts if card.strip() and card.strip() in x.get("text", "")]
+            if len(hits) != 1:
+                sys.exit("짝이 가리킨 카드 %d개 걸림 — 더 좁혀서: %s" % (len(hits), card))
+            if sub.strip() and not any(sub.strip() in (x.get("text") or "") for x in hits[0].get("subs") or []):
+                sys.exit("그 카드에 하위 항목 「%s」 이 없다 — 먼저 --sub 로 만드십시오" % sub.strip())
+        t["memo"] = t["memo"].rstrip() + "\n  %s 짝 %d: %s" % (now(), n, pair)
+        touch(t)
+    apply(change)
+    print("짝 %d — %s" % (n, pair))
+
+
+def cmd_ledger():
+    """오늘 장부의 짝 없는 줄 — 없으면 종료 0 · 있으면 1 · 장부 없음 0."""
+    doc, _ = read()
+    t = _ledger(tasks(doc), time.strftime("%Y-%m-%d"))
+    if t is None:
+        print("오늘 장부 없음")
+        return 0
+    op = ledger_open(t.get("memo"))
+    says, _ = ledger_lines(t.get("memo"))
+    print("말씀 장부 — 말씀 %d · 짝 없음 %d" % (len(says), len(op)))
+    for n, l in op:
+        print("  " + l[:160])
+    return 1 if op else 0
 
 
 def card_line(work, way, tag, memo):
