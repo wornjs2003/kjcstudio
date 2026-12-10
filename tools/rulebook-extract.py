@@ -30,6 +30,7 @@
 
     python3 tools/rulebook-extract.py            뽑아 쓴다(바뀐 것이 없으면 안 쓴다)
     python3 tools/rulebook-extract.py --check    쓰지 않고 견준다 — 0 같음 · 1 낡음(다시 뽑으십시오) · 2 못 셈
+    python3 tools/rulebook-extract.py --index [--check]   룰 색인 한 장(docs/룰색인.json · 이름표 → 파일 · 제목 · 기둥) — 같은 이름표 두 절이면 1
 """
 import json
 import subprocess
@@ -565,7 +566,68 @@ def ref_docs():
     return {"title": "참고", "list": out}, None
 
 
+INDEX_OUT = os.path.join(ROOT, "docs", "룰색인.json")   # 룰 색인 한 장 — 서비스 밖(룰 책 데이터에 안 실어 옮기기를 안 밂 · rule-docs 「룰 절은 정해진 덩어리로 쓴다」 7번)
+TAG_RE = re.compile(r"^\s*-\s*\*\*이름표\*\*\s*—\s*(.+?)\s*$")
+PILLAR_RE = re.compile(r"^\s*-\s*\*\*바라보는 기둥\*\*\s*—\s*(.+?)\s*$")
+TAG_LOOK = 4                       # 머리줄 아래 몇 줄 안에서 이름표를 찾나 — 「바라보는 기둥」 줄과 빈 줄을 넘게
+
+
+def build_index():
+    """룰 파일 절 머리 바로 아래 「- **이름표** — …」 를 모아 색인 — 돌려줌: (색인 dict, 같은 이름표 두 절 목록)."""
+    idx, dup = {}, []
+    files = [r for _h, r in RULE_FILES] + ["docs/플레이북.md"]
+    for rel in files:
+        path = os.path.join(ROOT, rel)
+        if not os.path.exists(path):
+            continue
+        lines, _gap = rule_map.strip_map(open(path, encoding="utf-8").read().split("\n"))
+        for i, ln in enumerate(lines):
+            m = re.match(r"^#{2,4} (.+?)\s*$", ln)
+            if not m:
+                continue
+            tag = pillar = None
+            for nxt in lines[i + 1:i + 1 + TAG_LOOK]:
+                if re.match(r"^#{1,4} ", nxt):
+                    break
+                tag = tag or (TAG_RE.match(nxt).group(1) if TAG_RE.match(nxt) else None)
+                pillar = pillar or (PILLAR_RE.match(nxt).group(1) if PILLAR_RE.match(nxt) else None)
+            if not tag:
+                continue
+            if tag in idx:
+                dup.append("%s — %s · %s" % (tag, idx[tag]["file"], rel))
+                continue
+            idx[tag] = {"file": rel, "title": m.group(1), "pillar": pillar or ""}
+    return idx, dup
+
+
+def main_index():
+    """--index: 색인을 뽑아 docs/룰색인.json · --index --check: 견주기만 — 0 같음 · 1 낡음 또는 같은 이름표 두 절 · 2 못 셈."""
+    try:
+        idx, dup = build_index()
+    except Exception as e:
+        print("못 셈 — %s" % e)
+        return 2
+    text = json.dumps(idx, ensure_ascii=False, indent=1, sort_keys=True) + "\n"
+    if dup:
+        print("같은 이름표가 두 절에 있습니다 — 한 이름표는 한 절에만:\n  · " + "\n  · ".join(dup))
+        return 1
+    old = open(INDEX_OUT, encoding="utf-8").read() if os.path.exists(INDEX_OUT) else None
+    if "--check" in sys.argv:
+        print(("같음" if old == text else "낡음 — python3 tools/rulebook-extract.py --index 로 다시 뽑으십시오") + " — 이름표 %d" % len(idx))
+        return 0 if old == text else 1
+    if old != text:
+        tmp = INDEX_OUT + ".tmp"
+        open(tmp, "w", encoding="utf-8", newline="\n").write(text)
+        os.replace(tmp, INDEX_OUT)
+        print("씀 — 이름표 %d · %s" % (len(idx), os.path.relpath(INDEX_OUT, ROOT)))
+    else:
+        print("바뀐 것 없음 — 이름표 %d" % len(idx))
+    return 0
+
+
 def main():
+    if "--index" in sys.argv:
+        return main_index()
     try:
         text, docs, why = build()
     except Exception as e:
