@@ -1758,8 +1758,42 @@ def cmd_say(text, window, kind="말씀", note=""):
         t["memo"] = t["memo"].rstrip() + "\n  %s %s %d %s: %s" % (now(), kind, n, window or "?", body)
         touch(t)
         out["n"] = n
+        out["relay"] = relay_record(ts, window, kind, n, body)
     apply(change)
+    relay_write(out.get("relay"))
     return out
+
+
+RELAY_LOG = "say-relay.log"        # 다른 창 답 · 말씀 한 줄씩 — 작업우선순위 · 창구 읽기 훅(tools/hook-idle-notify.py)이 넣는다
+RELAY_DESK = "홈페이지_정리"        # 창구 — 걸러 넣는 쪽(제 카드의 열린 물음 짝 · 메인 홀딩 카드 담당 창)
+MAIN_HOLD = "메인 홀딩"
+
+
+def relay_record(ts, window, kind, n, body):
+    """장부 한 줄의 넣기 기록 — 답이면 그 창 담당 카드의 열린 물음(없으면 창구 카드의 열린 물음)을 짝으로. 짝이 없으면 빈 목록(지어내지 않음)."""
+    lab = label_of(window or "") or (window or "")
+    open_q = [(open_question(t.get("memo") or ""), (t.get("text") or "")[:30], label_of(who_of(t)) or who_of(t))
+              for t in ts if t.get("column") != "done" and open_question(t.get("memo") or "")]
+    pairs = [q for q in open_q if q[2] == lab] if kind == "답" else []
+    guess = False
+    if kind == "답" and not pairs:
+        pairs = [q for q in open_q if q[2] == RELAY_DESK]   # 제 창 물음이 없으면 창구 물음일 수 있음 — 짐작으로 표시
+        guess = bool(pairs)
+    held = any(MAIN_HOLD in (t.get("memo") or "") and (label_of(who_of(t)) or who_of(t)) == lab and t.get("column") != "done" for t in ts)
+    return {"win": lab, "kind": kind, "n": n, "text": body[:120], "pairs": [{"q": q[:80], "card": c, "who": w} for q, c, w in pairs],
+            "desk": held or any(w == RELAY_DESK for _, _, w in pairs), "guess": guess}
+
+
+def relay_write(rec):
+    """넣기 기록 한 줄 — 「YYYY-MM-DD HH:MM<탭>json」 · 못 쓰면 조용히(장부 쓰기는 이미 끝남)."""
+    if not rec:
+        return
+    d = os.environ.get("KJC_IDLE_LOGDIR") or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "logs")
+    try:
+        with open(os.path.join(d, RELAY_LOG), "a", encoding="utf-8") as f:
+            f.write("%s\t%s\n" % (time.strftime("%Y-%m-%d %H:%M"), json.dumps(rec, ensure_ascii=False)))
+    except OSError:
+        pass
 
 
 def cmd_pair(n, pair):

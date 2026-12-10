@@ -31,6 +31,7 @@ CARRIERS = ("작업우선순위", "홈페이지_정리")
 HERE = os.path.dirname(os.path.abspath(__file__))
 FENCE = re.compile(r"```.*?(?:```|\Z)", re.S)
 LIST_HEAD = re.compile(r"다른 창에 걸린")
+HELD = re.compile(r"^답\s*기다림\s*\(\s*\d{1,2}:\d{2}")   # 확인란 훅 HELD_RE 와 같은 머리
 QUOTED = re.compile(r"「[^「」]*」")              # 인용 — 지난 일을 되짚는 글은 머리 · 이름으로 안 센다(qa 재생 11-20 · 14:32 헛걸림)
 ASKW = re.compile(r"물음|여쭘|여쭙|답 대기|확인 대기|답하실")
 ALIAS = {"창구": "홈페이지_정리"}
@@ -154,7 +155,7 @@ def target_lines(text):
         bare = QUOTED.sub(" ", s)
         if DONE.search(bare):
             continue
-        if s.startswith("▶"):
+        if s.startswith("▶") or HELD.match(s):     # 줄로 감싼 「답 기다림(…)」 끝줄도 확인란과 같은 갈래
             out.append(("box", s))
         elif LIST_HEAD.search(bare):
             inlist = True
