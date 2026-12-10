@@ -53,7 +53,7 @@
     <div class="st-sub" role="tablist" aria-label="투자 전략">
       <!-- 「룰 · 장외」 를 「룰」 · 「종목」 둘로(2026-12-03 재권님 「종목 과 룰 로 둘로 나눈다야. 종목은 단타에 관련된 정보들 룰은 1~3번들」 → 안에 「응」) —
            「룰」 = 정의 글(js/strategy-ruletext.js · 서버 /api/board/rule-text) + 종목 고르는 룰 칸 · 「종목」 = 단타 판 · 종가배팅 · 미국 → 국내 · 옵션 만기 · 칸 안 배치는 그대로 -->
-      <button type="button" class="st-sub-b" data-tab="rule" role="tab" aria-selected="false">룰</button><button type="button" class="st-sub-b is-on" data-tab="stock" role="tab" aria-selected="true">종목</button><button type="button" class="st-sub-b" data-tab="log" role="tab" aria-selected="false">종목 기록</button>
+      <button type="button" class="st-sub-b" data-tab="rule" role="tab" aria-selected="false">룰</button><button type="button" class="st-sub-b is-on" data-tab="stock" role="tab" aria-selected="true">종목</button><button type="button" class="st-sub-b" data-tab="log" role="tab" aria-selected="false">종목 기록</button><button type="button" class="st-sub-b" data-tab="filter" role="tab" aria-selected="false">필터</button>
     </div>
     <div class="st-tab" data-tab="rule" hidden>
     <section class="st rt">
@@ -161,6 +161,19 @@
         </div>
       </section>
     </div>
+    <!-- 필터 — 등락 상위 종목에 걸린 필터를 필터별 합계 · 날짜별로 · 값은 서버 /api/kis/day-top/filters · 그리기는 js/strategy-filter.js -->
+    <div class="st-tab" data-tab="filter" hidden>
+      <section class="st fl">
+        <div class="st-meta" id="fl-meta">값을 받는 중…</div>
+        <h2 class="st-sec">필터 — 등락 상위에 걸린 필터 · 평균</h2>
+        <div class="st-card">
+          <div class="st-cap">쌓인 날 전부 합친 셈 · 배 = 상위 중 몫 ÷ 전체 중 몫(1배보다 클수록 오른 종목에 몰림) · 적중 = 걸린 것 중 상위에 든 몫 · 다음 날 = 걸린 종목의 다음 거래일 종가 등락률</div>
+          <div class="st-scroll" id="fl-sum"><div class="st-err">—</div></div>
+        </div>
+        <h2 class="st-sec fl-sec2">날짜별 — 상위 걸림 / 전체 걸림 · 아래는 다음 날 평균</h2>
+        <div class="st-card"><div class="fl-box st-scroll" id="fl-days"><div class="st-err">—</div></div></div>
+      </section>
+    </div>
   </main>
 </div>
 <script src="../assets/js/main.js"></script>
@@ -168,6 +181,7 @@
 <script type="module" src="js/strategy-chips.js"></script>
 <script type="module" src="js/strategy-dt30.js"></script>
 <script type="module" src="js/strategy-log.js"></script>
+<script type="module" src="js/strategy-filter.js"></script>
 <script type="module" src="js/strategy-ruletext.js"></script>   <!-- 「룰」 · 「종목」 탭 정의 글(2026-12-03) -->
 <script type="module" src="/assets/js/glossary.js"></script>   <!-- 설명 풍선 — 마우스를 1초 올려 두면 뜨는 공용 풍선(data-tip) · 「설명 풍선은 … 1초 올려 두면 뜬다」(2026-11-07) -->
 <script type="module" src="js/strategy-expiry.js"></script>

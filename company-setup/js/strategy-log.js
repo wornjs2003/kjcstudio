@@ -116,4 +116,4 @@ async function load(day, fallback = !day) {
   chips(); nav(); table();
 }
 
-showTab(location.hash === '#log' ? 'log' : location.hash === '#rule' ? 'rule' : 'stock');   // 맨 끝 — 기록 상태(st)를 만든 뒤에 연다
+{ const h = location.hash.slice(1); showTab(btns.some((b) => b.dataset.tab === h) ? h : 'stock'); }   // 맨 끝 — 기록 상태(st)를 만든 뒤에 연다
