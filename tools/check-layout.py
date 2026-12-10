@@ -587,7 +587,8 @@ def _cell_diff(a, b, what=("높이", "글")):
     if "글" in what and len(a) > 2 and len(b) > 2 and a[2] != b[2]:
         i = next((k for k, (x, y) in enumerate(zip(a[2], b[2])) if x != y), min(len(a[2]), len(b[2])))
         cut = max(0, i - 8)                       # 처음 다른 글자 앞뒤를 보인다(앞 30자만 보면 뒤 차이가 안 보임)
-        return ("글", "글 「…%s」 → 「…%s」" % (a[2][cut:cut + 30], b[2][cut:cut + 30]))
+        dot = "…" if cut else ""
+        return ("글", "글 「%s%s」 → 「%s%s」" % (dot, a[2][cut:cut + 30], dot, b[2][cut:cut + 30]))
     return None
 
 
@@ -627,7 +628,7 @@ def diff_pages(args):
             if not key.startswith("(") and key not in cells:
                 fixed.append((page, key, "칸 없어짐"))
     print("전 %d · 후 %d 견줌 — 화면 %d장" % (args.against, args.port, len(after)))
-    print("고친 것 후보 — %s" % ("없음" if not fixed else "%d 칸" % len(fixed)))
+    print("고친 것 후보 — %s" % ("없음" if not fixed else "%d 칸(전 · 후를 잰 사이에만 바뀐 데이터 칸도 섞임 — 종료 1 만 보고 「고쳤다」 로 읽지 않고 칸마다 대 봄)" % len(fixed)))
     for page, key, why in fixed[:40]:
         print("  %s  %s  %s" % (page, key, why))
     print("저절로 바뀐 것 — %s" % ("없음" if not live else "%d 칸(후를 한 바퀴 띄워 두 번 재 바뀐 칸)" % len(live)))
