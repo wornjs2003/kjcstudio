@@ -196,7 +196,7 @@ FORCE = False       # --force — 안 끝난 하위 항목이 있어도 열을 �
 
 def label_of(name):
     forced = FORCED_LABEL or os.environ.get("KJC_BOARD_LABEL", "").strip()
-    return forced or own_label(name)
+    return own_label(forced or name)     # 강제 라벨도 같은 규칙 — 긴 꼴로 주면 담당 칸(짧은 꼴로 읽음)과 갈린다
 
 
 def own_label(name):
