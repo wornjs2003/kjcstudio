@@ -494,7 +494,7 @@ def _pillars():
 def c_pillar_lines():
     """「바라보는 기둥」 줄 — ① 줄 없는 룰 파일 ② 줄 없는 루트 큰 절(총칙 절 밖) ③ 기둥 목록 밖 이름(봐야 할 자리 · 막지 않음).
     총칙빠짐 문안 2절 검사 둘(재권님 「좋아 이대(로)」 12-10 11:5x). 룰 파일 범위는 폴더 · 이름으로 셈(경로 룰 · 업무 · 룰북 · 절차서 · 이름 CLAUDE.md · SKILL.md).
-    룰 파일 안 절은 파일 머리 줄에 딸린 것으로 센다 · 「참고」 는 기둥 목록 밖이지만 그 이름 줄은 따로 낸다(여덟째로 세울지 재권님 답 전)."""
+    룰 파일 안 절은 파일 머리 줄에 딸린 것으로 센다 · 「사전」 은 받는다(기둥 아님) · 사전 파일 자신(총칙참고)은 줄이 없어도 된다."""
     pil = _pillars()
     if not pil:
         return "바라보는 기둥 줄", 0, ["루트 총칙 절 제목을 못 읽음 — 못 잼"], LOOK, (지시, "총칙빠짐 2절")
@@ -511,10 +511,12 @@ def c_pillar_lines():
     hits = []
     line = re.compile(r"\*\*바라보는 기둥\*\* — 「([^」]+)」")
     def odd(name):
-        return not any(name.startswith(x) for x in pil)
+        return name != "사전" and not any(name.startswith(x) for x in pil)   # 사전은 기둥 아님(룰 문서 쓰는 법 「룰 글은 셋으로 가른다」)
     for f in files:
         t = rd(os.path.join(ROOT, f))
         m = line.search(t)
+        if not m and "- **요약** — 사전" in t:
+            continue                                  # 사전 파일 — 기둥 아님
         if not m:
             hits.append(f + " — 기둥 줄 없음")
         elif odd(m.group(1)):

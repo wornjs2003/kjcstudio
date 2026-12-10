@@ -28,7 +28,7 @@
     python3 tools/board-card.py "<카드 제목 일부>" --done-when "<세 문장>"           끝의 정의 — 「HH:MM 끝의 정의: …」 (「일은 셋으로 가른다」 3번 · 2026-12-08)
     python3 tools/board-card.py "<카드 제목 일부>" --done-check "전체 <수> 중 <수> 채움 · 못 잼 <수> · <남은 몫>"   끝의 정의 대조 — 「HH:MM 끝의 정의 대조 — …」 (「지시받은 일은 끝의 정의를 다 채우고 다 잰 뒤에 끝난다」 1번 · 2026-12-09)
     python3 tools/board-card.py "<카드 제목 일부>" --kind 가|나|다                   일 갈래 칸(kind) — 묻지 않음 · 하고 보인다 · 먼저 묻는다
-    python3 tools/board-card.py "<카드 제목 일부>" --way 1|2|3                       업무 종류 칸 — 1 디자인 확인 뒤 · 2 디자인 없이 바로 · 3 되풀이(룰북 총칙참고 「일하는 절차 — 단계마다 도는 장치」) · 진행 때 「[이 카드]」 줄(종류 · 쓸 스킬 · 바라보는 기둥 · 먼저 열 파일)이 찍힌다 · 없으면 알림만 · 늘 하는 업무 카드는 안 찍음 (2026-12-10)
+    python3 tools/board-card.py "<카드 제목 일부>" --way 1|2|3                       업무 종류 칸 — 1 디자인 확인 뒤 · 2 디자인 없이 바로 · 3 되풀이(룰북 일하는방식 「일하는 절차 — 단계마다 도는 장치」) · 진행 때 「[이 카드]」 줄(종류 · 쓸 스킬 · 바라보는 기둥 · 먼저 열 파일)이 찍힌다 · 없으면 알림만 · 늘 하는 업무 카드는 안 찍음 (2026-12-10)
     python3 tools/board-card.py "<카드 제목 일부>" --work <업무>                     업무 칸 — .claude/work/<업무>.md · 진행으로 두면 훅이 그 업무 룰을 넣는다
     python3 tools/board-card.py "<카드 제목 일부>" --ask "<물음>" --check "<명령>"   손일 물음에 「됐나 재는 명령」(읽기만 · 됐으면 종료 0)
     python3 tools/board-card.py --check-run                                         이 세션 손일 물음마다 그 명령을 돌려 종료 0 이면 「답: 됨」 으로 닫는다
@@ -1049,7 +1049,7 @@ def main(argv):
             i = argv.index("--way")
             nway = (argv[i + 1] if i + 1 < len(argv) else "").strip()
             if nway not in WAYS:
-                sys.exit("--way 는 1 · 2 · 3 중 하나 — 업무 종류(룰북 총칙참고 「일하는 절차 — 단계마다 도는 장치」)")
+                sys.exit("--way 는 1 · 2 · 3 중 하나 — 업무 종류(룰북 일하는방식 「일하는 절차 — 단계마다 도는 장치」)")
             argv = argv[:i] + argv[i + 2:]
         odd = [a for a in argv[2:] if a.startswith("--") and a not in ("--todo", "--label")]
         if odd:
@@ -1153,7 +1153,7 @@ def main(argv):
         i = argv.index("--way")
         way = (argv[i + 1] if i + 1 < len(argv) else "").strip()
         if way not in WAYS:
-            sys.exit("--way 는 1 · 2 · 3 중 하나 — 업무 종류(룰북 총칙참고 「일하는 절차 — 단계마다 도는 장치」)")
+            sys.exit("--way 는 1 · 2 · 3 중 하나 — 업무 종류(룰북 일하는방식 「일하는 절차 — 단계마다 도는 장치」)")
         if line == way:
             line = ""
     try:
@@ -1172,7 +1172,7 @@ WAYS = {"1": "디자인 확인 뒤 다음 단계", "2": "디자인 없이 바로
 
 
 def cmd_way(key, way):
-    """업무 종류 칸(way) — 1 · 2 · 3 (2026-12-10 재권님 「만들어」 · 룰북 총칙참고 「업무 종류 셋」)."""
+    """업무 종류 칸(way) — 1 · 2 · 3 (2026-12-10 재권님 「만들어」 · 룰북 일하는방식 「업무 종류 셋」)."""
     def change(doc):
         hits = [t for t in tasks(doc) if key in t.get("text", "")]
         if len(hits) != 1:
