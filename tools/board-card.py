@@ -1451,7 +1451,11 @@ def sub_state(x, busy):
 def short_item(text):
     """항목 칸 글 — 첫 「 — 」 · 괄호 앞 짧은 이름만 · ITEM_MAX 를 넘으면 자르고 「…」."""
     t = re.split(r" — |\(", text.replace("|", "/"), maxsplit=1)[0].strip()
-    return t if len(t) <= ITEM_MAX else t[:ITEM_MAX - 1].rstrip() + "…"
+    if len(t) <= ITEM_MAX:
+        return t
+    cut = t[:ITEM_MAX - 1]
+    sp = cut.rfind(" ")
+    return (cut[:sp] if sp > ITEM_MAX // 2 else cut).rstrip(" ·") + "…"   # 낱말 가운데서 안 끊게 띄어쓰기 자리에서
 
 
 def today_table(t, doc=None):
