@@ -127,9 +127,16 @@ def memory_index(root):
         path = os.path.join(mem, "MEMORY-%s.md" % name)
         if not os.path.exists(path):
             return
-        body = open(path, encoding="utf-8").read().strip()
-        if body:
-            print("[기억 · %s] 이 세션 몫 색인(%s) — 밀린 목록 · 홀딩은 여기 · 새 줄도 여기에 적는다" % (name, path))
+        lines = open(path, encoding="utf-8").read().strip().split("\n")
+        # 밀린 목록 줄은 넣지 않는다 — 열린 일은 보드(위 [열린 일])가 원천 · 기억은 배경
+        # (룰북 일하는 방식 「기록에 기댄다 — 룰은 룰 문서 · 오늘 할 일은 카드에서 읽는다」 4번 · 2026-12-10 12:01)
+        kept = [l for l in lines if "밀린 목록" not in l]
+        cut = len(lines) - len(kept)
+        body = "\n".join(kept).strip()
+        if body or cut:
+            print("[기억 · %s] 이 세션 몫 색인(%s) — 습관 · 홀딩 배경(근거 아님) · 밀린 목록은 기억에 새로 안 쓰고 카드에" % (name, path))
+            if cut:
+                print("- 밀린 목록 줄 %d 은 넣지 않음 — 열린 일은 보드에서 읽는다(위 [열린 일])" % cut)
             print(body[:6000])
     except Exception:
         pass
@@ -269,6 +276,8 @@ def open_work(root, src="", sid=""):
         print("[열린 일] 못 읽음(%s) — 보드(8765)가 돌아오면 `python3 tools/board-card.py --mine` 으로 보십시오" % type(e).__name__)
         return
     rows, asks, after = [], [], []
+    today = bc.today_of(bc.tasks(doc)) if hasattr(bc, "today_of") else None   # 오늘 우선 동안 다른 카드 물음은 세움(룰북 일하는 방식 「오늘 우선」 2번)
+    held = 0
     for t in bc.tasks(doc):
         if bc.who_of(t) != label:
             continue
@@ -279,6 +288,9 @@ def open_work(root, src="", sid=""):
             rows.append("%s · %s" % (col, title))
         if col != "done":
             q = bc.open_question(memo)
+            if q and today is not None and t is not today:
+                held += 1
+                q = None
             if q:
                 at = ""
                 for ln in memo.split("\n"):
@@ -294,8 +306,18 @@ def open_work(root, src="", sid=""):
         if left or (src == "clear" and label not in NO_CARD_SKIP):
             idle_line(root, bc, len(left), src, sid)   # 카드 0 장 /clear 도 깨워 작업우선순위에 다음 일을 받게 한다 · 없으면 대기
     print("[열린 일 · %s] 보드에서 읽음 — 하던 일과 걸린 물음을 이것으로 잇는다" % label)
+    if label == getattr(bc, "LEDGER_OWNER", None):
+        op, unf = bc.ledger_status(bc.tasks(doc))      # 말씀 장부 — 짝 없는 줄 · 안 끝난 할 일(문안 temp/개념정의-말씀장부.md 6번)
+        if op or unf:
+            print("  [말씀 장부] 짝 없는 말씀 %d · 안 끝난 할 일 %d — `python3 tools/board-card.py --ledger` · 짝은 `--pair <번호> \"<짝>\"`" % (len(op), len(unf)))
+            for n, l in op[:3]:
+                print("    · " + l[:120])
+            for u in unf[:3]:
+                print("    · " + u)
     for c in closed:
         print("  · /clear 청함 물음을 닫음(답: 쳤음) — 카드 「%s」" % c)
+    if held:
+        print("  · 세운 물음 %d — 오늘 우선 「%s」 동안 다시 내지 않는다(끝줄은 「지금 답하실 것은 없습니다」 · 룰북 일하는 방식 「오늘 우선」 2번)" % (held, (today.get("text") or "")[:30]))
     if not (rows or asks or after):
         print("  · 열린 카드 · 걸린 물음 없음")
         return

@@ -28,7 +28,7 @@
     python3 tools/board-card.py "<카드 제목 일부>" --done-when "<세 문장>"           끝의 정의 — 「HH:MM 끝의 정의: …」 (「일은 셋으로 가른다」 3번 · 2026-12-08)
     python3 tools/board-card.py "<카드 제목 일부>" --done-check "전체 <수> 중 <수> 채움 · 못 잼 <수> · <남은 몫>"   끝의 정의 대조 — 「HH:MM 끝의 정의 대조 — …」 (「지시받은 일은 끝의 정의를 다 채우고 다 잰 뒤에 끝난다」 1번 · 2026-12-09)
     python3 tools/board-card.py "<카드 제목 일부>" --kind 가|나|다                   일 갈래 칸(kind) — 묻지 않음 · 하고 보인다 · 먼저 묻는다
-    python3 tools/board-card.py "<카드 제목 일부>" --way 1|2|3                       업무 종류 칸 — 1 디자인 확인 뒤 · 2 디자인 없이 바로 · 3 되풀이(룰북 일하는방식 「일하는 절차 — 단계마다 도는 장치」) · 진행 때 「[이 카드]」 줄(종류 · 쓸 스킬 · 바라보는 기둥 · 먼저 열 파일)이 찍힌다 · 없으면 알림만 · 늘 하는 업무 카드는 안 찍음 (2026-12-10)
+    python3 tools/board-card.py "<카드 제목 일부>" --way 1|2|3                       업무 종류 칸 — 1 그림 듦 · 2 그림 없음 · 3 되풀이 중(룰북 일하는방식 「업무 종류 셋 — 갈림길 셋 표 한 장」) · 진행 때 「[이 카드]」 줄(종류 · 쓸 스킬 · 바라보는 기둥 · 먼저 열 파일)이 찍힌다 · 없으면 알림만 · 늘 하는 업무 카드는 안 찍음 (2026-12-10)
     python3 tools/board-card.py "<카드 제목 일부>" --work <업무>                     업무 칸 — .claude/work/<업무>.md · 진행으로 두면 훅이 그 업무 룰을 넣는다
     python3 tools/board-card.py "<카드 제목 일부>" --ask "<물음>" --check "<명령>"   손일 물음에 「됐나 재는 명령」(읽기만 · 됐으면 종료 0)
     python3 tools/board-card.py --check-run                                         이 세션 손일 물음마다 그 명령을 돌려 종료 0 이면 「답: 됨」 으로 닫는다
@@ -443,6 +443,10 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
                 # (주식페이지_개발 지적). 안 끝난 하위가 있으면 되묻는다.
                 sys.exit("하위 항목 %d개가 안 끝났는데 열을 %s 으로? 하위 닫기는 --done \"<하위 일부>\" · 정말 옮기려면 --force"
                          % (len(left), column))
+        if column == "doing" and t.get("column") != "doing":
+            branch_two(t)                       # 갈림 ② — 만드는 카드 첫 줄에 그림 「응」 시각
+        if assign is not None and (assign.strip() or "") not in ("", "미배분") and not t.get("way") and not WAY_GIVEN:
+            branch_note("갈림 ① — 배분하는 카드에 종류 칸이 없습니다 · `--way 1|2`(그림 듦 · 그림 없음)를 함께 주십시오", soft=True)
         if column == "doing" and t.get("column") != "doing" and not t.get("work") and not work \
                 and NO_WORK_LINE not in (t.get("memo") or ""):
             need_work(None, "진행으로 옮기는 카드(--doing)")   # 업무 칸이 비면 그 업무 룰이 안 실린다(판 30-4 6장 · qa 12-09 진행 여덟 중 하나)
@@ -663,6 +667,11 @@ def cmd_new(text, line, todo, work=None):
         sys.exit("작업우선순위가 남의 카드를 만들 때는 메모 줄에 「%s — 재권님 「…」」 를 넣습니다(이어 가기 훅이 그 줄로 다음 카드를 셉니다)" % ASSIGNED_MARK)
     if work == NO_WORK:
         line = (line + " · " if line else "") + NO_WORK_LINE
+
+    if label != own_label(session_name()) and label != "미배분" and not WAY_GIVEN:
+        branch_note("갈림 ① — 새로 배분하는 카드에 종류 칸이 없습니다 · `--way 1|2`(그림 듦 · 그림 없음)를 함께 주십시오")
+    if not todo:
+        branch_two({"memo": line or ""})        # 새 카드를 곧장 진행으로 만들 때도 갈림 ②(qa 시뮬 — --new 길이 셈을 안 탔음)
 
     def change(doc):
         ms = int(time.time() * 1000)
@@ -952,7 +961,8 @@ KINDS = ("가", "나", "다")   # 「일은 셋으로 가른다」 — 묻지 �
 
 
 def main(argv):
-    global FORCED_LABEL, FORCE
+    global FORCED_LABEL, FORCE, WAY_GIVEN
+    WAY_GIVEN = "--way" in argv                 # 갈림 ① — 이번 부름에 종류 칸을 함께 줬나(--new 길에서도 · qa 시뮬)
     if "--force" in argv:
         FORCE = True
         argv = [a for a in argv if a != "--force"]
@@ -1049,7 +1059,7 @@ def main(argv):
             i = argv.index("--way")
             nway = (argv[i + 1] if i + 1 < len(argv) else "").strip()
             if nway not in WAYS:
-                sys.exit("--way 는 1 · 2 · 3 중 하나 — 업무 종류(룰북 일하는방식 「일하는 절차 — 단계마다 도는 장치」)")
+                sys.exit("--way 는 1 · 2 · 3 중 하나 — 업무 종류(룰북 일하는방식 「업무 종류 셋 — 갈림길 셋 표 한 장」)")
             argv = argv[:i] + argv[i + 2:]
         odd = [a for a in argv[2:] if a.startswith("--") and a not in ("--todo", "--label")]
         if odd:
@@ -1093,6 +1103,8 @@ def main(argv):
             line = head + v
             if flag == "--measuring":       # 재는 세션 이름을 줄에 — 남의 카드에 적어도 알릴 곳이 갈린다(qa 11-23)
                 line += " · 재는 세션 %s" % (label_of(session_name()) or "모름")
+    if line.startswith("끝의 정의 대조 — ") and not FORCE:
+        sub_count_check(argv[0], line)           # 「전체 N 중 M」 을 손 셈 대신 하위 항목 수와 맞춤(말씀 장부 보완 셋째 · 12-10 「이대로 해」)
     if line and re.match(r"\s*(\d{1,2}:\d{2}\s+)?검수 걸림\((qa|개념정의)\)", line) and not pointed(line):
         # 화면 · 동작 걸림은 잰 사실을 적고 절 이름이 없는 일이 많다 — 멈추면 qa 일이 선다(qa 시뮬 12-10 · 142 중 18) · 알리기만
         print("알림: 걸림 줄에 가리킴(룰 절 「…」 · 끝의 정의 N번 · 〔〕)이 없습니다 — 막음이면 가리키고, 못 가리키면 「덧 — …」 (룰북 디자인일흐름 「검수 보완」 8번)",
@@ -1153,7 +1165,7 @@ def main(argv):
         i = argv.index("--way")
         way = (argv[i + 1] if i + 1 < len(argv) else "").strip()
         if way not in WAYS:
-            sys.exit("--way 는 1 · 2 · 3 중 하나 — 업무 종류(룰북 일하는방식 「일하는 절차 — 단계마다 도는 장치」)")
+            sys.exit("--way 는 1 · 2 · 3 중 하나 — 업무 종류(룰북 일하는방식 「업무 종류 셋 — 갈림길 셋 표 한 장」)")
         if line == way:
             line = ""
     try:
@@ -1168,7 +1180,7 @@ def main(argv):
     return 0
 
 
-WAYS = {"1": "디자인 확인 뒤 다음 단계", "2": "디자인 없이 바로 다음 단계", "3": "다음 단계 되풀이"}   # 이름은 루트 「총칙 — 일하는 절차」 뼈대 표 그대로
+WAYS = {"1": "그림 듦 — 갈림 ① 예", "2": "그림 없음 — 갈림 ① 아니오", "3": "되풀이 중 — 갈림 ③ 아니오(칸 값보다 상태 · 옛 카드용)"}   # 룰북 일하는방식 「업무 종류 셋 — 갈림길 셋 표 한 장」 1번
 
 
 def cmd_way(key, way):
@@ -1313,9 +1325,10 @@ def cmd_say(text, window, kind="말씀", note=""):
             carried = 0
             for o in old:
                 for n, l in ledger_open(o.get("memo")):
-                    l2 = re.sub(r"^\s*(?:\d{1,2}:\d{2}\s+)?(?:넘김\([^)]*\)\s+)?", "", l)
-                    t["memo"] += "\n  넘김(%s) %s" % (o["text"][-5:], l2)
+                    # 넘길 때 새 번호를 매긴다 — 옛 장부 여럿의 같은 번호가 겹쳐 하나로 셈되던 것(qa 시뮬 12-10) · 옛 날짜 · 번호는 괄호에
+                    rest = re.sub(r"^\s*(?:\d{1,2}:\d{2}\s+)?(?:넘김\([^)]*\)\s+)?말씀 \d+\s*", "", l)   # body(오늘 말씀)와 이름이 겹치면 안 됨
                     carried += 1
+                    t["memo"] += "\n  넘김(%s 말씀 %d) 말씀 %d %s" % (o["text"][-5:], n, carried, rest)
                 o["column"] = "done"
                 o["memo"] = (o.get("memo") or "").rstrip() + "\n  %s 장부 닫음 — 짝 없는 줄 %d 은 「%s」 로 넘김" % (now(), carried, t["text"])
                 touch(o)
@@ -1359,6 +1372,34 @@ def cmd_pair(n, pair):
     print("짝 %d — %s" % (n, pair))
 
 
+def ledger_status(ts):
+    """(짝 없는 줄 [(번호, 줄)], 안 끝난 할 일 [글]) — 오늘 장부(없으면 가장 늦은 장부) · 할 일은 어제 장부까지 본다(문안 5번)."""
+    books = sorted([t for t in ts if (t.get("text") or "").startswith("말씀 장부 ")], key=lambda t: t.get("text"))
+    if not books:
+        return [], []
+    op = ledger_open(books[-1].get("memo"))
+    left = []
+    for b in books[-2:]:
+        for n, prs in ledger_lines(b.get("memo"))[1].items():
+            for pr in prs:
+                if not pr.startswith("할 일 "):
+                    continue
+                ref = pr[len("할 일 "):]                # 앞 글자를 잘라 먹던 것(qa 시뮬 12-10 — 「할 일 」 은 넉 자)
+                card, _, sub = ref.partition(" / ")
+                hits = [x for x in ts if card.strip() and card.strip() in (x.get("text") or "")]
+                if len(hits) != 1:
+                    left.append("말씀 %d → %s (못 셈 — 카드 %d장 걸림)" % (n, ref[:60], len(hits)))   # 말없이 빠지지 않게
+                    continue
+                c = hits[0]
+                if sub.strip():
+                    done = any(sub.strip() in (x.get("text") or "") and x.get("done") for x in c.get("subs") or [])
+                else:
+                    done = c.get("column") == "done"
+                if not done:
+                    left.append("말씀 %d → %s" % (n, ref[:60]))
+    return op, left
+
+
 def cmd_ledger():
     """오늘 장부의 짝 없는 줄 — 없으면 종료 0 · 있으면 1 · 장부 없음 0."""
     doc, _ = read()
@@ -1374,6 +1415,50 @@ def cmd_ledger():
     return 1 if op else 0
 
 
+def sub_count_check(key, line):
+    """끝의 정의 대조 줄의 「전체 N 중 M」 이 그 카드 하위 항목 수 · 끝난 수와 같은지 — 다르면 멈춤 · 하위가 없으면 지나감(못 셈).
+    재권님 「기억에 기대지 말고 기록에 기대는 방향으로 해」 → 「이대로 해」(12-10 11:5x) — 「22 → 0」 을 고른 셈 하나로 닫은 일을 막는다."""
+    m = LOOP_LINE.search(line)
+    if not m:
+        return
+    try:
+        doc, _ = read()
+    except Unseen:
+        return                                   # 못 보면 막지 않는다
+    hits = [t for t in tasks(doc) if key in t.get("text", "")]
+    if len(hits) != 1 or not hits[0].get("subs"):
+        return
+    subs = hits[0]["subs"]
+    got, total = loop_numbers(m)
+    done = sum(1 for x in subs if x.get("done"))
+    if (total, got) != (len(subs), done):
+        sys.exit("끝의 정의 대조 수가 하위 항목과 다릅니다 — 적은 것 전체 %d 중 %d · 카드 하위 %d 중 끝 %d. "
+                 "하위 항목을 맞추거나(--sub · --done \"<하위>\") 수를 카드대로 적으십시오 · 정말 다르게 셀 까닭이 있으면 --force"
+                 % (total, got, len(subs), done))
+
+
+# ── 갈림 ① ② 지킴 (2026-12-10 재권님 「응 좋아」 · 룰북 일하는방식 「업무 종류 셋 — 갈림길 셋 표 한 장」) ──
+BRANCH_MODE = os.environ.get("KJC_BRANCH_MODE", "block")   # block 멈춤 · look 알리기만 — 재권님 여쭌 글 「멈추게」(12:0x) · qa 재생 ② 헛걸림 0 · ① 은 옛 카드 다시 배분만 알리기(아래)
+WAY_GIVEN = False                                        # 이번 부름에 --way 를 함께 줬나(main 이 채움)
+OK_TIME = re.compile(r"「응」[^\n]{0,12}?\d{1,2}:\d{2}|응[」\s]*\(?\d{1,2}:\d{2}")
+
+
+def branch_note(msg, soft=False):
+    """soft — 옛 카드(오늘 전 배분)에 걸린 것은 멈추지 않고 알리기만(qa 8765 재생 — 배분 줄 있는 옛 카드 15 다 종류 칸 없음)."""
+    if BRANCH_MODE == "block" and not soft:
+        sys.exit(msg + " (KJC_BRANCH_MODE=block)")
+    print("알림 — " + msg, file=sys.stderr)
+
+
+def branch_two(t):
+    """만드는 카드(메모 첫 줄이 「그림 카드 …」)를 진행으로 둘 때 그 첫 줄에 「응」 시각이 없으면 알림 · 그림 카드가 아니면 지나감."""
+    lines = [x.strip() for x in (t.get("memo") or "").split("\n") if x.strip()]
+    if not lines or "그림 카드" not in lines[0]:
+        return
+    if not OK_TIME.search(lines[0]):
+        branch_note("갈림 ② — 만드는 카드 첫 줄에 그림 「응」 시각이 없습니다 · 「그림 카드 「<제목>」 · 「응」 HH:MM · <보기 주소>」 꼴로(업무 디자인 「디자인 일 흐름」)")
+
+
 def card_line(work, way, tag, memo):
     """진행 때 「이 카드」 한 줄 — 종류 · 쓸 스킬 · 바라보는 기둥 · 먼저 열 파일. 스킬은 그 업무 파일을 가리키는 스킬을 세어 찾는다(목록을 박지 않음)."""
     import glob
@@ -1387,7 +1472,7 @@ def card_line(work, way, tag, memo):
     except Exception:
         pass
     first = "holdings/CLAUDE.md" if tag == "차트·모달" else ""
-    bits = ["종류 %s(%s)" % (way, WAYS.get(way, "?")) if way else "종류 칸 없음 — `--way 1|2|3`(디자인 확인 뒤 · 디자인 없이 바로 · 되풀이)"]
+    bits = ["종류 %s(%s)" % (way, WAYS.get(way, "?")) if way else "종류 칸 없음 — `--way 1|2`(그림 듦 · 그림 없음 — 갈림 ①)"]
     bits.append("쓸 스킬 %s" % (" · ".join(skills) if skills else "없음"))
     if pillar:
         bits.append("바라보는 기둥 %s" % pillar)
@@ -1417,7 +1502,7 @@ def work_rules_out(card):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import work_rules
     new = [w for w in work_rules.expand([work]) if w not in work_rules.seen(me)]
-    pts = [w for w in work_rules.pointed() if w not in work_rules.seen(me)]   # 「함께 넣는 업무」 — 시작 글과 같게 자리만(qa 18:03 짚음)
+    pts = [w for w in work_rules.pointed() if w not in work_rules.seen(me) and "함께:" + w not in work_rules.seen(me)]   # 「함께 넣는 업무」 — 시작 글과 같게 자리만(qa 18:03 짚음) · 한 번 알린 것은 「함께:」 표시로(본문 넣기 표시와 따로)
     if work not in (work_rules.standing(me) or []):   # 늘 하는 업무 카드는 종류 셋에 안 맞아 한 줄을 안 찍는다(창구 검토)
         try:
             print(card_line(work, way, tag, memo))
@@ -1427,6 +1512,8 @@ def work_rules_out(card):
         print("[업무 룰 · 함께] %s — 본문은 그 일을 할 때 읽기 도구(Read)로 연다"
               % " · ".join("%s(`.claude/work/%s.md`)" % (w, w) for w in pts))
     if not new:
+        if pts:
+            work_rules.mark(me, ["함께:" + w for w in pts])   # 본문 넣을 것이 없어도 「함께」 줄은 본 것으로
         return
     pages, used, rest = [], 0, []
     for w in new:
@@ -1440,7 +1527,7 @@ def work_rules_out(card):
     if rest:
         print("[업무 룰 · 넘침] %s — 출력이 길어 본문은 안 찍음 · 읽기 도구(Read)로 연다" % " · ".join("`.claude/work/%s.md`" % w for w in rest))
     new = [w for w in new if w not in rest]
-    work_rules.mark(me, new)
+    work_rules.mark(me, new + ["함께:" + w for w in pts])   # 「함께」 줄도 한 번만 — 부를 때마다 찍던 것(qa 재생 12-10 · 작업우선순위 창 41 번) · 본문 표시와 따로라 뒤에 그 업무 카드면 본문이 실림
     work_rules.log("카드 도구 넣음 %s — %s" % (me, work))
 
 
