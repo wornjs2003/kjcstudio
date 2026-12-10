@@ -17,7 +17,7 @@
 크롬을 헤드리스로 띄워 CDP 로 붙는다. 이 PC 에 websocket 라이브러리가
 없어서 표준 라이브러리만으로 프로토콜을 직접 쓴다.
 """
-import sys, os, json, base64, struct, socket, subprocess, tempfile, time, urllib.request, argparse
+import re, sys, os, json, base64, struct, socket, subprocess, tempfile, time, urllib.request, argparse
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -156,6 +156,8 @@ SAVE_MIN     = 30     # 기준을 잡을 때는 이만큼 (0.5 x 30 = 15초)
 # 제대로 그려진 날이 「칸이 새로 생겼다」 로 나온다. 2026-09-21 에 실제로 났다.
 # 그래서 `--save` 는 느려도 길게 기다린다. 기준은 가끔만 잡는다.
 
+WANT_TEXT = False   # --diff 일 때만 칸마다 글(앞 80자)도 잰다 — 기준 파일 꼴([폭, 높이])은 그대로
+
 MEASURE = r"""
 (() => {
   // 「⚠ 작업용」 띠(8765 가 아닌 포트에만 붙는다 · frame.js)는 재기 전에 뺀다 — 화면 흐름에 끼어 있으면
@@ -185,6 +187,7 @@ MEASURE = r"""
         const key = seen[cls] > 1 ? cls + '#' + seen[cls] : cls;
         const r = c.getBoundingClientRect();
         out[key] = [Math.round(r.width), Math.round(r.height)];
+        if (window.__kjcWantText) out[key].push((c.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 80));
       }
       // 내부 스크롤 칸의 **안**은 재지 않는다. 줄이 늘어도 화면이 안 움직이므로
       // 그 안을 기준으로 박으면 데이터가 바뀔 때마다 헛경보가 난다 —
@@ -387,7 +390,7 @@ def _measure_once(expect=None):
             return None
 
         def measure_once():
-            r = call("Runtime.evaluate", {"expression": MEASURE, "returnByValue": True})
+            r = call("Runtime.evaluate", {"expression": ("window.__kjcWantText = true;" if WANT_TEXT else "") + MEASURE, "returnByValue": True})
             val = r.get("result", {}).get("result", {}).get("value")
             return json.loads(val) if val else None
 
@@ -575,6 +578,68 @@ def measure_all(expect=None):
     return None
 
 
+def _cell_diff(a, b, what=("높이", "글")):
+    """두 잰 값([폭, 높이, 글])이 다르면 (갈래, 까닭 글) · 같으면 None — 높이는 TOL 넘게 · 글은 글자 그대로 · what 으로 볼 갈래를 고른다."""
+    if b is None:
+        return ("칸", "칸 없어짐")
+    if "높이" in what and abs(a[1] - b[1]) > TOL:
+        return ("높이", "높이 %d → %d" % (a[1], b[1]))
+    if "글" in what and len(a) > 2 and len(b) > 2 and a[2] != b[2]:
+        i = next((k for k, (x, y) in enumerate(zip(a[2], b[2])) if x != y), min(len(a[2]), len(b[2])))
+        cut = max(0, i - 8)                       # 처음 다른 글자 앞뒤를 보인다(앞 30자만 보면 뒤 차이가 안 보임)
+        dot = "…" if cut else ""
+        return ("글", "글 「%s%s」 → 「%s%s」" % (dot, a[2][cut:cut + 30], dot, b[2][cut:cut + 30]))
+    return None
+
+
+def diff_pages(args):
+    """전후 견줌 — 전(--against)을 한 번 · 후(--port)를 두 번 잰다. 후 두 번 사이에 바뀐 칸은 「저절로 바뀐 것」,
+    전후가 다른데 거기 안 든 칸은 「고친 것 후보」. 종료 0 다 잼 · 2 못 잼 · 바깥 칸은 안 칸 글을 품어 함께 나온다."""
+    global BASE, WANT_TEXT
+    WANT_TEXT = True
+    BASE = BASE_FMT % args.against
+    before = measure_all()
+    BASE = BASE_FMT % args.port
+    after = measure_all(before)
+    time.sleep(3)
+    again = measure_all(after)
+    if before is None or after is None or again is None:
+        return 2
+    fixed, live, nums = [], [], []
+    mask = lambda t: re.sub(r"[0-9][0-9,.:%]*", "#", t or "")   # 숫자 · 시각 · 퍼센트를 한 글자로 — 값만 바뀐 칸을 가른다
+    for page, cells in after.items():
+        old, twice = (before or {}).get(page) or {}, (again or {}).get(page) or {}
+        for key, v in cells.items():
+            if key.startswith("("):
+                continue
+            d = _cell_diff(old[key], v) if key in old else ("새 칸", "새 칸")
+            if not d:
+                continue
+            kind, why = d
+            # 저절로 바뀌었나는 전후 차이와 같은 갈래만 본다 — 높이를 고친 칸의 시계 글이 바뀌었다고 고침을 숨기지 않게
+            self_why = _cell_diff(v, twice.get(key), (kind,)) if kind in ("높이", "글") else (None if twice.get(key) else "칸 없어짐")
+            if self_why:
+                live.append((page, key, why))
+            elif key in old and abs(old[key][1] - v[1]) <= TOL and len(v) > 2 and mask(old[key][2]) == mask(v[2]):
+                nums.append((page, key, why))       # 높이 같고 숫자만 다름 — 잰 사이 시세 · 시각이 바뀐 것으로 짐작
+            else:
+                fixed.append((page, key, why))
+        for key in old:
+            if not key.startswith("(") and key not in cells:
+                fixed.append((page, key, "칸 없어짐"))
+    print("전 %d · 후 %d 견줌 — 화면 %d장" % (args.against, args.port, len(after)))
+    print("고친 것 후보 — %s" % ("없음" if not fixed else "%d 칸(전 · 후를 잰 사이에만 바뀐 데이터 칸도 섞임 — 종료 1 만 보고 「고쳤다」 로 읽지 않고 칸마다 대 봄)" % len(fixed)))
+    for page, key, why in fixed[:40]:
+        print("  %s  %s  %s" % (page, key, why))
+    print("저절로 바뀐 것 — %s" % ("없음" if not live else "%d 칸(후를 한 바퀴 띄워 두 번 재 바뀐 칸)" % len(live)))
+    for page, key, why in live[:40]:
+        print("  %s  %s  %s" % (page, key, why))
+    print("숫자만 바뀐 것 — %s" % ("없음" if not nums else "%d 칸(높이 같고 숫자 · 시각만 다름 — 잰 사이 바뀐 값으로 짐작 · 고친 값이면 고친 것으로 옮겨 적음)" % len(nums)))
+    for page, key, why in nums[:20]:
+        print("  %s  %s  %s" % (page, key, why))
+    return 1 if fixed else 0                       # 고친 것 후보가 있으면 1(다른 길과 같은 꼴 · 0 다름 없음 · 2 못 잼)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--save", action="store_true", help="지금 화면을 기준으로 삼는다")
@@ -582,6 +647,8 @@ def main():
                     help="어느 서버를 잴지 (기본 %d)" % PORT_DEFAULT)
     ap.add_argument("--shared", action="store_true",
                     help="홀딩스 네 화면 대신 「다른 구역 파일을 같이 쓰는 화면」 을 잰다 — 목록은 check-rules --shared 로 그날 만든다 · 기준 파일도 따로")
+    ap.add_argument("--diff", action="store_true",
+                    help="--against 와 함께 — 전후 견줌: 칸마다 크기 · 글을 견주고, --port 쪽을 두 번 재 저절로 바뀐 칸을 갈라 「고친 것 후보 · 저절로 바뀐 것」 으로 낸다(룰북 보여드리기 「전후 그림은 다른 곳을 먼저 재서 함께 드린다」)")
     ap.add_argument("--against", type=int, metavar="PORT",
                     help="기준 파일 대신 **다른 서버와 견준다** "
                          "(세션 폴더는 이쪽이 맞는 물음이다)")
@@ -606,6 +673,12 @@ def main():
     # **세션 폴더는 「메인과 다른가」 가 맞는 물음이다 (2026-09-21 · 주식페이지_개발1).**
     # 기준 파일은 포트마다 따로 잡아야 하는데, 세션이 넷이라 넷을 잡고
     # 넷을 갱신해야 한다. **두 서버를 각각 재서 대면 기준이 필요 없다.**
+    if args.diff:
+        if not args.against:
+            print("--diff 는 --against <전 포트> 와 함께 씁니다 — --port 가 후")
+            return 2
+        return diff_pages(args)
+
     if args.against:
         BASE = BASE_FMT % args.against
         old = measure_all()

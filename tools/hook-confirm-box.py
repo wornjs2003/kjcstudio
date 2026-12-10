@@ -317,8 +317,110 @@ def held_without_ask():
                 and bc.open_question(t.get("memo") or ""))
         return n == 0
     except Exception as e:     # 알림 재료라 막지 않고 그 알림만 빠짐 — 빠진 것은 기록 한 줄(작업우선순위 검토)
-        hook_guard.note_skip("확인란 훅", "열린 물음 셈 못 함 · %s" % type(e).__name__)
+        hook_guard.note_skip("확인란 훅", "열린 물음 셈 못 함 · %s %s" % (type(e).__name__, why_unseen(e)))
         return None
+
+
+def why_unseen(e):
+    """보드를 못 읽은 까닭 글 — 보드 도구가 지은 글(Unseen)만 붙인다 · 다른 예외 글은 비밀이 섞일 수 있어 안 적음(서버 룰 「오류 문구 가림」)."""
+    return str(e)[:80] if type(e).__name__ == "Unseen" else ""
+
+
+def held_question(l):
+    """「답 기다림(…) — <물음>」 줄의 물음 글 · 「—」 가 없으면 빈 글."""
+    tail = l.split(")", 1)[-1]
+    return tail.split("—", 1)[1].strip() if "—" in tail else ""
+
+
+SAME_MIN = 12   # 줄여 쓴 끝줄을 같은 물음으로 셀 가장 짧은 글자 수(공백 · 기호 뺌)
+
+
+def same_q(a, b):
+    """같은 물음 — 공백 · 기호를 뺀 글이 같거나, 짧은 쪽이 열두 글자 넘고 긴 쪽 안에 듦(끝줄은 물음을 줄여 쓴다 · 견주는 쪽이 이 세션 물음뿐이라 되풀이 셈의 스무 자보다 낮춤)."""
+    a, b = norm(a), norm(b)
+    if not a or not b:
+        return False
+    s, g = sorted((a, b), key=len)
+    return s == g or (len(s) >= SAME_MIN and s in g)
+
+
+def my_questions():
+    """(닫힌 물음 [(물음, 답)], 열린 물음 [물음], 다른 창 답이 짝지은 물음 [(물음, 답)]) — 이 세션 카드 · 넣기 기록에서. 못 읽으면 None."""
+    try:
+        import importlib.util
+        here = os.path.dirname(os.path.abspath(__file__))
+        spec = importlib.util.spec_from_file_location("board_card", os.path.join(here, "board-card.py"))
+        bc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bc)
+        doc, _ = bc.read()
+        me = bc.label_of(bc.session_name() or "")
+        if not me:
+            return None
+        closed, opened = [], []
+        for t in bc.tasks(doc):
+            if bc.who_of(t) != me:
+                continue
+            q = None
+            for ln in (t.get("memo") or "").split("\n"):
+                m = bc.ASK_HEAD.match(ln)
+                if not m:
+                    continue
+                if m.group(1) == "묻는 중":
+                    q = m.group(2).strip()
+                elif q:
+                    closed.append((q, m.group(2).strip()))
+                    q = None
+            o = bc.open_question(t.get("memo") or "") if t.get("column") != "done" else None
+            if o:
+                opened.append(o)
+        return closed, opened, relayed_answers(bc, me, here)
+    except Exception as e:     # 막는 재료라도 못 읽으면 막지 않고 기록만(열린 물음 셈과 같은 꼴)
+        hook_guard.note_skip("확인란 훅", "닫힌 물음 셈 못 함 · %s %s" % (type(e).__name__, why_unseen(e)))
+        return None
+
+
+def relayed_answers(bc, me, here):
+    """다른 창 답 넣기 기록에서 이 세션 물음에 짝지은 답 [(물음, 답)] — 짐작 표시 줄은 뺌 · 못 읽으면 빈 목록."""
+    logs = os.environ.get("KJC_IDLE_LOGDIR") or os.path.join(os.path.dirname(here), "logs")
+    out = []
+    try:
+        with open(os.path.join(logs, bc.RELAY_LOG), encoding="utf-8") as f:
+            lines = f.readlines()[-400:]
+    except OSError:
+        return out
+    for line in lines:
+        try:
+            rec = json.loads(line.split("\t", 1)[1])
+        except (IndexError, ValueError):
+            continue
+        if rec.get("kind") == "답" and not rec.get("guess"):
+            out += [(p.get("q") or "", rec.get("text") or "") for p in rec.get("pairs") or [] if p.get("who") == me]
+    return out
+
+
+def held_answered(text):
+    """룰 「걸린 물음을 그대로 다시 쓰지 않는다」 의 닫힌 물음 갈래 — (막을 (까닭, 물음) | None, 알릴 글 | None).
+    막음 — 끝줄 물음이 이 세션 카드의 닫힌 물음(답 줄이 붙음)과 같고 열린 물음과는 다름.
+    알리기만 — 다른 창 답이 짝지은 물음과 같음(짝은 그 창 열린 물음 전부라 짐작이 섞임)."""
+    qs = [q for q in (held_question(l) for l in held_lines(text)) if q]
+    if not qs:
+        return None, None
+    got = my_questions()
+    if not got:
+        return None, None
+    closed, opened, relayed = got
+    for q in qs:
+        if any(same_q(q, o) for o in opened):
+            continue
+        hit = next(((c, a) for c, a in reversed(closed) if same_q(q, c)), None)
+        if hit:
+            return ("이미 답하신 물음을 「답 기다림」 으로 다시 냈습니다 — 카드에 붙은 답: 「%s」. 그 끝줄을 빼고, 남은 물음이 없으면 「%s」 로 끝냅니다 · 같은 물음을 다시 여쭐 일이면 먼저 카드에 `--ask` 로 다시 엽니다"
+                    % (hit[1][:40], NONE), q), None
+        hit = next(((c, a) for c, a in reversed(relayed) if same_q(q, c)), None)
+        if hit:
+            return None, ("이 「답 기다림」 물음은 재권님이 다른 창에서 답하셨을 수 있습니다(답 「%s」) — 넣어 드린 다른 창 답을 보고, 답이면 카드에 "
+                          "`python3 tools/board-card.py \"<카드>\" --answer \"<답>\"` 로 닫고 끝줄에서 뺍니다\n  · %s" % (hit[1][:40], q[:80]))
+    return None, None
 
 
 def main():
@@ -362,6 +464,16 @@ def main():
             print(json.dumps({"decision": "block", "reason": _retry.add(msg) if _retry else msg}, ensure_ascii=False))
             return 0
         notes.append(msg)
+    if not why and REPEAT_MODE != "off" and HELD_RE.search((text or "")[-1500:]):
+        stop, note = held_answered(text or "")
+        if stop:
+            msg = "CLAUDE.md 「걸린 물음을 그대로 다시 쓰지 않는다」 — %s(그 줄만 고칩니다).\n  · %s" % (stop[0], stop[1][:80])
+            if REPEAT_MODE == "block":
+                print(json.dumps({"decision": "block", "reason": _retry.add(msg) if _retry else msg}, ensure_ascii=False))
+                return 0
+            notes.append(msg)
+        elif note:
+            notes.append(note)
     if not why and HELD_RE.search((text or "")[-1500:]) and held_without_ask():
         notes.append("「답 기다림」 줄인데 보드에 이 세션의 열린 물음(--ask)이 없습니다 — 처음 여쭐 때 "
                      "`python3 tools/board-card.py \"<카드>\" --ask \"<물음>\"` 로 적어야 현황판이 「답 기다림」 으로 그립니다")

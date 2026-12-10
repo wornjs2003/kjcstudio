@@ -588,6 +588,8 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
                 t[ASKED_KEY] = time.strftime("%Y-%m-%d %H:%M")   # 메모 줄엔 시각만 — 날을 가르는 칸(현황판이 오늘 우선 표 단 때와 견줌)
             elif line.startswith("답:"):
                 t.pop(ASKED_KEY, None)
+                # 열린 물음이 하나면 답 글과 맞는지 안 보고 닫는다 — 닫는 물음을 되비춰 다른 물음의 답이면 그 자리에서 보이게
+                print("닫는 물음: 「%s」\n  ← %s\n  다른 물음의 답이면 바로 정정 줄을 적고 --ask 로 그 물음을 다시 여십시오" % (opened[:120], line[:80]))
             for g in last_commit_blocks(t.get("memo") or "", line):
                 t["memo"] = t["memo"].rstrip() + "\n  %s %s" % (now(), g)
                 print("알림: 「마지막 커밋」 해시의 통과 줄이 덜 차 걸림으로 적었습니다 — %s" % g)
@@ -1553,7 +1555,7 @@ def piles(doc):
     for lab in dict.fromkeys(labs):
         part = {"doing": 0, "todo": 0}
         for t in cards:
-            if (label_of(who_of(t)) or who_of(t)) != lab or t.get("column") != "doing" or (t.get("text") or "").startswith("말씀 장부 "):
+            if (label_of(who_of(t)) or who_of(t)) != lab or t.get("column") != "doing" or is_ledger(t):
                 continue
             last = ((t.get("memo") or "").strip().splitlines() or [""])[-1]
             if kg.WAIT.search(last) or open_question(t.get("memo") or ""):   # 답 기다리는 물음 카드는 다음 차례 갈래처럼 뺌
@@ -1801,6 +1803,14 @@ PAIR_LINE = re.compile(r"^\s*(?:\d{1,2}:\d{2}\s+)?짝 (\d+):\s*(.*)$")
 PAIR_KINDS = ("할 일", "답해 드림", "답", "홀딩", "몫 없음")
 
 
+LEDGER_RE = re.compile(r"말씀 장부 \d{4}-\d{2}-\d{2}")
+
+
+def is_ledger(t):
+    """날짜 장부 카드인가 — 제목이 「말씀 장부 YYYY-MM-DD」 꼴 그대로일 때만(「말씀 장부 훅이 …」 같은 고침 카드는 장부가 아님)."""
+    return bool(LEDGER_RE.fullmatch((t.get("text") or "").strip()))
+
+
 def ledger_lines(memo):
     """(말씀 줄 {번호: 줄}, 짝 {번호: [짝 글]}) — 「답」 줄은 짝을 안 묻는다."""
     says, pairs = {}, {}
@@ -1841,7 +1851,7 @@ def cmd_say(text, window, kind="말씀", note=""):
             t = {"id": "t%dl" % ms, "text": LEDGER_TITLE % day, "column": "doing", "subs": [], "links": [], "due": "",
                  "priority": "normal", "createdAt": ms, "updatedAt": ms, "tag": "룰·문서", "who": LEDGER_OWNER,
                  "work": "배분", "memo": "  %s 장부 — 훅이 말씀을 쌓고 작업우선순위가 줄마다 짝(--pair)을 단다" % now()}
-            old = sorted([o for o in ts if (o.get("text") or "").startswith("말씀 장부 ") and o.get("column") != "done"],
+            old = sorted([o for o in ts if is_ledger(o) and o.get("column") != "done"],
                          key=lambda o: o.get("text"))
             carried = 0
             for o in old:
@@ -1938,7 +1948,7 @@ def cmd_pair(n, pair):
 
 def ledger_status(ts):
     """(짝 없는 줄 [(번호, 줄)], 안 끝난 할 일 [글]) — 오늘 장부(없으면 가장 늦은 장부) · 할 일은 어제 장부까지 본다(문안 5번)."""
-    books = sorted([t for t in ts if (t.get("text") or "").startswith("말씀 장부 ")], key=lambda t: t.get("text"))
+    books = sorted([t for t in ts if is_ledger(t)], key=lambda t: t.get("text"))
     if not books:
         return [], []
     op = ledger_open(books[-1].get("memo"))

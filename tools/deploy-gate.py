@@ -177,7 +177,7 @@ def loop_notes(need, cards, orig):
 
 
 def picture_note():
-    """룰을 그린 그림 글이 낡았나 — main 판(이 폴더)으로 셈 · 알리기만(재권님 「룰 문서를 수정하면 그림도 같이 수정한다」 12-10 · 문안 temp/개념정의-그림룰짝.md)."""
+    """룰을 그린 그림 글 · 그린 그림이 낡았나 — main 판(이 폴더)으로 셈 · 알리기만(재권님 「룰 문서를 수정하면 그림도 같이 수정한다」 12-10 · 문안 temp/개념정의-그림룰짝.md)."""
     try:
         r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "rule-picture.py"), "--stale"], capture_output=True, text=True, timeout=20)
     except Exception as e:
@@ -186,7 +186,7 @@ def picture_note():
     if r.returncode == 1:
         print("알림 — " + r.stdout.strip() + "(막지 않음)")
     elif r.returncode == 2:
-        print("알림 — 그림 글 낡음 못 잼")
+        print("알림 — 그림 낡음 못 잼 — " + (r.stdout.strip() or "도구가 글을 안 냄") + "(막지 않음 · 「같음」 아님)")
 
 
 def main(argv):

@@ -9,6 +9,7 @@ paths:
   - "**/*.bat"
   - "data/metrics.json"
   - "tools/thekjc-front/**"
+  - "holdings/worker/**"
 ---
 
 # 서버 · 도구 룰 — 서버 · 도구 코드를 읽거나 고칠 때 읽힌다

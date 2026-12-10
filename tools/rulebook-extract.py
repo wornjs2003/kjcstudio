@@ -462,6 +462,7 @@ def build():
                     sec["parts"].append({"n": day[0], "kind": "그날", "open": day[3],
                                          "text": body + "\n(기록 .claude/rule-history.md 「경위 — " + sec["title"] + "」 에서)"})
                     build.history += 1
+    build.pic_why = attach_pictures(sections, docs)         # 표 못 뽑음 셈과 섞지 않게 따로 둔다
     # 순서 카드(12-07 「일 종류별 순서 카드」) — 룰 책 「일 종류」 갈래가 읽는다
     cards, w4 = order_cards(lines)
     if w4:
@@ -493,6 +494,65 @@ def build():
             "const RULEBOOK_DOCS = " + body + ";\n")
     return text, docs, why
 
+
+
+PICTURE_DIR = os.path.join(ROOT, "docs", "그림")
+PICTURE_PAGES = (("모바일", "모바일-보기.html"), ("데스크탑", "보기.html"))   # 그리기 도구가 docs/그림/<이름>/ 에 내는 고정 이름 — 모바일 먼저
+
+
+def picture_stale(data_path):
+    """그 그림이 지금 룰보다 낡았나 — 그림 룰 대조 도구(tools/rule-picture.py)에 묻는다 · 낡음 True · 같음 False · 못 잼 None."""
+    import subprocess
+    try:
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "rule-picture.py"), data_path],
+                           capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if r.returncode not in (0, 1) or "그림 지문 못 잼" in r.stdout or "그림 지문 없음" in r.stdout:
+        return None                                  # 못 잰 것을 「같음」 으로 보내지 않는다
+    return r.returncode == 1                          # 1 은 그림 · 데이터 지문 낡음이나 글 어긋남 — 다 다시 그릴 일
+
+
+def attach_pictures(sections, docs=None):
+    """룰을 그린 그림 — docs/그림/<이름>.json 의 「절」 칸이 가리키는 절에 두 폭 보기 주소를 단다(기둥 절이면 docs[이름].pictures · 아니면 sections[id].pictures).
+    두 보기 파일이 다 있고 제목 앞머리로 맞는 절이 하나일 때만 단다 · 「절」 칸이 없는 그림은 절에 딸리지 않은 그림이라 건너뛴다 ·
+    못 단 까닭은 글로 돌려준다(없으면 None) · 그림 파일 하나가 뽑기 전체를 멈추지 않는다."""
+    try:
+        names = sorted(f for f in os.listdir(PICTURE_DIR) if f.endswith(".json"))
+    except OSError as e:
+        return "그림 폴더 못 읽음 — %s" % type(e).__name__
+    miss = []
+    for f in names:
+        try:
+            data = json.load(open(os.path.join(PICTURE_DIR, f), encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            miss.append("%s 못 읽음(%s)" % (f, type(e).__name__))
+            continue
+        if not isinstance(data, dict):
+            miss.append("%s — 꼴이 사전이 아님" % f)
+            continue
+        want = str(data.get("절") or "").strip()
+        if not want:
+            continue
+        stem = f[:-5]
+        pages = [(w, p) for w, p in PICTURE_PAGES if os.path.exists(os.path.join(PICTURE_DIR, stem, p))]
+        if len(pages) < len(PICTURE_PAGES):
+            miss.append("%s — 두 폭 보기 파일 없음" % stem)
+            continue
+        if docs and isinstance(docs.get(want), dict):        # 기둥 절(표 갈래)은 sections 가 아니라 docs[이름] 에 있다
+            hit = [docs[want]]
+        else:
+            hit = [s for s in sections.values() if (s.get("title") or "").startswith(want)]
+        if len(hit) != 1:
+            miss.append("%s — 절 「%s」 %s" % (stem, want, "못 찾음" if not hit else "에 맞는 절 %d — 더 길게 적어 하나로" % len(hit)))
+            continue
+        stale = picture_stale(os.path.join(PICTURE_DIR, f))
+        if stale is None:
+            miss.append("%s — 낡음 못 잼" % stem)
+        for s in hit:
+            s["pictures"] = [dict({"폭": w, "주소": "/docs/그림/%s/%s" % (stem, p)}, **({"낡음": "다시 그리는 중"} if stale else {}))
+                             for w, p in pages]
+    return " · ".join(miss) or None
 
 
 REFS = os.path.join(ROOT, "data", "rulebook-refs.json")
@@ -674,6 +734,8 @@ def main():
         sum(1 for v in docs.values() if v for r in v.get("refs", []) for x in r if x["id"]), getattr(build, "miss", 0),
         getattr(build, "parts", [0, 0])[0], getattr(build, "parts", [0, 0])[1],
         (" (" + ", ".join("%s: %s" % kv for kv in why.items()) + ")") if why else "")
+    if getattr(build, "pic_why", None):
+        summary += " · 룰 그림 알림: " + build.pic_why
     if "--check" in sys.argv:
         if old == text:
             print("같음 — " + summary)
