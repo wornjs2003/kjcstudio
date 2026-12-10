@@ -38,6 +38,7 @@ KINDS = (("[자동 깨우기", "깨우기"), ("Another Claude session sent a mes
          ("Stop hook feedback", "훅 막음"), ("<task-notification", "작업 알림"), ("<agent-message", "하위 작업자 끝 보고"))
 IMAGE_ONLY = re.compile(r"^\s*\[Image[^\]]*\]\s*$")                    # 그림 자리표만 든 글 조각
 AGENT_TOOLS = ("Agent", "Task")                  # 하위 작업자를 띄우는 도구 — 그 결과 글이 끝 보고
+AGENT_NOTICE = ("Async agent launched", "This agent's report was delivered")   # 띄웠다 · 보고는 메시지로 갔다는 안내 — 끝 보고가 아님
 
 
 def window(day):
@@ -101,10 +102,10 @@ def _user_rows(r, tools):
             continue
         if b.get("type") == "tool_result":
             body = _block_text(b.get("content"))
-            if tools.get(b.get("tool_use_id")) in AGENT_TOOLS:
-                rows.append(("하위 작업자 끝 보고", body))
-            elif body.startswith("PreToolUse:") and "hook error" in body[:60]:
+            if body.startswith("PreToolUse:") and "hook error" in body[:60]:      # 막음을 먼저 — 하위 작업자 띄우기를 막은 글도 여기로
                 rows.append(("훅 막음(도구 전)", body))
+            elif tools.get(b.get("tool_use_id")) in AGENT_TOOLS and not body.lstrip().startswith(AGENT_NOTICE):
+                rows.append(("하위 작업자 끝 보고", body))
         elif b.get("type") == "text" and b.get("text", "").strip():
             k = kind_of(b["text"], meta)
             if k:
