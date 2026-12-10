@@ -532,7 +532,8 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
         if line and line.startswith(("묻는 중:", "답:", "뒤에 진행:")):
             # 물음 · 답은 그 카드 담당 세션이 적는다 — 남의 카드에 물음을 걸면 그 세션 줄이 「답 기다림」 이 된다(qa 2026-10-14)
             mine_label = label_of(session_name())
-            if who_of(t) and mine_label and who_of(t) != mine_label:
+            design_ask = is_taskpriority() and t.get("work") == "디자인"   # 그림 물음 · 「응」 은 작업우선순위가 그림 카드에 적는다(룰북 디자인일흐름 「디자인 일 흐름 — 4~13번」 7번)
+            if who_of(t) and mine_label and who_of(t) != mine_label and not design_ask:
                 sys.exit("남의 카드(담당 %s)입니다 — 물음 · 답 · 뒤에 진행은 담당 세션이 적습니다. 그 세션에 알리십시오" % who_of(t))
             opened = open_question(t.get("memo") or "")
             if line.startswith("답:") and not opened:
