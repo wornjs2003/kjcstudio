@@ -281,7 +281,7 @@ def main(argv):
     sections, corpus, unread = [], set(), []        # 룰 문서 전체 · 절마다 낱말 모음 · 못 읽은 파일
     for g in RULE_GLOBS:
         # quotepath 를 끔 — 켜진 사본은 한글 경로를 따옴표 꼴로 내 그 파일을 못 읽는다
-        for f in subprocess.run(["git", "-c", "core.quotepath=off", "-C", ROOT, "ls-files", g], capture_output=True, text=True).stdout.split():
+        for f in [x for x in subprocess.run(["git", "-c", "core.quotepath=off", "-C", ROOT, "ls-files", "-z", g], capture_output=True, text=True).stdout.split("\0") if x]:
             text = rule_text(f)
             if not text:
                 unread.append(f)

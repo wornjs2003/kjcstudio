@@ -4,7 +4,7 @@
     python3 tools/board-card.py "<카드 제목 일부>" "<붙일 줄>" [--sub "<하위>"] [--done "<하위 일부>"]
     python3 tools/board-card.py --new "[갈래] 무엇" "<첫 줄>" [--todo]     담당 라벨은 자동
     python3 tools/board-card.py "<카드 제목 일부>" --today                         오늘 우선 표 달기(작업우선순위만 · 옛 표는 거둠 · 12-10)
-    python3 tools/board-card.py --today-off | --today-table                         오늘 우선 표 거두기 · 보고 표 뽑기(하위 항목에서)
+    python3 tools/board-card.py --today-off | --today-table ["<카드>"]              오늘 우선 표 거두기 · 진행사항 표 뽑기(상태 넷 · 하위 항목에서 · 카드를 주면 그 카드)
     python3 tools/board-card.py "<카드>" --sub-who "<하위 일부>" "<작업>/<검증>"     오늘 우선 하위 담당(작업우선순위) — 작업 담당 --done 은 「작업 끝」 만
     python3 tools/board-card.py "<카드>" --verified "<하위 일부>" "<근거>"         검증 끝(작업 담당 아닌 세션 · 「재권님 「…」」 근거면 재권님 확인) — 두 칸 차면 하위 끝
     python3 tools/board-card.py --say "<말씀>" | --pair <번호> "<짝>" | --ledger      말씀 장부(12-10) — 넣기 · 짝 달기 · 짝 없는 줄
@@ -1009,11 +1009,17 @@ def main(argv):
         return cmd_today_off()
     if argv[0] == "--today-table":
         doc, _ = read()
-        t = today_of(tasks(doc))
+        if len(argv) >= 2:                          # 카드 이름을 주면 그 카드 하위에서(다른 세션이 자기 일 진행을 드릴 때)
+            hits = [t for t in tasks(doc) if argv[1] in (t.get("text") or "")]
+            if len(hits) != 1:
+                sys.exit("카드 %d개 걸림 — 더 좁혀서: %s" % (len(hits), argv[1]))
+            t = hits[0]
+        else:
+            t = today_of(tasks(doc))
         if t is None:
-            print("오늘 우선 표가 달린 카드 없음")
+            print("오늘 우선 표가 달린 카드 없음 — `--today-table \"<카드 제목 일부>\"` 로 그 카드에서 뽑습니다")
             return 1
-        print(today_table(t))
+        print(today_table(t, doc))
         return 0
     if len(argv) >= 2 and argv[1] == "--today":
         return cmd_today(argv[0])
@@ -1376,37 +1382,90 @@ def cmd_verify(key, part, why):
     return 0
 
 
-def today_table(t):
-    """보고 표 — 하위 항목마다 「항목 · 작업 · 검증」(룰북 일하는 방식 「오늘 우선」 4번) · 손으로 쓰지 않게 카드에서 뽑는다.
-    끝은 검증 칸까지 찬 것만 · 꼬리표 없이 닫힌 옛 하위는 「검증 없음 — 만든 쪽 값으로 닫힘」 으로 갈라 낸다."""
+SEAT_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "자리.json")   # 담당 파일 — 자리 → 세션
+DOING_FRESH_H = 3          # 이만큼 안 고친 doing 카드는 「들고 있는 것」 으로 안 센다(시간) — 쉬는 창 알림 훅과 같은 값
+STATE_MARK = (("완료", "✅ 완료"), ("진행", "🔵 진행 중"), ("검증", "🟡 검증 중"), ("예정", "⚪ 예정"))
+GROUP_SEP = " / "          # 하위 글 「<묶음> / <항목>」 — 앞이 묶음(완료를 묶음마다 한 줄로)
+
+
+def seat_rows():
+    """담당 파일의 자리 목록 — 못 읽으면 빈 목록."""
+    try:
+        with open(SEAT_FILE, encoding="utf-8") as f:
+            return json.load(f).get("자리") or []
+    except (OSError, ValueError):
+        return []
+
+
+def seat_of(label, seats):
+    """라벨 → (자리 짧은 이름, 그 자리 세션 라벨 목록) · 못 찾으면 (None, [])."""
+    for r in seats:
+        labs = [label_of(x) or x for x in (r.get("세션") or [])]
+        if label in labs:
+            return (r.get("자리") or "").split("· ")[-1].strip(), labs
+    return None, []
+
+
+def busy_labels(doc):
+    """지금 들고 있는 일이 있는 라벨 — 최근에 고친 doing 카드의 담당."""
+    fresh = time.time() * 1000 - DOING_FRESH_H * 3600 * 1000
+    return {who_of(t) for t in tasks(doc) if t.get("column") == "doing" and (t.get("updatedAt") or 0) >= fresh}
+
+
+def sub_state(x, busy):
+    """하위 하나의 상태 — (상태 열쇠, 누가, 재권님 손인가)."""
+    a, b = sub_owner(x)
+    txt = x.get("text") or ""
+    v = VERIFY_DONE.search(txt)
+    if v and x.get("done"):
+        return "완료", "%s → %s" % (a or "담당 없음", v.group(1)), False
+    if not a and x.get("done"):
+        return "완료", "담당 없음 → 검증 없음", False
+    if WORK_DONE in txt or (a and x.get("done")):
+        return "검증", b or "검증 담당 없음", (b or "").startswith("재권님")
+    if a and a in busy:
+        return "진행", a, False
+    return "예정", a, False
+
+
+def today_table(t, doc=None):
+    """진행사항 표 — 업무 배분 「진행사항은 상태 넷 한 표로 드린다」 꼴(첫 줄 수 · 한 표 · 쉬는 세션 · 재권님 손). 카드 하위 항목에서 뽑는다.
+    서비스에 닿는 일의 메인 옮김 여부는 하위 칸에 없어 못 센다 — 표 아래에 그렇게 적는다."""
+    doc = doc if doc is not None else read()[0]
     subs = t.get("subs") or []
-    rows, n_done, n_wait, n_none = [], 0, 0, 0
-    for x in subs:
-        a, b = sub_owner(x)
-        txt = x.get("text") or ""
-        v = VERIFY_DONE.search(txt)
-        if not a:
-            work = "끝(담당 없음)" if x.get("done") else "남음(담당 없음)"
-            check = "없음 — 만든 쪽 값으로 닫힘" if x.get("done") else "—(담당 없음)"
-            n_none += 1
-        else:
-            work = "끝(%s)" % a if (WORK_DONE in txt or x.get("done")) else "남음(%s)" % a
-            check = ("끝(%s)" % v.group(1)) if v else ("기다림(%s)" % b if WORK_DONE in txt else "—(%s)" % b)
-            if v and x.get("done"):
-                n_done += 1
-            elif WORK_DONE in txt:
-                n_wait += 1
-        rows.append("| %s | %s | %s |" % (sub_body(x).replace("|", "/"), work, check))
+    seats = seat_rows()
+    busy = busy_labels(doc)
     title = LABELS.sub("", t.get("text", "")).strip() or t.get("text", "")
-    out = ["오늘 우선 — %s (표 %s · 하위 %d · 검증까지 끝 %d · 검증 기다림 %d · 담당 없음 %d)"
-           % (title, t.get(TODAY_KEY), len(subs), n_done, n_wait, n_none),
-           "", "| 항목 | 작업 | 검증 |", "|---|---|---|"] + rows
     if not subs:
-        out.append("| (하위 항목 없음 — `--sub` 로 나눠 주십시오) | 못 셈 | 못 셈 |")
-        out += ["", "남은 것 못 셈 — 하위 항목 없음"]          # 0 이 아니다
-        return "\n".join(out)
-    left = [x for x in subs if not x.get("done") or not VERIFY_DONE.search(x.get("text") or "")]   # 검증 칸이 빈 「끝」 도 남음
-    out += ["", "남은 것 %d%s" % (len(left), (" — " + sub_body(left[0])[:40]) if left else "")]
+        return "%s — 하위 항목 없음 · 못 셈(`--sub` 로 나눠 주십시오)" % title
+    rows = {k: [] for k, _ in STATE_MARK}
+    groups, hands = {}, []
+    for x in subs:
+        key, who, hand = sub_state(x, busy)
+        body = sub_body(x).replace("|", "/")
+        if key == "완료":
+            g, _, item = body.partition(GROUP_SEP)
+            gk = (g if item else body, who)
+            groups[gk] = groups.get(gk, 0) + 1
+            continue
+        if key == "예정":
+            seat, labs = seat_of(who, seats) if who else (None, [])
+            who = ("%s의 쉬는 세션" % seat) if seat and len(labs) > 1 else (seat or who or "담당 없음")
+        if hand:
+            hands.append(body[:40])
+        rows[key].append("| %s | %s | %s | — |" % (dict(STATE_MARK)[key], body + (" ✋" if hand else ""), who))
+    for (g, who), n in groups.items():
+        rows["완료"].append("| ✅ 완료 | %s%s | %s | — |" % (g, (" %d" % n) if n > 1 else "", who))
+    n = {k: (sum(groups.values()) if k == "완료" else len(rows[k])) for k, _ in STATE_MARK}
+    out = ["**완료 %d, 진행 중 %d, 검증 중 %d, 예정 %d** — %s 카드 「%s」 하위에서 뽑음"
+           % (n["완료"], n["진행"], n["검증"], n["예정"], now(), title[:40]),
+           "", "| 상태 | 항목 | 누가 | 다음 / 기다리는 것 |", "|---|---|---|---|"]
+    for k, _ in STATE_MARK:
+        out += rows[k]
+    idle = [lab for r in seats for lab in [label_of(x) or x for x in (r.get("세션") or [])] if lab not in busy]
+    out += ["", "**쉬는 세션**: %s" % (" · ".join(idle) if seats else "못 셈 — 담당 파일을 못 읽음"),
+            "**✋ 재권님 손**: %s" % (" · ".join(hands) if hands else "없음"),
+            "", "- 「다음 / 기다리는 것」 칸은 카드에서 못 뽑아 「—」 — 드리는 세션이 채움 · 서비스에 닿는 일의 메인 옮김은 하위 칸에 없어 못 셈(완료는 검증 끝까지)"]
     return "\n".join(out)
 
 
