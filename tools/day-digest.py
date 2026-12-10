@@ -29,9 +29,14 @@ SKIP_DIRS = ("replay", "temp-qa")                # 재생 · 시뮬 폴더
 OUT_DIR = os.environ.get("KJC_DIGEST_DIR") or "/Users/kjc/data/하루되짚기"
 KST = datetime.timezone(datetime.timedelta(hours=9))
 DAY_START_H = 7                                  # 하루 창 시작 시 — 아침 7시부터 다음날 6시59분까지
-SECRET = re.compile(r"(?i)((?:app[_-]?key|app[_-]?secret|secret|token|password|비밀번호|인증키)\s*[:=]\s*)\S+|\b[A-Za-z0-9_\-]{40,}\b")
-KINDS = (("<local-command", None), ("<command-", None), ("[자동 깨우기", "깨우기"),
-         ("Another Claude session sent a message", "세션 메시지"), ("Stop hook feedback", "훅 막음"))
+SECRET_KEYED = re.compile(r"(?i)((?:app[_-]?key|app[_-]?secret|secret|token|password|비밀번호|인증키|앱\s*키|앱키)\s*[:=]\s*)[^\s,·<]{6,}")
+SECRET_FORM = re.compile(r"sk-ant-[A-Za-z0-9_\-]+|AKIA[0-9A-Z]{16}|(?i:bearer)\s+[A-Za-z0-9._\-]{10,}|eyJ[A-Za-z0-9._\-]{20,}")
+LONG_TOKEN = re.compile(r"\b[A-Za-z0-9_\-]{32,}\b")       # 긴 낱말 — 숫자만 · 16진수만(커밋 해시)이면 안 가림
+SKIP_HEADS = ("<local-command", "<command-", "<bash-input>", "<bash-stdout>", "<bash-stderr>", "<system-reminder",
+              "[Request interrupted", "/clear", "/compact")              # 사람 말이 아닌 줄 — 명령 · 명령 입출력 · 시스템 글 · 끊김
+KINDS = (("[자동 깨우기", "깨우기"), ("Another Claude session sent a message", "세션 메시지"), ("<cross-session-message", "세션 메시지"),
+         ("Stop hook feedback", "훅 막음"), ("<task-notification", "작업 알림"), ("<agent-message", "하위 작업자 끝 보고"))
+IMAGE_ONLY = re.compile(r"^\s*\[Image[^\]]*\]\s*$")                    # 그림 자리표만 든 글 조각
 AGENT_TOOLS = ("Agent", "Task")                  # 하위 작업자를 띄우는 도구 — 그 결과 글이 끝 보고
 
 
@@ -41,47 +46,84 @@ def window(day):
     return end - datetime.timedelta(days=1), end
 
 
-def kind_of(text):
-    """사용자 줄의 갈래 — 말씀 · 세션 메시지 · 깨우기 · 훅 막음 · None(뺌)."""
+def kind_of(text, meta=False):
+    """사용자 줄의 갈래 — 말씀 · 세션 메시지 · 깨우기 · 훅 막음 · 작업 알림 · 하위 작업자 끝 보고 · None(뺌) · 메타 줄은 알려진 갈래만."""
+    t = text.lstrip()
+    if t.startswith(SKIP_HEADS) or IMAGE_ONLY.match(t):
+        return None
     for head, kind in KINDS:
-        if text.startswith(head):
+        if t.startswith(head):
             return kind
-    return "말씀"
+    return None if meta else "말씀"
+
+
+def _long(m):
+    w = m.group(0)
+    # 16진수 · 숫자만(커밋 해시 · 기록 이름) · 글자나 숫자 한쪽만(주소 낱말) 이면 그대로 — 글자와 숫자가 섞인 긴 낱말만 가림
+    if re.fullmatch(r"[0-9a-f\-]+", w) or not (re.search(r"[A-Za-z]", w) and re.search(r"[0-9]", w)):
+        return w
+    return "〔가림〕"
 
 
 def mask(text):
-    """열쇠 · 비밀번호 꼴을 가린 글."""
-    return SECRET.sub(lambda m: (m.group(1) or "") + "〔가림〕", text)
+    """열쇠 · 비밀번호 꼴을 가린 글 — 이름 붙은 값 · 알려진 열쇠 꼴 · 긴 낱말(해시 · 숫자 뺌)."""
+    text = SECRET_KEYED.sub(lambda m: m.group(1) + "〔가림〕", text)
+    text = SECRET_FORM.sub("〔가림〕", text)
+    return LONG_TOKEN.sub(_long, text)
 
 
 def _when(r, start, end):
-    """그 줄의 시각이 창 안이면 한국 시각 글 · 아니면 None."""
+    """그 줄의 시각이 창 안이면 (정렬 열쇠, 한국 시각 글) · 아니면 None."""
     try:
         t = datetime.datetime.fromisoformat((r.get("timestamp") or "").replace("Z", "+00:00"))
     except ValueError:
         return None
-    return t.astimezone(KST).strftime("%m-%d %H:%M") if start <= t < end else None
+    return (t.isoformat(), t.astimezone(KST).strftime("%m-%d %H:%M")) if start <= t < end else None
 
 
-def _user_rows(content, tools, hm, at):
-    """사용자 줄에서 뽑을 것 — (시각, 갈래, 글, 자리) 목록."""
+def _block_text(body):
+    if isinstance(body, list):
+        return " ".join(x.get("text", "") for x in body if isinstance(x, dict))
+    return str(body or "")
+
+
+def _user_rows(r, tools):
+    """사용자 줄에서 뽑을 것 — (갈래, 글) 목록 · 압축 요약 · 도구 출력은 뺌(도구 전 훅 막음 · 하위 작업자 끝 보고만 넣음)."""
+    if r.get("isCompactSummary"):
+        return []
+    content, meta = (r.get("message") or {}).get("content"), bool(r.get("isMeta"))
     if isinstance(content, str):
-        k = kind_of(content)
-        return [(hm, k, content, at)] if k else []
+        k = kind_of(content, meta)
+        return [(k, content)] if k else []
     rows = []
     for b in content or []:
         if not isinstance(b, dict):
             continue
-        if b.get("type") == "tool_result" and tools.get(b.get("tool_use_id")) in AGENT_TOOLS:
-            body = b.get("content")
-            if isinstance(body, list):
-                body = " ".join(x.get("text", "") for x in body if isinstance(x, dict))
-            rows.append((hm, "하위 작업자 끝 보고", str(body or ""), at))
+        if b.get("type") == "tool_result":
+            body = _block_text(b.get("content"))
+            if tools.get(b.get("tool_use_id")) in AGENT_TOOLS:
+                rows.append(("하위 작업자 끝 보고", body))
+            elif body.startswith("PreToolUse:") and "hook error" in body[:60]:
+                rows.append(("훅 막음(도구 전)", body))
         elif b.get("type") == "text" and b.get("text", "").strip():
-            k = kind_of(b["text"])
+            k = kind_of(b["text"], meta)
             if k:
-                rows.append((hm, k, b["text"], at))
+                rows.append((k, b["text"]))
     return rows
+
+
+def _attach_rows(r):
+    """덧붙은 줄 — 대기열로 들어온 말 · 메시지(queued_command) · 막는 훅 글(hook_blocking_error)."""
+    a = r.get("attachment") or {}
+    if a.get("type") == "queued_command":
+        text = a.get("prompt") if isinstance(a.get("prompt"), str) else _block_text(a.get("prompt"))
+        k = kind_of(text or "")
+        return [(k, text)] if k else []
+    if a.get("type") == "hook_blocking_error" and a.get("hookName") != "Stop":   # Stop 막음은 「Stop hook feedback」 줄로 이미 셈
+        e = a.get("blockingError")
+        e = e.get("blockingError") if isinstance(e, dict) else e
+        return [("훅 막음(%s)" % (a.get("hookName") or "?"), str(e or ""))]
+    return []
 
 
 def live_names():
@@ -117,18 +159,31 @@ def read_file(path, start, end, out, cnt, names=None):
                 for b in content or []:
                     if isinstance(b, dict) and b.get("type") == "tool_use":
                         tools[b.get("id")] = b.get("name")
-            hm = _when(r, start, end)
-            if not hm:
+            w = _when(r, start, end)
+            if not w:
                 continue
             if r.get("isSidechain"):
                 cnt["뺀 하위 작업자 기록"] += 1
                 continue
-            at = "%s:%d" % (os.path.basename(path)[:8], no)
+            at = "%s:%d" % (sid, no)
             if r.get("type") == "user":
-                rows += _user_rows(content, tools, hm, at)
+                got = _user_rows(r, tools)
+            elif r.get("type") == "attachment":
+                got = _attach_rows(r)
             elif r.get("type") == "assistant":
-                rows += [(hm, "답", b["text"], at) for b in content or []
-                         if isinstance(b, dict) and b.get("type") == "text" and b.get("text", "").strip()]
+                got = [("답", b["text"]) for b in content or [] if isinstance(b, dict) and b.get("type") == "text" and b.get("text", "").strip()]
+            else:
+                got = []
+            rows += [(w[0], no, w[1], k, t, at) for k, t in got]
+    sub = os.path.join(os.path.dirname(path), os.path.basename(path)[:-6], "subagents")
+    for f in glob.glob(os.path.join(sub, "*.jsonl")):          # 하위 작업자 기록은 따로 든 파일 — 셈만
+        with open(f, encoding="utf-8", errors="ignore") as h:
+            for line in h:
+                try:
+                    if _when(json.loads(line), start, end):
+                        cnt["뺀 하위 작업자 기록"] += 1
+                except ValueError:
+                    continue
     if rows:
         out.setdefault(name, []).extend(rows)
 
@@ -147,14 +202,16 @@ def build(day):
                     read_file(f, start, end, out, cnt, names)
             except OSError:
                 bad += 1
-    said = sum(1 for rows in out.values() for r in rows if r[1] == "말씀")
+    said = sum(1 for rows in out.values() for r in rows if r[3] == "말씀")
+    if not out:
+        return None, "창 안 기록 없음 — %s ~ %s" % (start.astimezone(KST).strftime("%m-%d %H:%M"), end.astimezone(KST).strftime("%m-%d %H:%M"))
     last = (end - datetime.timedelta(minutes=1)).astimezone(KST).strftime("%m-%d %H:%M")
     lines = ["# 하루 되짚기 뽑은 판 — %s 아침까지(%s ~ %s)" % (day, start.astimezone(KST).strftime("%m-%d %H:%M"), last), "",
              "뽑은 말씀 %d · 읽은 세션 %d · 못 읽음 %d · 뺀 하위 작업자 기록 %d" % (said, len(out), bad, cnt["뺀 하위 작업자 기록"]), ""]
     for name in sorted(out):
-        rows = sorted(out[name])
-        lines += ["## %s — 말씀 %d · 답 %d" % (name, sum(1 for r in rows if r[1] == "말씀"), sum(1 for r in rows if r[1] == "답")), ""]
-        for hm, kind, text, at in rows:
+        rows = sorted(out[name], key=lambda r: (r[0], r[1]))     # 시각 · 기록 줄 차례 — 대화 차례 그대로
+        lines += ["## %s — 말씀 %d · 답 %d" % (name, sum(1 for r in rows if r[3] == "말씀"), sum(1 for r in rows if r[3] == "답")), ""]
+        for _, _, hm, kind, text, at in rows:
             lines.append("- %s %s 〔%s〕" % (hm, kind, at))
             lines += ["    " + l for l in mask(text).strip().splitlines()]
         lines.append("")
@@ -165,13 +222,26 @@ def build(day):
 def main():
     argv = sys.argv[1:]
     day = datetime.datetime.now(KST).date()
+    known = {"--dry"}
     if "--day" in argv:
-        day = datetime.date.fromisoformat(argv[argv.index("--day") + 1])
+        i = argv.index("--day")
+        try:
+            day = datetime.date.fromisoformat(argv[i + 1])
+        except (IndexError, ValueError):
+            print("못 셈 — --day 뒤에 날짜(YYYY-MM-DD)를 주십시오")
+            return 2
+        argv = argv[:i] + argv[i + 2:]
+    odd = [a for a in argv if a not in known]
+    if odd:
+        print(__doc__)
+        print("모르는 인자 — %s · 아무것도 쓰지 않았습니다" % " ".join(odd))
+        return 2
     text, info = build(day)
     if text is None:
         print("못 셈 — %s" % info)
         return 2
-    print("뽑은 말씀 %(said)d · 읽은 세션 %(sessions)d · 못 읽음 %(bad)d" % info)
+    st, en = window(day)
+    print("창 %s ~ %s · 뽑은 말씀 %d · 읽은 세션 %d · 못 읽음 %d" % (st.astimezone(KST).strftime("%m-%d %H:%M"), en.astimezone(KST).strftime("%m-%d %H:%M"), info["said"], info["sessions"], info["bad"]))
     if "--dry" in argv:
         return 0
     os.makedirs(OUT_DIR, exist_ok=True)
