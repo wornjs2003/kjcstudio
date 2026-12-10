@@ -21,7 +21,7 @@ DEAD_LOG = "hook-dead.log"
 DEAD_MARK = "훅 고장"       # 알림 줄 · 멈춤 글 머리 — 읽는 쪽이 같은 표시로 가른다
 # 엄격 — 켜면 훅 안에서 셈이 죽거나 읽을 파일을 못 읽을 때 지나가지 않고 던져 run 이 멈춤으로 받는다(못 읽어 지나가던 자리 18 · 문안 넷째 표)
 # 새 스위치는 기본 꺼짐 — qa 재생 뒤 켠다 · 시험은 KJC_HOOK_STRICT=on
-STRICT = os.environ.get("KJC_HOOK_STRICT") == "on"
+STRICT = os.environ.get("KJC_HOOK_STRICT", "on") == "on"   # 켬(qa 재생 ffc1ab9 맞음) · 끄려면 KJC_HOOK_STRICT=off
 RETRY_S = 0.3              # 못 읽은 파일을 한 번 다시 읽기 전 쉬는 초 — 훅 시간 한도(5초)보다 훨씬 짧게
 
 
