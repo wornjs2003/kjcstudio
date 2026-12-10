@@ -290,6 +290,11 @@ def 표뒤물음(c, 단때):
     return False
 
 
+def 카드세움(표, 이름):
+    """그 세션 카드 가운데 세운 물음이 있나 — 세운 물음을 답 끝 글로 다시 올리지 않게."""
+    return any(c.get("세움") for c in (표 or {}).get(라벨(이름), []))
+
+
 def 물음들(카드):
     """그 세션이 지금 걸어 둔 물음 전부."""
     return [q for q in (묻는중(c["메모"]) for c in 카드) if q]
@@ -422,11 +427,12 @@ def 마지막답(이름):
             pass
         끝 = "\n".join(t.strip().splitlines()[-6:])
         if cb.box_lines(끝):
-            return ("box", 때)
-        # 줄로 감싼 「답 기다림(HH:MM …) — <물음>」(12-08 14:3x · 그 전 「걸린 물음 … 새로 답하실 것은 없습니다」) — 물음은 살아 있다 · 맨 위 「재권님이 하실 것」 에 넣고 세션 색은 「일 없음」 그대로
+            return ("box", 때, cb.box_lines(끝)[-1].replace(cb.ARROW, "", 1).strip())
+        # 줄로 감싼 「답 기다림(HH:MM …) — <물음>」 — 물음은 살아 있다 · 맨 위 「재권님이 하실 것」 에 넣고 세션 줄도 「답 기다림」
         # (2026-12-08 재권님 「가」 · 작업우선순위 창 — 09:26 「원래대로」 되돌림 뒤 그 끝줄 세션 물음이 숨던 구멍)
-        if cb.HELD_RE.search(끝):
-            return ("held", 때)
+        h = cb.HELD_RE.search(끝)
+        if h:
+            return ("held", 때, 끝[h.start():].split("\n", 1)[0].strip())
         if cb.NONE_RE.search(끝):
             return ("none", 때)
         return ("other", 때)
@@ -487,6 +493,9 @@ def 그리기():
             # 물음은 todo 카드에서도 센다 — 착수 승인을 묻는 카드는 룰상 todo 다(2026-10-14 작업우선순위 실측 · 「업무 흐름」)
             카드 = [c for c in 표.get(라벨(s["이름"]), []) if c["열"] in 도는열 + ("todo",) and not c.get("세움")]
             qs = 물음들(카드)
+            e = 끝들.get(s["이름"])
+            if not qs and not 카드세움(표, s["이름"]) and e and e[0] in ("box", "held") and len(e) > 2 and e[2]:
+                qs = [e[2]]                     # 카드 없이 창에서만 낸 물음 — 답 끝 글 그대로(다섯 갈래 ③)
             if qs and not 묵은(s["이름"]):
                 물음.append((s["이름"], qs))
     if 표 is None:
@@ -562,7 +571,7 @@ def 그리기():
             끝 = 끝들.get(s["이름"])
             다음들0 = [c for c in 전부 if c["열"] == "todo"]
             뒤 = 뒤에진행(다음들0)
-            if 끝 and 끝[0] == "box":
+            if 끝 and 끝[0] in ("box", "held"):    # 줄로 감싼 「답 기다림(…)」 끝줄도 응답 대기 — 다섯 갈래 ②
                 글, 색 = "답 기다림" + (" · " + 끝[1] if 끝[1] else ""), 대기색   # 시각 — 다른 창에서 답하신 뒤 낡은 ▶ 가 보이게(창구)
             elif (끝 and 끝[0] == "other") or (끝 is None and 돌고):
                 글, 색 = "멈춤", 멈춤색
