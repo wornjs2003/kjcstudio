@@ -13,6 +13,7 @@
     python3 tools/seat.py --add-seat "<자리>" "<하는 일>" "<말씀 · 시각>"     자리 만들기(담당 없이) — 작업우선순위만
     python3 tools/seat.py --remove-seat <자리 일부> "<말씀 · 시각>"           자리 지우기 — 작업우선순위만
     python3 tools/seat.py --rename <옛 세션> <새 세션> "<말씀 · 시각>"         세션 이름 바꾸기(모든 자리) — 작업우선순위만
+    KJC_SEAT_CARD="<카드 제목 일부>" 를 앞에 두면 바꾸는 커밋 메시지에 「카드: …」 줄(옮기기 문턱이 담당 카드를 찾음)
     python3 tools/seat.py --table                      플레이북 4장 표를 파일에서 다시 뽑음(작업 트리)
     python3 tools/seat.py --check                      플레이북 4장 표가 파일과 같은가(종료 0 같음 · 1 다름 · 2 못 잼)
 """
@@ -104,7 +105,9 @@ def write_commit(doc, msg):
         lines[i:j] = table(doc)
         open(PLAYBOOK, "w", encoding="utf-8").write("\n".join(lines))
     rel = [os.path.relpath(DATA, ROOT), os.path.relpath(PLAYBOOK, ROOT)]
-    r = subprocess.run(["git", "-C", ROOT, "commit", *rel, "-q", "-m", msg + "\n\n지도: 플레이북 4장 자리 표 함께 고침"], capture_output=True, text=True)
+    card = (os.environ.get("KJC_SEAT_CARD") or "").strip()   # 옮기기 문턱이 담당 카드를 찾게 — 「카드: <제목 일부>」 줄(창구 12-10)
+    tail = "\n\n지도: 플레이북 4장 자리 표 함께 고침" + ("\n카드: %s" % card if card else "")
+    r = subprocess.run(["git", "-C", ROOT, "commit", *rel, "-q", "-m", msg + tail], capture_output=True, text=True)
     if r.returncode:
         print("파일은 고쳤으나 커밋 못 함 — %s" % (r.stderr or r.stdout).strip()[-200:])
         return 1, ""
