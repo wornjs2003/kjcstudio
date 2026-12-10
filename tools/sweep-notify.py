@@ -75,7 +75,10 @@ def abnormal(line):
     if today not in line:
         why.append("오늘 요약 아님 — 점검이 안 돈 날")
     import re
-    # 걸림은 보드 [미배분] 카드로 작업우선순위가 나눔 — 재권님 손이 드는 걸림인지 도구가 못 가려 알림 까닭으로 안 셈(본문에만)
+    # 걸림이 하나라도 있으면 비정상 — 안정화 될 때까지(재권님 「안정화 될때까지 가 로한다」 12-10 16:27 · 장부 답 107) · 「재권님 손」 만으로 좁히는 때는 재권님 말씀
+    g = re.search(r"걸림 (\d+)", line)
+    if g and int(g.group(1)) > 0:
+        why.append("걸림 %s" % g.group(1))
     m = re.search(r"못 잼 (\d+)", line)
     if m and int(m.group(1)) > 0:
         why.append("못 잼 %s" % m.group(1))
