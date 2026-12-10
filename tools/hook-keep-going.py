@@ -186,7 +186,30 @@ def left_cards(bc, doc, who):
     out += today_subs(bc, cards, who)
     seen = {x[1] for x in out}
     out += [("다음 카드 · " + c, n) for c, n in next_cards(bc, doc, who, cards) if n not in seen]
+    if not out:
+        out += team_takes(bc, cards, who)
     return sorted(out, key=lambda x: x[0] != "doing")
+
+
+def team_takes(bc, cards, who):
+    """쉬는 세션이 가져갈 팀 몫 카드 — 담당 「<내 자리>의 쉬는 세션」 · 서버 일 카드 뺌 · 내게 걸린 물음이 있으면 없음(루트 「쉬는 세션이 자기 팀 예정 일을 가져간다」 4번).
+    다른 이어 갈 카드가 하나라도 있으면 부르지 않는다(쉬는 세션만)."""
+    if not hasattr(bc, "TEAM_IDLE"):
+        return []
+    if any(bc.who_of(t) == who and t.get("column") != "done" and bc.open_question(t.get("memo") or "") for t in cards):
+        return []
+    seat, _ = bc.seat_of(who, bc.seat_rows())
+    if not seat:
+        return []
+    out = []
+    for t in cards:
+        m = bc.TEAM_IDLE.match((bc.who_of(t) or "").strip())
+        if not m or t.get("column") not in ("todo", "doing") or m.group(1).strip() != seat:
+            continue
+        if t.get("work") == bc.SERVER_WORK or bc.SERVER_PATH.search(t.get("memo") or ""):
+            continue
+        out.append(("가져갈 팀 일 — `--take`", t.get("text", "")[:50]))
+    return out
 
 
 def judge(text, cb):
