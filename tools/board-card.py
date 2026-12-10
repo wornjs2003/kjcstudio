@@ -1502,7 +1502,7 @@ def work_rules_out(card):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import work_rules
     new = [w for w in work_rules.expand([work]) if w not in work_rules.seen(me)]
-    pts = [w for w in work_rules.pointed() if w not in work_rules.seen(me)]   # 「함께 넣는 업무」 — 시작 글과 같게 자리만(qa 18:03 짚음)
+    pts = [w for w in work_rules.pointed() if w not in work_rules.seen(me) and "함께:" + w not in work_rules.seen(me)]   # 「함께 넣는 업무」 — 시작 글과 같게 자리만(qa 18:03 짚음) · 한 번 알린 것은 「함께:」 표시로(본문 넣기 표시와 따로)
     if work not in (work_rules.standing(me) or []):   # 늘 하는 업무 카드는 종류 셋에 안 맞아 한 줄을 안 찍는다(창구 검토)
         try:
             print(card_line(work, way, tag, memo))
@@ -1512,6 +1512,8 @@ def work_rules_out(card):
         print("[업무 룰 · 함께] %s — 본문은 그 일을 할 때 읽기 도구(Read)로 연다"
               % " · ".join("%s(`.claude/work/%s.md`)" % (w, w) for w in pts))
     if not new:
+        if pts:
+            work_rules.mark(me, ["함께:" + w for w in pts])   # 본문 넣을 것이 없어도 「함께」 줄은 본 것으로
         return
     pages, used, rest = [], 0, []
     for w in new:
@@ -1525,7 +1527,7 @@ def work_rules_out(card):
     if rest:
         print("[업무 룰 · 넘침] %s — 출력이 길어 본문은 안 찍음 · 읽기 도구(Read)로 연다" % " · ".join("`.claude/work/%s.md`" % w for w in rest))
     new = [w for w in new if w not in rest]
-    work_rules.mark(me, new)
+    work_rules.mark(me, new + ["함께:" + w for w in pts])   # 「함께」 줄도 한 번만 — 부를 때마다 찍던 것(qa 재생 12-10 · 작업우선순위 창 41 번) · 본문 표시와 따로라 뒤에 그 업무 카드면 본문이 실림
     work_rules.log("카드 도구 넣음 %s — %s" % (me, work))
 
 

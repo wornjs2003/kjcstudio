@@ -76,10 +76,21 @@ def sections(text):
     return out
 
 
-def changed(cwd, base, path):
+def old_text(cwd, base, path, seen_blob=None):
+    """견줄 옛 글 — 이 세션에 앞서 보여 준 main 판(seen_blob)이 있으면 그것 · 없으면 갈림점 판 · 둘 다 없으면 빈 글.
+    앞서 보여 준 판과 견줘야 main 이 또 바뀌었을 때 본 줄을 다시 안 넣는다(qa 재생 12-10 — 개발1 두 번 줄 48 중 41)."""
+    if seen_blob:
+        t = git(cwd, "cat-file", "-p", seen_blob)
+        if t:
+            return t
+    return git(cwd, "show", "%s:%s" % (base, path)) if blob(cwd, base, path) else ""
+
+
+def changed(cwd, base, path, seen_blob=None):
     """main 쪽에서 바뀐 · 새 절(본문), 지워진 절 제목. 빈 줄만 달라진 절 · 빈 머리는 뺀다(qa 시험 11-09)."""
     new = sections(git(cwd, "show", "main:" + path))
-    old = sections(git(cwd, "show", "%s:%s" % (base, path))) if blob(cwd, base, path) else {}
+    ot = old_text(cwd, base, path, seen_blob)
+    old = sections(ot) if ot else {}
     diff = [(t, b) for t, b in new.items() if b.strip() and (old.get(t) or "").strip() != b.strip()]
     gone = [t for t in old if t not in new]
     return diff, gone
@@ -120,8 +131,9 @@ def build(cwd, sid, event):
             "이것을 따르고(+ 줄이 지금 룰), 룰 문구를 옮겨 적을 때는 `git show main:<파일>` 에서 뽑으십시오. 받기(merge staging)는 그대로 하십시오." % behind)
     parts, titles = [], []
     for p, mb in todo:
-        diff, gone = changed(cwd, base, p)
-        old_secs = sections(git(cwd, "show", "%s:%s" % (base, p))) if blob(cwd, base, p) else {}
+        diff, gone = changed(cwd, base, p, shown.get(p))
+        ot = old_text(cwd, base, p, shown.get(p))
+        old_secs = sections(ot) if ot else {}
         for t, b in diff:
             if t in old_secs:              # 바뀐 절 — 바뀐 줄과 앞뒤 두 줄만(+ 새 줄 · - 지운 줄)
                 hunk = [l for l in difflib.unified_diff(old_secs[t].splitlines(), b.splitlines(), lineterm="", n=2)
