@@ -162,9 +162,22 @@ def dead(name, err, event):
     return 0
 
 
+STAY_HERE = ("hook-link-path.py",)   # 이 폴더의 temp 파일을 보는 훅 — 세션 폴더 판 그대로 돈다
+
+
+def _default_copy():
+    """부른 훅 파일(hook-*.py)이면 그 자리 — 개발 폴더 판으로 바꿔 돌 대상 · 아니면 None."""
+    f = os.path.abspath(sys.argv[0]) if sys.argv and sys.argv[0] else ""
+    b = os.path.basename(f)
+    return f if b.startswith("hook-") and b.endswith(".py") and b not in STAY_HERE else None
+
+
 def run(main, name, main_copy=None):
     """훅 main 을 부른다 — 표준 입력을 한 번 읽어 main 에 그대로 넘기고, 잡히지 않은 오류면 dead.
-    main_copy(훅의 __file__)를 주면 입력을 읽기 전에 개발 폴더 판으로 바꿔 돈다 — 읽은 뒤에 바꾸면 새 판이 빈 입력을 받는다."""
+    입력을 읽기 전에 개발 폴더 판으로 바꿔 돈다(세션 폴더가 뒤처져도 고친 훅이 걸리게) — 읽은 뒤에 바꾸면 새 판이 빈 입력을 받는다.
+    main_copy 를 안 주면 부른 훅 파일로 정함 · False 면 안 바꿈 · STAY_HERE 훅은 안 바꿈."""
+    if main_copy is None:
+        main_copy = _default_copy()
     if main_copy:
         try:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

@@ -7,8 +7,8 @@
 재권님 화면에 같은 이야기가 두 번 보였다(12-08 막힌 20번 중 한국어 12 · 거의 다 중간 안내). 글은 이미 화면에 나갔으므로
 보이기 전에 막을 수는 없다 — 대신 **첫 영어 줄에서 바로 알려 뒤 안내를 한국어로 쓰게 하고, 잡은 줄은 답 끝 훅이 다시 안 센다.**
 
-    look(기본)  알리기만(additionalContext — 세션에 닿는다 · 도구는 그대로 돈다) · 잡은 줄을 logs/korean-early.json 에 적음
-    block      그 도구 호출을 한 번 막고 「다시 쓰지 말고 이 도구를 그대로 다시 부르고 다음 안내부터 한국어」 — 같은 글은 한 번만 막는다
+    look       알리기만(additionalContext — 세션에 닿는다 · 도구는 그대로 돈다) · 잡은 줄을 logs/korean-early.json 에 적음
+    block(기본) 그 도구 호출을 한 번 막고 「다시 쓰지 말고 이 도구를 그대로 다시 부르고 다음 안내부터 한국어」 — 같은 글은 한 번만 막는다
 
 셈은 hook-korean.py 의 judge() 를 가져다 쓴다(두 벌 안 둠). 세는 것은 호출 앞의 세션 글뿐이다 — 도구 입력(세션 간 메시지 본문 · 명령)은 안 센다. 못 읽으면 조용히 지나간다(막지 않는다).
 """
@@ -24,7 +24,7 @@ import hook_guard  # noqa: E402 — 엄격 스위치 · 파일 다시 읽기(훅
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-MODE = os.environ.get("KJC_KOREAN_EARLY", "look")
+MODE = os.environ.get("KJC_KOREAN_EARLY", "block")   # 기본은 한 번 막기 — 알리기만으로는 하루 잡힌 수가 안 줆
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEEN = os.path.join(os.path.dirname(HERE), "logs", "korean-early.json")
 KEEP_SEC = 2 * 24 * 3600          # 잡은 줄 기록을 들고 있는 시간 — 답 끝 훅이 같은 턴 안에서만 대 보면 되므로 넉넉히

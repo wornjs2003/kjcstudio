@@ -6,6 +6,8 @@
 하는 것   그 세션 창이 쉬는 중 · 재권님이 보는 창이 아님 · 입력 칸이 빔 · 깨우기 줄 뒤로 기록이 안 늘었을 때만
           herdr 로 WAKE_MARK 로 시작하는 한 줄을 넣는다
 남기는 것 logs/wake.log 에 넣음 · 기다림 · 그만둠과 그 까닭 · logs/wake-state.json 에 읽은 자리 · 기다리는 줄 · 마지막으로 돈 시각
+덧 일(KJC_WAKE=send 일 때만) — 1분마다 기록기 한 줄(logs/load/<날짜>.log · 부하 · 스왑 · 처리 장치 큰 셋) · 07:10 뒤 그날 한 번 매일 점검 → 점검 알림을 띄움
+          (새 주기 작업 등록 없이 이 바퀴에 얹음)
 
 세션 안에서 돌지 않는 까닭 — 깨울 쪽이 세션이면 그 세션이 멈췄을 때 아무도 안 깨운다(작업우선순위 자기 /clear).
 `KJC_WAKE=send` 일 때만 넣는다 · 그 밖은 넣을 것을 기록에만 적는다(기본 · 시험).
@@ -39,6 +41,7 @@ NOW_S = 30                          # --now 가 그 세션 줄을 보는 길이(
 NOW_STEP = 2                        # --now 가 처음 기다림 · 다시 보는 간격(초)
 TODAY_EVERY_MIN = 15                # 오늘 우선 표가 있으면 이 간격으로 작업우선순위를 깨워 상시 체크(분) — 짐작 값 · 재권님께 다음에 여쭘(룰북 일하는 방식 「오늘 우선」)
 TODAY_WHO = seat_names.seat_who("총관리", ("작업우선순위",))   # 담당 파일 못 읽으면 옛 이름
+NO_WAKE = seat_names.seat_all("참모", ("토론",))   # 카드를 안 쓰는 대화 자리 — 비움 · 압축 뒤 깨우지 않음(토론 카드 줄은 작업우선순위가 대신 씀) · 담당 파일 못 읽으면 옛 이름
 ALIVE_S = 180                       # 마지막으로 돈 뒤 이만큼 안이면 「돌고 있다」(초) — 빈 창 알림 훅이 깨우기 줄을 넘길지 가른다
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOGS = os.environ.get("KJC_WAKE_LOGDIR") or os.path.join(os.path.dirname(HERE), "logs")
@@ -201,6 +204,8 @@ def step(p, panes, send, now=False):
     """기다리는 줄 하나를 본다 — 「끝」 이면 목록에서 뺀다 · 「기다림」 이면 남긴다.
     now — /clear 직후 판: 기록 시각 대신 「조용해진 뒤 다시 바빠졌나」 로 움직였는지 가른다
     (/clear 직후에는 시작 훅 글이 기록에 붙어 고친 시각이 늘어 「움직였음」 으로 잘못 읽힌다)."""
+    if p.get("name") in NO_WAKE:
+        return "끝", "안 깨움 — 카드를 안 쓰는 대화 자리"
     age_min = (time.time() - time.mktime(time.strptime(p["at"], "%Y-%m-%d %H:%M"))) / 60
     if age_min > GIVEUP_MIN:
         return "끝", "그만둠 — %d분 넘게 못 넣음" % GIVEUP_MIN
@@ -321,6 +326,15 @@ def run_once(send, only=None):
         limit_wake(state, panes, send)
     except Exception as e:
         log("한도 깨우기 못 셈 %s" % type(e).__name__)
+    if send:
+        try:
+            record_load()
+        except Exception as e:
+            log("기록기 못 씀 %s" % type(e).__name__)
+        try:
+            sweep_daily(state)
+        except Exception as e:
+            log("매일 점검 못 부름 %s" % type(e).__name__)
     state["ran"] = time.time()
     jsave(STATE, state)
     return 0
@@ -393,6 +407,47 @@ def morning_wake(state, panes, send):
     if ok:
         state["morning_day"] = day                # 넣은 뒤에만 적는다 — 실패하면 다음 바퀴에 다시
     log("아침 되짚기 — %s" % ("넣음" if ok else "넣기 실패(herdr) — 다음 바퀴에 다시"))
+
+
+SWEEP_AT = (7, 10)                  # 매일 점검을 부르는 시각 — 이 뒤 첫 바퀴에 그날 한 번(아침 되짚기 뽑기 07:00 뒤 · 룰북 「아침 되짚기」 6번 차례)
+LOAD_DIR = os.path.join(LOGS, "load")   # 기록기 — 날짜마다 한 파일 · 1분 한 줄
+
+
+def sweep_daily(state):
+    """07:10 이 지나면 그날 한 번 매일 점검(tools/daily-sweep.py · 훅 매일 쌍이 그 안)을 따로 띄우고 끝나면 점검 알림(tools/sweep-notify.py · 스위치가 켜져야 보냄)을 잇는다 —
+    기다리지 않음(1분 바퀴가 밀리지 않게) · 출력은 logs/daily-sweep.out."""
+    import subprocess
+    now = time.localtime()
+    day = time.strftime("%Y-%m-%d", now)
+    if state.get("sweep_day") == day or (now.tm_hour, now.tm_min) < SWEEP_AT:
+        return
+    root = os.path.dirname(HERE)
+    with open(os.path.join(LOGS, "daily-sweep.out"), "a", encoding="utf-8") as out:
+        chain = "import subprocess, sys\nfor t in %r:\n    subprocess.run([sys.executable, '-u', t])" % ([os.path.join(HERE, "daily-sweep.py"), os.path.join(HERE, "sweep-notify.py")],)
+        subprocess.Popen([sys.executable, "-c", chain], cwd=root, stdout=out, stderr=out,
+                         stdin=subprocess.DEVNULL, start_new_session=True)
+    state["sweep_day"] = day
+    log("매일 점검 — 띄움")
+
+
+def _run(cmd):
+    import subprocess
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=10).stdout
+
+
+def record_load():
+    """기록기 한 줄 — 시각 · 부하(1 · 5 · 15분) · 스왑 쓴 양 · 처리 장치를 많이 쓰는 셋(이름 · 처리 % · 메모리 MB). 「순간 느려짐」 까닭을 뒤에 찾으려고."""
+    l1, l5, l15 = os.getloadavg()
+    m = re.search(r"used = ([\d.]+)M", _run(["/usr/sbin/sysctl", "vm.swapusage"]))
+    swap = "%sM" % m.group(1) if m else "못 읽음"
+    top = []
+    for line in _run(["/bin/ps", "-Ao", "pcpu=,rss=,comm=", "-r"]).splitlines()[:3]:
+        f = line.split(None, 2)
+        if len(f) == 3:
+            top.append("%s %s%% %dMB" % (os.path.basename(f[2])[:24], f[0], int(f[1]) // 1024))
+    os.makedirs(LOAD_DIR, exist_ok=True)
+    with open(os.path.join(LOAD_DIR, time.strftime("%Y-%m-%d") + ".log"), "a", encoding="utf-8") as f:
+        f.write("%s\t부하 %.2f %.2f %.2f\t스왑 %s\t%s\n" % (time.strftime("%H:%M"), l1, l5, l15, swap, " · ".join(top)))
 
 
 LIMIT = re.compile(r"hit your .{0,40}limit", re.I)

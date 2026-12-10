@@ -135,7 +135,7 @@
           },
           {
             "type": "command",
-            "command": "KJC_KOREAN_EARLY=look sh \"$(git rev-parse --show-toplevel)/.claude/run-py.sh\" \"$(git rev-parse --show-toplevel)/tools/hook-korean-early.py\""
+            "command": "KJC_KOREAN_EARLY=block sh \"$(git rev-parse --show-toplevel)/.claude/run-py.sh\" \"$(git rev-parse --show-toplevel)/tools/hook-korean-early.py\""
           }
         ]
       },

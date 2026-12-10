@@ -324,15 +324,15 @@ def check_tag(tag):
 
 def who_of(t):
     """카드 담당 — 칸이 먼저, 없으면 제목 대괄호."""
-    w = (t.get("who") or "").strip()
+    w = own_label(t.get("who") or "")          # 긴 꼴(주식페이지_개발1)과 짧은 꼴(개발1)을 한 라벨로 — 라벨 규칙 한 곳(own_label)
     m = LABELS.match(t.get("text", ""))
     if w:
-        if m and m.group(2).strip() != w:
+        if m and own_label(m.group(2)) != w:
             # 보드 화면에서 제목을 손으로 고치면 칸이 낡는다 — 옮기는 동안 「담당이 두 곳」 (qa 2026-10-03)
             print("  ⚠ 담당이 칸 [%s] 과 제목 [%s] 으로 갈렸다 — 칸으로 셉니다. 맞추려면 --assign: %s"
                   % (w, m.group(2).strip(), t.get("text", "")[:50]), file=sys.stderr)
         return w
-    return m.group(2).strip() if m else ""
+    return own_label(m.group(2)) if m else ""
 
 
 def mine(doc, label):
@@ -1157,7 +1157,7 @@ def main(argv):
         if "--assign" in argv:
             # 만들며 담당을 주면 「[갈래] [담당] 무엇」 꼴로 바꿔 넘긴다 — 전에는 말없이 버리고 그 이름이 메모 줄로 들어갔다(qa · 작업우선순위 12-10)
             i = argv.index("--assign")
-            who = (argv[i + 1] if i + 1 < len(argv) and not argv[i + 1].startswith("--") else "").strip()
+            who = own_label(argv[i + 1] if i + 1 < len(argv) and not argv[i + 1].startswith("--") else "")   # 적을 때도 라벨 꼴 하나로
             if not who:
                 sys.exit("--new 와 함께 쓰는 --assign 에는 담당을 주십시오 — `--assign <담당>`")
             argv = argv[:i] + argv[i + 2:]
@@ -1254,7 +1254,7 @@ def main(argv):
         if x == "--title":
             title = argv[i + 1] if i + 1 < len(argv) else ""
         if x == "--assign":
-            assign = argv[i + 1] if i + 1 < len(argv) and not argv[i + 1].startswith("--") else ""
+            assign = own_label(argv[i + 1]) if i + 1 < len(argv) and not argv[i + 1].startswith("--") else ""
         if x == "--todo":
             column = "todo"             # 받기만 하고 착수 전으로 내린다
         if x == "--done" and i + 1 < len(argv) and not argv[i + 1].startswith("--"):
