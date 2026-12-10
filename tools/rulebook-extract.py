@@ -500,6 +500,19 @@ PICTURE_DIR = os.path.join(ROOT, "docs", "그림")
 PICTURE_PAGES = (("모바일", "모바일-보기.html"), ("데스크탑", "보기.html"))   # 그리기 도구가 docs/그림/<이름>/ 에 내는 고정 이름 — 모바일 먼저
 
 
+def picture_stale(data_path):
+    """그 그림이 지금 룰보다 낡았나 — 그림 룰 대조 도구(tools/rule-picture.py)에 묻는다 · 낡음 True · 같음 False · 못 잼 None."""
+    import subprocess
+    try:
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "rule-picture.py"), data_path],
+                           capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if r.returncode == 2:
+        return None
+    return r.returncode == 1 and "낡음" in r.stdout
+
+
 def attach_pictures(sections, docs=None):
     """룰을 그린 그림 — docs/그림/<이름>.json 의 「절」 칸이 가리키는 절에 두 폭 보기 주소를 단다(기둥 절이면 docs[이름].pictures · 아니면 sections[id].pictures).
     두 보기 파일이 다 있고 제목 앞머리로 맞는 절이 하나일 때만 단다 · 「절」 칸이 없는 그림은 절에 딸리지 않은 그림이라 건너뛴다 ·
@@ -533,8 +546,12 @@ def attach_pictures(sections, docs=None):
         if len(hit) != 1:
             miss.append("%s — 절 「%s」 %s" % (stem, want, "못 찾음" if not hit else "에 맞는 절 %d — 더 길게 적어 하나로" % len(hit)))
             continue
+        stale = picture_stale(os.path.join(PICTURE_DIR, f))
+        if stale is None:
+            miss.append("%s — 낡음 못 잼" % stem)
         for s in hit:
-            s["pictures"] = [{"폭": w, "주소": "/docs/그림/%s/%s" % (stem, p)} for w, p in pages]
+            s["pictures"] = [dict({"폭": w, "주소": "/docs/그림/%s/%s" % (stem, p)}, **({"낡음": "다시 그리는 중"} if stale else {}))
+                             for w, p in pages]
     return " · ".join(miss) or None
 
 
