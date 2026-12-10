@@ -543,6 +543,9 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
                 sys.exit("이 카드에 답 안 받은 물음이 있습니다 — 「%s」. 답을 먼저 --answer 로 적거나, 물음을 하나로 합쳐 주십시오" % opened[:60])
         if line:
             t["memo"] = (t.get("memo") or "").rstrip() + "\n  %s %s" % (now(), line)
+            for g in last_commit_blocks(t.get("memo") or "", line):
+                t["memo"] = t["memo"].rstrip() + "\n  %s %s" % (now(), g)
+                print("알림: 「마지막 커밋」 해시의 통과 줄이 덜 차 걸림으로 적었습니다 — %s" % g)
         if sub:
             t.setdefault("subs", []).append({"id": "s%d" % int(time.time() * 1000), "done": False, "text": sub})
         if done:
@@ -561,6 +564,44 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
     if "hint" in moved:
         print("  " + moved["hint"])
     return moved.get("card")
+
+
+LAST_COMMIT = re.compile(r"마지막 커밋 ([0-9a-f]{7,40})")
+PASS_LINE = re.compile(r"검수 통과\((?P<who>[^)]+)\) (?P<h>[0-9a-f]{7,40}) — (?P<rest>.*)")
+FULLNESS = re.compile(r"전체 (\d+) 중 (\d+) 채움")
+NOT_MEASURED = re.compile(r"못 잼 ([1-9]\d*)")
+
+
+def last_commit_blocks(memo, line):
+    """「마지막 커밋 <해시>」 줄이 있는 해시의 통과 줄이 덜 찼으면(전체 N 중 M 채움 · M<N 또는 못 잼 1 이상) 걸림 줄을 낸다.
+    새 줄이 통과 줄이면 그 줄만 · 새 줄이 「마지막 커밋」 줄이면 그 해시의 앞 통과 줄을 다시 센다(룰북 디자인일흐름 「검수 보완」 7번).
+    중간 커밋(마지막 커밋 줄 없음)은 덜 참만으로 걸지 않는다. 이미 같은 해시 걸림 줄이 그 뒤에 있으면 다시 안 적는다."""
+    lasts = set(LAST_COMMIT.findall(memo))
+    if not lasts:
+        return []
+    cands = []
+    m = PASS_LINE.search(line)
+    if m:
+        cands = [m]
+    elif LAST_COMMIT.search(line):
+        h = LAST_COMMIT.search(line).group(1)
+        cands = [x for x in PASS_LINE.finditer(memo) if x.group("h").startswith(h) or h.startswith(x.group("h"))]
+    out = []
+    for c in cands:
+        h = c.group("h")
+        if not any(h.startswith(l) or l.startswith(h) for l in lasts):
+            continue
+        f = FULLNESS.search(c.group("rest"))
+        short = f and int(f.group(2)) < int(f.group(1))
+        nm = NOT_MEASURED.search(c.group("rest"))
+        if not (short or nm):
+            continue
+        if re.search(r"검수 걸림\([^)]+\) %s — 「검수 보완」 7번" % re.escape(h), memo.split(c.group(0))[-1]):
+            continue
+        why = (f.group(0) if short else "") + (" · " if short and nm else "") + (nm.group(0) if nm else "")
+        # 걸림 줄은 통과 줄을 낸 검수자 이름으로 — 옮기기 문턱(deploy-gate VERDICT)이 「검수 걸림(qa|개념정의)」 꼴만 센다
+        out.append("검수 걸림(%s) %s — 「검수 보완」 7번 마지막 커밋인데 끝의 정의 덜 참(%s · 그 통과 줄을 도구가 걸림으로)" % (c.group("who"), h, why))
+    return out
 
 
 NO_WORK = "없음"            # 업무를 못 고르는 카드(메모 · 홀딩 · 운영) — 칸에 안 넣고 메모에 「업무 없음」 한 줄
@@ -962,7 +1003,7 @@ def main(argv):
             line = head + v
             if flag == "--measuring":       # 재는 세션 이름을 줄에 — 남의 카드에 적어도 알릴 곳이 갈린다(qa 11-23)
                 line += " · 재는 세션 %s" % (label_of(session_name()) or "모름")
-    if line and re.match(r"\s*검수 걸림\(막음\)", line) and not re.search(r"「[^」]+」|끝의 정의[^·]*\d+\s*(번|줄)|〔", line):
+    if line and re.match(r"\s*검수 걸림\((막음|qa|개념정의)\)", line) and not re.search(r"「[^」]+」|끝의 정의[^·]*\d+\s*(번|줄)|〔", line):
         # 막음 걸림 줄은 끝의 정의 줄 번호나 룰 절 이름(「…」)을 가리킨다 — 못 가리키면 「덧」(룰북 디자인일흐름 「검수 보완」 8번)
         sys.exit("검수 걸림(막음) 줄에는 가리킴이 있어야 합니다 — 룰 절 이름 「…」 이나 「끝의 정의 N번」 · 못 가리키면 막음이 아니라 「덧 — …」 으로 적습니다")
     if line and re.search(r"(묻는 중|답):", line) and not ASK_HEAD.match(line):
