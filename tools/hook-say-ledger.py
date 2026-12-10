@@ -49,75 +49,129 @@ def pending_path():
 FLUSH_BUDGET_S = 6.0       # 한 번 훅에서 장부에 넣는 데 쓰는 초 전부 — 훅 시간 한도(10초) 안 · 넘으면 남은 줄은 대기에 둔다
 
 
+LOCK_WAIT_S = 3.0          # 잠금을 기다리는 초 — 넘으면 이번엔 넣지 않고 대기에 둠(쥔 쪽이 멈춰도 훅이 시간 한도에 안 죽게)
+
+
 def _locked(fn):
-    """대기 파일 잠금(옆 .lock 파일 flock) 안에서 fn() — 두 창이 동시에 돌아도 줄이 두 번 들어가거나 사라지지 않게."""
+    """대기 파일 잠금(옆 .lock 파일 flock) 안에서 fn(대기 경로) — 못 잡으면 OSError."""
     import fcntl
     p = pending_path()
     os.makedirs(os.path.dirname(p), exist_ok=True)
     with open(p + ".lock", "a") as lk:
-        fcntl.flock(lk, fcntl.LOCK_EX)
+        t0 = time.time()
+        while True:
+            try:
+                fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.time() - t0 > LOCK_WAIT_S:
+                    raise OSError("잠금 기다림 넘음")
+                time.sleep(0.05)
         try:
             return fn(p)
         finally:
             fcntl.flock(lk, fcntl.LOCK_UN)
 
 
-def keep_pending(rec):
-    """말씀 한 줄을 대기 파일 끝에 — 잠금 안에서 · 쓰기도 못 하면 False."""
-    def put(p):
-        with open(p, "a", encoding="utf-8") as f:
-            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-        return True
+def _append(path, recs):
+    with open(path, "a", encoding="utf-8") as f:
+        f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in recs)
+
+
+def _read(path):
+    """줄마다 읽음 — 깨진 줄은 건너뛰고 기록 · 없으면 빈 목록."""
+    out = []
     try:
-        return _locked(put)
+        lines = open(path, encoding="utf-8").read().splitlines()
+    except OSError:
+        return out
+    for l in lines:
+        if l.strip():
+            try:
+                out.append(json.loads(l))
+            except ValueError:
+                log("대기 줄 깨짐 — 건너뜀 · %s" % l[:60])
+    return out
+
+
+def _alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True
+
+
+def keep_pending(rec):
+    """말씀 한 줄을 대기 파일 끝에 — 잠금 안에서 · 못 하면 False."""
+    try:
+        return _locked(lambda p: (_append(p, [rec]), True)[1])
     except OSError:
         return False
 
 
 def _take():
-    """대기 줄을 잠금 안에서 가져가고 파일을 비운다 — 깨진 줄은 건너뛰고 기록 · (가져간 줄 목록)."""
+    """잠금 안에서 ① 죽은 훅이 가져갔다 남긴 「.taking.<pid>」 를 대기로 되살리고 ② 대기 줄을 내 「.taking.<pid>」 로 옮긴다 · (가져간 줄, 그 파일)."""
+    import glob as _glob
+
     def take(p):
-        try:
-            lines = open(p, encoding="utf-8").read().splitlines()
-        except OSError:
-            return []
-        open(p, "w").close()
-        out = []
-        for l in lines:
-            if not l.strip():
-                continue
+        for f in _glob.glob(p + ".taking.*"):
             try:
-                out.append(json.loads(l))
+                pid = int(f.rsplit(".", 1)[1])
             except ValueError:
-                log("대기 줄 깨짐 — 건너뜀 · %s" % l[:60])
-        return out
+                continue
+            if not _alive(pid):
+                _append(p, _read(f))
+                os.remove(f)
+                log("죽은 훅이 가져간 줄을 되살림 · %s" % os.path.basename(f))
+        mine = "%s.taking.%d" % (p, os.getpid())
+        if os.path.exists(p):
+            os.replace(p, mine)                    # 옮겨 둠 — 넣는 도중 죽어도 다음 훅이 되살린다
+        return _read(mine), mine
     try:
         return _locked(take)
     except OSError:
-        return []
+        return [], None
 
 
 def flush_pending(bc, budget=FLUSH_BUDGET_S):
-    """대기 줄을 가져가 장부에 차례로 넣는다 — 시간 한도 안에서 · 못 넣은 줄과 남은 줄은 대기에 되돌린다 · (넣은 줄 목록, 마지막 까닭)."""
+    """대기 줄을 가져가 장부에 차례로 넣는다 — 넣은 줄은 내 가져간 파일에서 지우고 · 끝에 남은 줄은 대기로 되돌린다 · (넣은 줄 목록, 마지막 까닭)."""
     t0, put, why = time.time(), [], None
-    recs = _take()
-    for i, r in enumerate(recs):
+    recs, mine = _take()
+    left = list(recs)
+    for r in recs:
         if time.time() - t0 > budget:
             why = why or "시간 한도"
-            for rest in recs[i:]:
-                keep_pending(rest)
             break
-        late = r.get("late")
         try:
+            late = r.get("at") != time.strftime("%m-%d %H:%M")      # 다른 분에 받은 말씀만 「늦게 넣음」 꼬리
             text = "%s (%s 못 쓴 말씀 — 늦게 넣음)" % (r["text"], r["at"]) if late else r["text"]
             got = bc.cmd_say(text, r.get("window") or "?", kind=r.get("kind") or "말씀", note=r.get("note") or "")
             log("%s%s %d · %s" % ("늦게 넣음 " if late else "", r.get("kind"), got.get("n", 0), r["text"][:40]))
             put.append(r)
+            left.remove(r)
+            if mine:
+                with open(mine + ".tmp", "w", encoding="utf-8") as f:
+                    f.writelines(json.dumps(x, ensure_ascii=False) + "\n" for x in left)
+                os.replace(mine + ".tmp", mine)
         except (Exception, SystemExit) as e:
             why = "보드 못 읽음 — %s" % e if type(e).__name__ == "Unseen" else (str(e) if isinstance(e, SystemExit) else type(e).__name__)
-            r["late"] = True                      # 다음에 넣을 때는 「늦게 넣음」 꼬리
-            keep_pending(r)
+            break
+    if mine:
+        try:
+            _locked(lambda p: (_append(p, left), os.path.exists(mine) and os.remove(mine)))
+        except OSError:
+            pass                                   # 잠금을 못 잡으면 가져간 파일이 남는다 — 다음 훅이 되살린다(우리 pid 가 죽은 뒤)
     return put, why
+
+
+def still_waiting(rid):
+    """그 말씀이 아직 대기나 가져간 파일에 있나 — 다른 창이 대신 넣었으면 False."""
+    import glob as _glob
+    p = pending_path()
+    return any(r.get("id") == rid for f in [p] + _glob.glob(p + ".taking.*") for r in _read(f))
 
 
 def log(msg):
@@ -225,7 +279,7 @@ def main():
             time.sleep(RETRY_S)                    # 한 번 다시 — 남은 시간 안에서만
             more, why = flush_pending(bc, budget=max(0.0, FLUSH_BUDGET_S - RETRY_S - 1.0))
             put += more
-        if not any(r.get("id") == rec["id"] for r in put):
+        if not any(r.get("id") == rec["id"] for r in put) and still_waiting(rec["id"]):   # 다른 창이 대신 넣었으면 알리지 않음
             log("못 씀 — %s · 대기 파일에 남김" % (why or "?"))
             print("[말씀 장부 못 씀 — %s] 이 말씀을 보드 장부에 못 적었습니다. 대기 파일에 남겨 다음 훅이 장부에 넣습니다. 카드에 적는 일은 그대로 하십시오(룰북 일하는 방식 「말씀 장부」)" % (why or "?"))
             return 0
