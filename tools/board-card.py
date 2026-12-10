@@ -1768,9 +1768,28 @@ def short_item(text):
     return (cut[:sp] if sp > ITEM_MAX // 2 else cut).rstrip(" ·") + "…"   # 낱말 가운데서 안 끊게 띄어쓰기 자리에서
 
 
+MAIN_BRANCH = "service"     # 메인 자리 가지 — 루트 「무엇이 어디에 있나」 표
+
+
+def main_moved(memo):
+    """메인 옮김 한 줄 — 카드 메모의 「커밋 <해시>」 가 메인 가지에 들었나 · 개발 서버(main)에만 있는 커밋 수. 못 읽으면 「못 셈」."""
+    import subprocess
+    git = lambda *a: subprocess.run(["git"] + list(a), capture_output=True, text=True, timeout=5)
+    try:
+        if git("rev-parse", "--verify", "-q", MAIN_BRANCH).returncode:
+            return "메인 옮김 못 셈 — 이 폴더에 %s 가지 없음" % MAIN_BRANCH
+        gap = git("rev-list", "--count", "%s..main" % MAIN_BRANCH).stdout.strip() or "못 셈"
+        hs = list(dict.fromkeys(re.findall(r"커밋 ([0-9a-f]{7,40})", memo or "")))
+        out = [h for h in hs if git("merge-base", "--is-ancestor", h, MAIN_BRANCH).returncode]
+    except (OSError, subprocess.SubprocessError) as e:
+        return "메인 옮김 못 셈 — %s" % type(e).__name__
+    return ("메인 옮김 — 이 카드 커밋 %d 중 %d 메인에 듦%s · 개발 서버에만 있는 커밋 %s(하위 줄마다는 커밋이 안 적혀 못 셈)"
+            % (len(hs), len(hs) - len(out), (" · 메인 밖: " + " ".join(out[:8]) + (" …" if len(out) > 8 else "")) if out else "", gap))
+
+
 def today_table(t, doc=None):
     """진행사항 표 — 업무 배분 「진행사항은 상태 넷 한 표로 드린다」 꼴(첫 줄 수 · 한 표 · 쉬는 세션 · 재권님 손). 카드 하위 항목에서 뽑는다.
-    서비스에 닿는 일의 메인 옮김 여부는 하위 칸에 없어 못 센다 — 표 아래에 그렇게 적는다."""
+    메인 옮김은 하위 칸에 커밋이 없어 카드 메모 커밋으로 센다(main_moved)."""
     doc = doc if doc is not None else read()[0]
     subs = t.get("subs") or []
     seats = seat_rows()
@@ -1805,7 +1824,8 @@ def today_table(t, doc=None):
     idle = [lab for r in seats for lab in [label_of(x) or x for x in (r.get("세션") or [])] if lab not in busy]
     out += ["", "**쉬는 세션**: %s" % (" · ".join(idle) if seats else "못 셈 — 담당 파일을 못 읽음"),
             "**✋ 재권님 손**: %s" % (" · ".join(hands) if hands else "없음"),
-            "", "- 「다음 / 기다리는 것」 칸은 카드에서 못 뽑아 「—」 — 드리는 세션이 채움 · 서비스에 닿는 일의 메인 옮김은 하위 칸에 없어 못 셈(완료는 검증 끝까지)"]
+            "**%s**" % main_moved(t.get("memo") or ""),
+            "", "- 「다음 / 기다리는 것」 칸은 카드에서 못 뽑아 「—」 — 드리는 세션이 채움 · 완료는 검증 끝까지"]
     return "\n".join(out)
 
 
