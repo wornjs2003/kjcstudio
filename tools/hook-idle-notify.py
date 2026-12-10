@@ -140,13 +140,14 @@ def writer(data, me):
     jsave(STATE, state)
 
 
-def new_lines(path, key):
-    """기록 파일에서 지난번 읽은 뒤 더해진 오늘 줄(날짜 뗌) — 어디까지 읽었나는 READ 의 key 칸. 파일이 없으면 빈 목록."""
+def new_lines(path, key, read=None):
+    """기록 파일에서 지난번 읽은 뒤 더해진 오늘 줄(날짜 뗌) — 어디까지 읽었나는 read(기본 READ)의 key 칸. 파일이 없으면 빈 목록."""
+    read = read or READ
     try:
         size = os.path.getsize(path)
     except OSError:
         return []
-    mark = jload(READ, {})
+    mark = jload(read, {})
     pos = mark.get(key, 0)
     if pos > size:
         pos = 0                                 # 파일이 새로 생겼다
@@ -156,7 +157,7 @@ def new_lines(path, key):
         f.seek(pos)
         new = f.read().decode("utf-8", "ignore")
     mark[key] = size
-    jsave(READ, mark)
+    jsave(read, mark)
     today = time.strftime("%Y-%m-%d")
     return [l[11:] for l in new.splitlines() if l.startswith(today)]   # 오늘 것만 · 날짜는 떼고
 
@@ -164,7 +165,7 @@ def new_lines(path, key):
 def relay_lines(me):
     """넣을 다른 창 답 · 말씀 줄 — 읽은 자리 열쇠는 세션마다 따로 · 작업우선순위는 제 창 밖 전부 · 창구는 거른 것만."""
     out = []
-    for l in new_lines(RELAY_LOG, "relay_pos_" + me):
+    for l in new_lines(RELAY_LOG, "pos", os.path.join(LOGS, "relay-read-%s.json" % re.sub(r"[^\w-]", "_", me))):   # 세션마다 따로 — 두 읽기가 같은 파일을 덮지 않게
         hm, _, js = l.partition("\t")
         try:
             r = json.loads(js)

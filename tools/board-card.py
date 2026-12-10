@@ -1789,10 +1789,19 @@ def relay_record(ts, window, kind, n, body):
 
 def relay_write(rec):
     """넣기 기록 한 줄 — 「YYYY-MM-DD HH:MM<탭>json」 · 못 쓰면 조용히(장부 쓰기는 이미 끝남)."""
-    if not rec:
-        return
-    d = os.environ.get("KJC_IDLE_LOGDIR") or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "logs")
+    if not rec or os.environ.get("KJC_SAY_RELAY", "off") != "on":
+        return                          # 스위치가 꺼져 있으면 안 씀 — 켜는 날 쌓인 줄이 한꺼번에 들지 않게
+    here = os.path.dirname(os.path.abspath(__file__))
+    d = os.environ.get("KJC_IDLE_LOGDIR")
+    if not d:
+        try:                            # 세션 폴더 창도 개발 폴더 logs 한 곳에 — 읽기 훅이 그곳만 읽음
+            sys.path.insert(0, here)
+            import hook_main_copy
+            d = os.path.join(hook_main_copy.main_root(here) or os.path.dirname(here), "logs")
+        except Exception:               # 뿌리를 못 찾으면 이 폴더 logs
+            d = os.path.join(os.path.dirname(here), "logs")
     try:
+        os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, RELAY_LOG), "a", encoding="utf-8") as f:
             f.write("%s\t%s\n" % (time.strftime("%Y-%m-%d %H:%M"), json.dumps(rec, ensure_ascii=False)))
     except OSError:
