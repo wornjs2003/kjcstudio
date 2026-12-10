@@ -4,6 +4,7 @@
     python3 tools/board-card.py "<카드 제목 일부>" "<붙일 줄>" [--sub "<하위>"] [--done "<하위 일부>"]
     python3 tools/board-card.py --new "[갈래] 무엇" "<첫 줄>" [--todo]     담당 라벨은 자동
     python3 tools/board-card.py "<카드 제목 일부>" --today                         오늘 우선 표 달기(작업우선순위만 · 옛 표는 거둠 · 12-10)
+    python3 tools/board-card.py --take "<카드>"                                    팀 몫 카드(담당 「<팀>의 쉬는 세션」)를 쉬는 내가 가져감 · 서버 일 카드는 거름
     python3 tools/board-card.py --piles                                             세션별 줄 선 일 수 · 셋 이상이면 하위 작업자 켤 후보(작업우선순위 상시 체크)
     python3 tools/board-card.py --today-off | --today-table ["<카드>"]              오늘 우선 표 거두기 · 진행사항 표 뽑기(상태 넷 · 하위 항목에서 · 카드를 주면 그 카드)
     python3 tools/board-card.py "<카드>" --sub-who "<하위 일부>" "<작업>/<검증>"     오늘 우선 하위 담당(작업우선순위) — 작업 담당 --done 은 「작업 끝」 만
@@ -961,7 +962,7 @@ def design_parent(doc, t):
 
 KNOWN_FLAGS = {"--force", "--label", "--help", "--mine", "--gate", "--measuring-list", "--commit", "--merged", "--dry", "--new",
                "--todo", "--measured", "--ask", "--answer", "--after", "--measuring", "--sub", "--rank", "--tag", "--title",
-               "--assign", "--done", "--doing", "--review", "--done-when", "--done-check", "--kind", "--way", "--revert", "--check", "--check-run", "--work", "--show", "--design", "--fix", "--today", "--today-off", "--today-table", "--piles", "--sub-who", "--verified", "--ledger", "--say", "--pair"}
+               "--assign", "--done", "--doing", "--review", "--done-when", "--done-check", "--kind", "--way", "--revert", "--check", "--check-run", "--work", "--show", "--design", "--fix", "--today", "--today-off", "--today-table", "--piles", "--take", "--sub-who", "--verified", "--ledger", "--say", "--pair"}
 KINDS = ("가", "나", "다")   # 「일은 셋으로 가른다」 — 묻지 않음 · 하고 보인다 · 먼저 묻는다
 
 
@@ -1010,6 +1011,10 @@ def main(argv):
         return cmd_today_off()
     if argv[0] == "--piles":
         return cmd_piles()
+    if argv[0] == "--take":
+        if len(argv) < 2:
+            sys.exit("--take \"<카드 제목 일부>\" — 담당이 「<팀>의 쉬는 세션」 인 카드를 내 담당으로")
+        return cmd_take(argv[1])
     if argv[0] == "--today-table":
         doc, _ = read()
         if len(argv) >= 2:                          # 카드 이름을 주면 그 카드 하위에서(다른 세션이 자기 일 진행을 드릴 때)
@@ -1410,6 +1415,12 @@ def seat_of(label, seats):
     return None, []
 
 
+def _self():
+    """이 모듈 — 다른 도구가 다른 이름으로 불러 써도(sys.modules 에 없을 때) 이 파일의 이름들을 든 묶음."""
+    import types
+    return sys.modules.get(__name__) or types.SimpleNamespace(**globals())
+
+
 def busy_labels(doc):
     """지금 들고 있는 일이 있는 라벨 — 최근에 고친 doing 카드(마지막 줄이 기다림 아님)의 담당 + 오늘 우선 하위 몫이 남은 담당.
     기다림 낱말과 오늘 우선 하위 몫은 이어 가기 훅(tools/hook-keep-going.py)의 셈을 그대로 쓴다."""
@@ -1430,7 +1441,7 @@ def busy_labels(doc):
             busy.add(who_of(t))
     if kg is not None:
         labs = {label_of(x) or x for r in seat_rows() for x in (r.get("세션") or [])}
-        busy |= {lab for lab in labs if kg.today_subs(sys.modules[__name__], cards, lab)}
+        busy |= {lab for lab in labs if kg.today_subs(_self(), cards, lab)}
     return busy
 
 
@@ -1473,8 +1484,8 @@ def piles(doc):
                 continue
             part["doing"] += 1
         # 할 일은 다음 차례로 배분된 것만(이어 가기 훅 next_cards 의 todo) — 묵은 할 일은 안 셈(재권님 16:10 「응 그렇게 해」 · 장부 말씀 94)
-        part["todo"] = sum(1 for col, _ in kg.next_cards(sys.modules[__name__], doc, lab, cards) if col == "todo")
-        part["today"] = len(kg.today_subs(sys.modules[__name__], cards, lab))
+        part["todo"] = sum(1 for col, _ in kg.next_cards(_self(), doc, lab, cards) if col == "todo")
+        part["today"] = len(kg.today_subs(_self(), cards, lab))
         out.append((lab, sum(part.values()), part))
     return sorted(out, key=lambda x: -x[1])
 
@@ -1492,6 +1503,47 @@ def cmd_piles():
         print("%s %d(진행 %d · 다음 차례 %d · 오늘 우선 %d)%s" % (lab, n, part["doing"], part["todo"], part["today"],
               " — 하위 작업자 켤 후보(작업우선순위가 재권님께 먼저 여쭘)" if n >= PILE_MIN else ""))
     return 1 if hot else 0
+
+
+TEAM_IDLE = re.compile(r"^(.+?)의 쉬는 세션$")   # 팀 몫 카드 담당 꼴 — 루트 「쉬는 세션이 자기 팀 예정 일을 가져간다」
+SERVER_WORK = "서버고침"                         # 서버팀 자리에 묶인 업무 — --take 가 거름(서버 코드는 서버팀 담당)
+SERVER_PATH = re.compile(r"holdings/server|launchd/")
+
+
+def cmd_take(key):
+    """팀 몫 카드를 내 담당으로 — 담당이 「<팀>의 쉬는 세션」 · 내가 그 팀 · 내가 쉬는 중(진행 카드 없음 · 걸린 물음 없음) · 서버 일 카드 아님일 때만 · 한 번만."""
+    me = own_label(session_name())
+    if not me:
+        sys.exit("세션 이름을 못 얻었다 — 가져가는 세션을 못 정한다")
+    seats = seat_rows()
+    my_seat, _ = seat_of(me, seats)
+    got = {}
+
+    def change(doc):
+        cards = tasks(doc)
+        hits = [t for t in cards if key in (t.get("text") or "")]
+        if len(hits) != 1:
+            sys.exit("카드 %d개 걸림 — 더 좁혀서: %s" % (len(hits), key))
+        t = hits[0]
+        m = TEAM_IDLE.match(who_of(t).strip())
+        if not m:
+            sys.exit("담당이 「<팀>의 쉬는 세션」 인 카드만 가져갑니다 — 이 카드 담당 [%s](이미 가져갔거나 세션 몫)" % who_of(t))
+        team = m.group(1).strip()
+        if not my_seat or team not in (my_seat, my_seat.split("· ")[-1]):
+            sys.exit("이 카드는 「%s」 몫 — 나(%s)는 「%s」" % (team, me, my_seat or "자리 못 찾음"))
+        if t.get("work") == SERVER_WORK or SERVER_PATH.search(t.get("memo") or ""):
+            sys.exit("서버 일 카드는 서버팀 담당 몫 — `python3 tools/seat.py --who 서버팀`")
+        if me in busy_labels(doc):
+            sys.exit("나(%s)는 지금 들고 있는 일이 있어 쉬는 세션이 아닙니다" % me)
+        if any(who_of(x) == me and x.get("column") != "done" and open_question(x.get("memo") or "") for x in cards):
+            sys.exit("나(%s)에게 걸린 물음(재권님 답 기다림)이 있어 가져가지 않습니다" % me)
+        t["who"] = me
+        t["memo"] = (t.get("memo") or "").rstrip() + "\n  %s 가져감(%s) — 담당 [%s] → [%s]" % (now(), me, m.group(0), me)
+        touch(t)
+        got["t"] = t.get("text", "")[:60]
+    apply(change)
+    print("가져감 — %s · 시작하면 `--doing`" % got.get("t", ""))
+    return 0
 
 
 def short_item(text):
