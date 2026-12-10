@@ -698,6 +698,49 @@ def cmd_new(text, line, todo, work=None):
 TODO_SHOW = 15     # 내 카드 보기에 보일 할 일 카드 수(나중에 만든 것부터) — 넘치면 보드 화면에서
 
 
+def commit_gate_reread(err):
+    """커밋 문턱이 보드를 못 봤을 때 — 한 번 다시 읽고 · 재시작 표시가 서 있으면 보드가 돌아올 때까지 기다려 다시 읽는다.
+    그래도 못 읽으면 엄격(hook_guard.STRICT)일 때 막음 글 · 훅 고장 기록 한 줄 → None · 엄격이 꺼져 있으면 옛 꼴(지나감)로 빈 보드.
+    루트 「총칙 — 일하는 절차」 막는 훅 고장 줄 — git 훅도 같은 꼴."""
+    time.sleep(0.3)
+    try:
+        return read()[0]
+    except Unseen:
+        pass
+    here = os.path.dirname(os.path.abspath(__file__))
+    try:
+        spec = importlib.util.spec_from_file_location("restart_window_g", os.path.join(here, "restart-window.py"))
+        rw = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(rw)
+        w = rw.active()
+    except Exception:          # 표시를 못 읽으면 표시 없음으로 본다
+        rw, w = None, None
+    if w and rw is not None:
+        print("재시작 중 — 보드가 돌아올 때까지 기다립니다(고장 아님)")
+        if rw.wait_board() == 0:
+            try:
+                return read()[0]
+            except Unseen:
+                pass
+    try:
+        sys.path.insert(0, here)
+        import hook_guard
+        strict = hook_guard.STRICT
+    except Exception:          # 감싸개를 못 읽으면 엄격으로 본다(룰 — 못 읽으면 멈춤)
+        hook_guard, strict = None, True
+    if not strict:
+        print("보드를 못 봤다(%s) — 엄격이 꺼져 있어 막지 않는다" % err)
+        return {"data": {"projects": []}}
+    try:
+        with open(os.path.join(os.path.dirname(here), "logs", "hook-dead.log"), "a", encoding="utf-8") as f:
+            f.write("%s %s 훅 고장 — 커밋 전 카드 문턱 · 보드 못 읽음 · 이벤트 git pre-commit\n" % (time.strftime("%Y-%m-%d %H:%M"), label_of(session_name()) or "?"))
+    except OSError:
+        pass
+    print("✗ 보드를 못 읽어 커밋을 멈춥니다(%s) — 8765 가 떠 있는지 보십시오 · 작업우선순위에 알림이 갑니다" % err)
+    print("   급히 넘겨야 하면 `git commit --no-verify` — 넘긴 까닭을 카드에 한 줄")
+    return None
+
+
 def cmd_mine(gate=None):
     label = label_of(session_name())
     if not label:
@@ -714,8 +757,12 @@ def cmd_mine(gate=None):
     try:
         doc, _ = read()
     except Unseen as e:
-        print("보드를 못 봤다(%s) — 막지 않는다. 카드는 보드가 돌아오면 적는다" % e)
-        return 0 if gate else 2
+        if gate != "commit":
+            print("보드를 못 봤다(%s) — 막지 않는다. 카드는 보드가 돌아오면 적는다" % e)
+            return 0 if gate else 2
+        doc = commit_gate_reread(e)
+        if doc is None:
+            return 1
     cards = mine(doc, label)
     todo = [] if gate else [t for t in tasks(doc) if who_of(t) == label and t.get("column") == "todo"]
     if todo:
