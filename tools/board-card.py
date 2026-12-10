@@ -531,7 +531,7 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
             moved["from"], moved["to"] = t.get("column"), to_col
             t["column"] = to_col
             t["memo"] = (t.get("memo") or "").rstrip() + "\n  %s 열 %s → %s" % (now(), moved["from"], to_col)
-        moved["card"] = (t.get("text") or "", who_of(t), t.get("column"), t.get("work"))
+        moved["card"] = (t.get("text") or "", who_of(t), t.get("column"), t.get("work"), t.get("way"), t.get("tag"), t.get("memo") or "")
         if line and line.startswith(("묻는 중:", "답:", "뒤에 진행:")):
             # 물음 · 답은 그 카드 담당 세션이 적는다 — 남의 카드에 물음을 걸면 그 세션 줄이 「답 기다림」 이 된다(qa 2026-10-14)
             mine_label = label_of(session_name())
@@ -943,7 +943,7 @@ def design_parent(doc, t):
 
 KNOWN_FLAGS = {"--force", "--label", "--help", "--mine", "--gate", "--measuring-list", "--commit", "--merged", "--dry", "--new",
                "--todo", "--measured", "--ask", "--answer", "--after", "--measuring", "--sub", "--rank", "--tag", "--title",
-               "--assign", "--done", "--doing", "--review", "--done-when", "--done-check", "--kind", "--revert", "--check", "--check-run", "--work", "--show", "--design", "--fix"}
+               "--assign", "--done", "--doing", "--review", "--done-when", "--done-check", "--kind", "--way", "--revert", "--check", "--check-run", "--work", "--show", "--design", "--fix"}
 KINDS = ("가", "나", "다")   # 「일은 셋으로 가른다」 — 묻지 않음 · 하고 보인다 · 먼저 묻는다
 
 
@@ -1109,7 +1109,17 @@ def main(argv):
         line = ""
     if (rank is not None and line == argv[argv.index("--rank") + 1]) or (tag and line == tag) or (kind and line.strip("()") == kind) or (work and line == work):
         line = ""
+    way = None
+    if "--way" in argv:
+        i = argv.index("--way")
+        way = (argv[i + 1] if i + 1 < len(argv) else "").strip()
+        if way not in WAYS:
+            sys.exit("--way 는 1 · 2 · 3 중 하나 — 업무 종류(룰북 총칙참고 「일하는 절차 — 단계마다 도는 장치」)")
+        if line == way:
+            line = ""
     try:
+        if way:
+            cmd_way(key, way)
         card = cmd_note(key, line, sub, done, column, assign, title, rank, tag, kind, work)
         work_rules_out(card)
         if check:
@@ -1119,12 +1129,58 @@ def main(argv):
     return 0
 
 
+WAYS = {"1": "디자인 확인 뒤 다음 단계", "2": "디자인 없이 바로 다음 단계", "3": "다음 단계 되풀이"}   # 이름은 루트 「총칙 — 일하는 절차」 뼈대 표 그대로
+
+
+def cmd_way(key, way):
+    """업무 종류 칸(way) — 1 · 2 · 3 (2026-12-10 재권님 「만들어」 · 룰북 총칙참고 「업무 종류 셋」)."""
+    def change(doc):
+        hits = [t for t in tasks(doc) if key in t.get("text", "")]
+        if len(hits) != 1:
+            sys.exit("카드 %d개 걸림 — 더 좁혀서: %s" % (len(hits), key))
+        t = hits[0]
+        if t.get("way") != way:
+            t["memo"] = (t.get("memo") or "").rstrip() + "\n  %s 종류 칸 %s → %s(%s)" % (now(), t.get("way") or "없음", way, WAYS[way])
+            t["way"] = way
+            touch(t)
+    apply(change)
+
+
+def card_line(work, way, tag, memo):
+    """진행 때 「이 카드」 한 줄 — 종류 · 쓸 스킬 · 바라보는 기둥 · 먼저 열 파일. 스킬은 그 업무 파일을 가리키는 스킬을 세어 찾는다(목록을 박지 않음)."""
+    import glob
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    skills = sorted(os.path.basename(os.path.dirname(f)) for f in glob.glob(os.path.join(root, ".claude", "skills", "*", "SKILL.md"))
+                    if (".claude/work/%s.md" % work) in open(f, encoding="utf-8").read())
+    pillar = ""
+    try:
+        m = re.search(r"\*\*바라보는 기둥\*\* — (.+)", open(os.path.join(root, ".claude", "work", work + ".md"), encoding="utf-8").read())
+        pillar = m.group(1).strip() if m else ""
+    except Exception:
+        pass
+    first = "holdings/CLAUDE.md" if tag == "차트·모달" else ""
+    bits = ["종류 %s(%s)" % (way, WAYS.get(way, "?")) if way else "종류 칸 없음 — `--way 1|2|3`(디자인 확인 뒤 · 디자인 없이 바로 · 되풀이)"]
+    bits.append("쓸 스킬 %s" % (" · ".join(skills) if skills else "없음"))
+    if pillar:
+        bits.append("바라보는 기둥 %s" % pillar)
+    if first:
+        bits.append("먼저 열 파일 %s(읽기 도구로)" % first)
+    out = "[이 카드] " + " / ".join(bits)
+    if not re.search(r"걸리는 줄", memo or ""):
+        out += "\n  알림 — 첫 진행 줄에 「종류 <수> · 걸리는 줄 <업무 룰 절 이름 하나>」 를 적어 주십시오(검수가 그 줄로 대 봄 · 알리기만)"
+    return out
+
+
+OUT_BUDGET = 20000   # 카드 도구가 한 번에 찍는 업무 룰 글자 — 명령 출력이 잘리는 문턱(3만 자 근처 · qa) 안 · 넘는 업무는 파일 자리만
+
+
 def work_rules_out(card):
     """카드를 담당 세션이 진행으로 둔 때 그 업무 룰 본문을 찍는다 — 도구 출력이 세션 문맥에 든다(「업무 룰」 · 12-08).
     남의 카드를 만질 때(작업우선순위 · 창구의 --assign · --doing)는 안 찍는다 · 한 문맥에 업무마다 한 번(시작 훅이 비움)."""
     if not card:
         return
-    _text, who, col, work = card
+    _text, who, col, work = card[:4]
+    way, tag, memo = (card + (None, None, ""))[4:7]
     if FORCED_LABEL:
         return                     # --label 로 남의 이름을 빌려 쓴 호출 — 부른 세션의 업무가 아니다(작업우선순위 17:2x 짚음)
     me = session_name()
@@ -1134,12 +1190,28 @@ def work_rules_out(card):
     import work_rules
     new = [w for w in work_rules.expand([work]) if w not in work_rules.seen(me)]
     pts = [w for w in work_rules.pointed() if w not in work_rules.seen(me)]   # 「함께 넣는 업무」 — 시작 글과 같게 자리만(qa 18:03 짚음)
+    if work not in (work_rules.standing(me) or []):   # 늘 하는 업무 카드는 종류 셋에 안 맞아 한 줄을 안 찍는다(창구 검토)
+        try:
+            print(card_line(work, way, tag, memo))
+        except Exception as e:
+            print("[이 카드] 못 셈(%s)" % type(e).__name__)
     if pts:
         print("[업무 룰 · 함께] %s — 본문은 그 일을 할 때 읽기 도구(Read)로 연다"
               % " · ".join("%s(`.claude/work/%s.md`)" % (w, w) for w in pts))
     if not new:
         return
-    print("\n\n".join(work_rules.pages(new, budget=10 ** 9, expand_it=False)))   # 도구 출력은 훅 글 1만 자 한도가 없다
+    pages, used, rest = [], 0, []
+    for w in new:
+        body = "\n\n".join(work_rules.pages([w], budget=10 ** 9, expand_it=False))
+        if used + len(body) > OUT_BUDGET and pages:
+            rest.append(w)
+            continue
+        pages.append(body)
+        used += len(body)
+    print("\n\n".join(pages))
+    if rest:
+        print("[업무 룰 · 넘침] %s — 출력이 길어 본문은 안 찍음 · 읽기 도구(Read)로 연다" % " · ".join("`.claude/work/%s.md`" % w for w in rest))
+    new = [w for w in new if w not in rest]
     work_rules.mark(me, new)
     work_rules.log("카드 도구 넣음 %s — %s" % (me, work))
 
