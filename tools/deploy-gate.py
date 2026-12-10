@@ -50,6 +50,16 @@ VERDICT = re.compile(r"^\s*(?:(\d{1,2}:\d{2})\s+)?(?:\d{1,2}:\d{2}\s+)?검수 (�
 HEX = re.compile(r"(?<![0-9A-Za-z])[0-9a-f]{7,40}(?![0-9A-Za-z])")
 
 
+
+COMMIT_HEAD = re.compile(r"(?m)^\s*\d{1,2}:\d{2}\s+(?:\([^)\n]*\)\s*)?((?:커밋 [0-9a-f]{7,40}\s*)+)")
+
+
+def commit_line(h, memo):
+    """메모에 그 해시의 커밋 줄이 있나 — 시각 · (괄호 토막) 바로 뒤에 이어진 「커밋 <해시>」 들만 센다.
+    괄호 토막은 카드 도구가 쓰는 「(추정) 」 · 「(<세션> 의 커밋) 」 · 줄 가운데 해시(대조 · 메모)는 안 셈."""
+    short = h[:7]
+    return any(short in run for run in COMMIT_HEAD.findall(memo or ""))
+
 def served(path):
     if path.endswith(".md") or path.startswith(NOT_SERVED_DIRS):
         return False
@@ -98,7 +108,7 @@ def check_notes(commits, need, cards, orig):
                 continue
             for t in cards:
                 memo = t.get("memo") or ""
-                if re.search(r"(?m)^\s*\d{1,2}:\d{2}\s+커밋 %s" % h[:7], memo):
+                if commit_line(h, memo):
                     return t
         return None
 
@@ -348,7 +358,7 @@ def main(argv):
         short = c[:7]
         for t in cards:
             memo = t.get("memo") or ""
-            if re.search(r"(?m)^\s*\d{1,2}:\d{2}\s+커밋 %s" % short, memo):   # post-commit 줄(시각 바로 뒤 「커밋」)만 — 대조 · 메모 줄 가운데 해시는 안 셈(12-10 대조 줄로 잘못 이음)
+            if commit_line(short, memo):
                 return t.get("who")
         return None
 
