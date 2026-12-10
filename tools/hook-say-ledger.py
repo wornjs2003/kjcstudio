@@ -19,6 +19,7 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 SHORT_ANSWER = 30          # ▶ 가 열린 뒤 이 글자 수 아래 말은 「답」 줄로 — 짐작 값(qa 재생으로 잰다)
+ASK_HEADS = ("▶", "답 기다림(")   # 물음 끝줄 두 꼴 — 새 물음 ▶ · 걸린 물음 「답 기다림(시각 · 카드)」(「재권님이 확인하실 것은 맨 아래에 둔다」 1번 · 작업우선순위 잼 12:00 — 둘째 꼴을 못 봐 「응 그렇게 해」 가 말씀으로)
 SKIP_HEAD = ("<", "/")     # 세션 메시지 · 작업 알림 · 명령(/clear 같은)은 말씀이 아니다
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOG = os.path.join(os.path.dirname(HERE), "logs", "say-ledger.log")
@@ -34,7 +35,7 @@ def log(msg):
 
 
 def last_answer_has_box(path):
-    """기록의 마지막 답 글에 줄 맨 앞 ▶ 가 있나 — 못 읽으면 False(「말씀」 으로 쌓는 쪽이 안전 — 짝을 물을 뿐)."""
+    """기록의 마지막 답 글 끝 열두 줄 안에 물음 끝줄(▶ · 답 기다림)이 있나 — 못 읽으면 False(「말씀」 으로 쌓는 쪽이 안전 — 짝을 물을 뿐)."""
     try:
         with open(path, encoding="utf-8") as f:
             lines = f.readlines()[-400:]
@@ -50,7 +51,7 @@ def last_answer_has_box(path):
         texts = [c.get("text", "") for c in (d.get("message") or {}).get("content") or [] if isinstance(c, dict) and c.get("type") == "text"]
         if not texts:
             continue
-        return any(x.lstrip().startswith("▶") for x in "\n".join(texts).splitlines())
+        return any(x.lstrip().startswith(ASK_HEADS) for x in "\n".join(texts).splitlines()[-12:])
     return False
 
 

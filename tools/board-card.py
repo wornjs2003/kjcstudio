@@ -1315,9 +1315,10 @@ def cmd_say(text, window, kind="말씀", note=""):
             carried = 0
             for o in old:
                 for n, l in ledger_open(o.get("memo")):
-                    l2 = re.sub(r"^\s*(?:\d{1,2}:\d{2}\s+)?(?:넘김\([^)]*\)\s+)?", "", l)
-                    t["memo"] += "\n  넘김(%s) %s" % (o["text"][-5:], l2)
+                    # 넘길 때 새 번호를 매긴다 — 옛 장부 여럿의 같은 번호가 겹쳐 하나로 셈되던 것(qa 시뮬 12-10) · 옛 날짜 · 번호는 괄호에
+                    rest = re.sub(r"^\s*(?:\d{1,2}:\d{2}\s+)?(?:넘김\([^)]*\)\s+)?말씀 \d+\s*", "", l)   # body(오늘 말씀)와 이름이 겹치면 안 됨
                     carried += 1
+                    t["memo"] += "\n  넘김(%s 말씀 %d) 말씀 %d %s" % (o["text"][-5:], n, carried, rest)
                 o["column"] = "done"
                 o["memo"] = (o.get("memo") or "").rstrip() + "\n  %s 장부 닫음 — 짝 없는 줄 %d 은 「%s」 로 넘김" % (now(), carried, t["text"])
                 touch(o)
@@ -1373,9 +1374,11 @@ def ledger_status(ts):
             for pr in prs:
                 if not pr.startswith("할 일 "):
                     continue
-                card, _, sub = pr[5:].partition(" / ")
+                ref = pr[len("할 일 "):]                # 앞 글자를 잘라 먹던 것(qa 시뮬 12-10 — 「할 일 」 은 넉 자)
+                card, _, sub = ref.partition(" / ")
                 hits = [x for x in ts if card.strip() and card.strip() in (x.get("text") or "")]
                 if len(hits) != 1:
+                    left.append("말씀 %d → %s (못 셈 — 카드 %d장 걸림)" % (n, ref[:60], len(hits)))   # 말없이 빠지지 않게
                     continue
                 c = hits[0]
                 if sub.strip():
@@ -1383,7 +1386,7 @@ def ledger_status(ts):
                 else:
                     done = c.get("column") == "done"
                 if not done:
-                    left.append("말씀 %d → %s" % (n, pr[5:][:60]))
+                    left.append("말씀 %d → %s" % (n, ref[:60]))
     return op, left
 
 
