@@ -572,6 +572,15 @@ PILLAR_RE = re.compile(r"^\s*-\s*\*\*바라보는 기둥\*\*\s*—\s*(.+?)\s*$")
 TAG_LOOK = 4                       # 머리줄 아래 몇 줄 안에서 이름표를 찾나 — 「바라보는 기둥」 줄과 빈 줄을 넘게
 
 
+def seat_names():
+    """담당 파일(docs/자리.json)에 적힌 세션 이름 — 이름표에 들면 안 되는 값 · 이름을 박지 않고 그 파일에서 읽음. 못 읽으면 빈 목록."""
+    try:
+        d = json.load(open(os.path.join(ROOT, "docs", "자리.json"), encoding="utf-8"))
+        return sorted({n for r in d.get("자리", []) for n in (r.get("세션") or [])}, key=len, reverse=True)
+    except (OSError, ValueError):
+        return []
+
+
 def build_index():
     """룰 파일 절 머리 바로 아래 「- **이름표** — …」 를 모아 색인 — 돌려줌: (색인 dict, 같은 이름표 두 절 목록)."""
     idx, dup = {}, []
@@ -596,6 +605,10 @@ def build_index():
             if tag in idx:
                 dup.append("%s — %s · %s" % (tag, idx[tag]["file"], rel))
                 continue
+            named = [n for n in seat_names() if n in tag]
+            if named:
+                dup.append("%s — %s · 세션 이름이 들었음(%s) — 이름표엔 자리 이름으로" % (tag, rel, " · ".join(named)))
+                continue
             idx[tag] = {"file": rel, "title": m.group(1), "pillar": pillar or ""}
     return idx, dup
 
@@ -609,7 +622,7 @@ def main_index():
         return 2
     text = json.dumps(idx, ensure_ascii=False, indent=1, sort_keys=True) + "\n"
     if dup:
-        print("같은 이름표가 두 절에 있습니다 — 한 이름표는 한 절에만:\n  · " + "\n  · ".join(dup))
+        print("이름표 걸림 — 한 이름표는 한 절에만 · 세션 이름은 안 넣음:\n  · " + "\n  · ".join(dup))
         return 1
     old = open(INDEX_OUT, encoding="utf-8").read() if os.path.exists(INDEX_OUT) else None
     if "--check" in sys.argv:
