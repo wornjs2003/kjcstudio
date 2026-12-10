@@ -114,21 +114,27 @@ def main():
 
 
 def copy_replace(src, dst):
-    """src 를 dst 로 — 임시 파일에 쓰고 바꿔 넣는다(쓰다 멈춰도 dst 가 비지 않게)"""
+    """src 를 dst 로 — 같은 바이트면 안 쓰고 False(바뀐 장만 다시 써 저장소 무게를 줄임) · 다르면 임시 파일에 쓰고 바꿔 넣고 True"""
+    data = open(src, "rb").read()
+    if os.path.exists(dst) and open(dst, "rb").read() == data:
+        return False
     tmp = dst + ".tmp"
-    with open(src, "rb") as a, open(tmp, "wb") as b:
-        b.write(a.read())
+    with open(tmp, "wb") as b:
+        b.write(data)
     os.replace(tmp, dst)
+    return True
 
 
 def publish_repo(name, nn, k, h, sg):
     """temp 에 낸 판 · 그림을 docs/그림/<이름>/ 에 고정 이름으로 옮겨 적고 보기 둘을 그 자리 이름으로 다시 쓴다 · 앞 판의 남는 모바일 장은 지운다"""
     dest = os.path.join(HERE, nn)
     os.makedirs(dest, exist_ok=True)
-    copy_replace(os.path.join(OUT, name + ".html"), os.path.join(dest, "판.html"))
+    wrote = ["판.html"] if copy_replace(os.path.join(OUT, name + ".html"), os.path.join(dest, "판.html")) else []
     shots = (["데스크탑%d" % (i + 1) for i in range(2)] if sg else ["데스크탑"]) + ["모바일%d" % (i + 1) for i in range(k)]
     for s in shots:
-        copy_replace(os.path.join(OUT, "%s-%s.png" % (name, s)), os.path.join(dest, s + ".png"))
+        if copy_replace(os.path.join(OUT, "%s-%s.png" % (name, s)), os.path.join(dest, s + ".png")):
+            wrote.append(s + ".png")
+    print("저장소 다시 쓴 것 %d / %d — %s" % (len(wrote), len(shots) + 1, " · ".join(wrote) or "없음(그대로)"))
     for f in os.listdir(dest):   # 장 수가 줄었을 때 앞 판 장이 남지 않게
         m = re.fullmatch(r"모바일(\d+)\.png", unicodedata.normalize("NFC", f))
         if m and int(m.group(1)) > k:
