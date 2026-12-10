@@ -2,8 +2,9 @@
 <link rel="stylesheet" href="/assets/css/theme.css"><style>
 body{background:var(--bg,#f6f7f9);color:var(--text-primary,#101013);font-family:'Noto Sans KR',Roboto,sans-serif;margin:0;padding:20px 16px 40px;font-size:13px}
 h1{font-size:19px;margin:0 0 6px}h2{font-size:15px;margin:26px 0 8px}p{color:var(--text-secondary,#4e5968);margin:0 0 6px;line-height:1.5}
-.card{background:var(--card,#fff);border-radius:12px;padding:8px 12px;display:inline-block;max-width:100%;overflow:auto;vertical-align:top}
+.card{background:var(--card,#fff);border-radius:12px;padding:8px 12px;display:inline-block;max-width:100%;box-sizing:border-box;overflow:auto;vertical-align:top}
 .wrap{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.wrap>div{min-width:0;max-width:100%}/* 묶음 칸이 표 폭만큼 버티면 좁은 폭에서 화면이 옆으로 밀린다 — 화면 폭 안에 서고 표는 .card 안에서 가로로 밀어 본다 */
 table{border-collapse:collapse}th{font-weight:500;color:var(--text-secondary,#4e5968);text-align:right;padding:7px 10px;border-bottom:1px solid var(--border,#f2f4f6);white-space:nowrap}
 th.l,td.l{text-align:left}td{padding:5px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--border,#f2f4f6);vertical-align:top}
 td.n{color:var(--text-secondary,#4e5968)}td.sub{color:var(--text-secondary,#4e5968);font-size:12px}td.l{white-space:normal;max-width:420px}
