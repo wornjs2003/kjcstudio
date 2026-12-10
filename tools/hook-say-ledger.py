@@ -55,6 +55,36 @@ def last_answer_has_box(path):
     return False
 
 
+CARD_LINES = 5             # 말씀 받을 때 넣는 카드 줄 상한 — 문맥을 덜 먹게
+
+
+def board_lines(bc):
+    """말씀 받을 때 그 세션의 지금 할 일을 카드에서 읽어 넣는다 — 기억이 아니라 카드가 근거
+    (재권님 「업무 총칙에 룰과 오늘 할일은 기억에 기대지 않고 룰문서와 카드를 참조하는 방향으로 정해줘. 훅도 만들어주고」 12-10 12:01)."""
+    try:
+        doc, _ = bc.read()
+        ts = bc.tasks(doc)
+        label = bc.label_of(bc.session_name())
+    except Exception as e:
+        log("카드 못 읽음 — %s" % type(e).__name__)
+        return
+    out = []
+    today = bc.today_of(ts)
+    if today is not None:
+        subs = today.get("subs") or []
+        out.append("오늘 우선 — %s · 하위 %d 중 끝 %d" % (today.get("text", "")[:50], len(subs), sum(1 for x in subs if x.get("done"))))
+    mine = [t for t in ts if bc.who_of(t) == label and t.get("column") in ("doing", "review") and not (t.get("text") or "").startswith("말씀 장부 ")]
+    mine.sort(key=lambda t: t.get("column") != "doing")          # 하는 일(doing) 먼저 · 검수 대기는 뒤
+    for t in mine[:CARD_LINES - len(out) - 1]:
+        out.append("%s · %s" % (t.get("column"), (t.get("text") or "")[:60]))
+    if label == bc.LEDGER_OWNER:
+        op, unf = bc.ledger_status(ts)
+        if op or unf:
+            out.append("말씀 장부 — 짝 없는 말씀 %d · 안 끝난 할 일 %d" % (len(op), len(unf)))
+    if out:
+        print("[지금 할 일 · 카드에서 읽음 — 기억이 아니라 이것이 근거] " + " / ".join(out[:CARD_LINES]))
+
+
 def main():
     if os.environ.get("KJC_SAY_HOOK") == "off":
         return 0
@@ -72,6 +102,7 @@ def main():
         kind = "답" if len(text) <= SHORT_ANSWER and last_answer_has_box(d.get("transcript_path")) else "말씀"
         r = bc.cmd_say(text, bc.session_name() or "?", kind=kind, note=d.get("transcript_path") or "")
         log("%s %d · %s" % (kind, r.get("n", 0), text[:40]))
+        board_lines(bc)
     except SystemExit as e:
         log("못 씀 — %s" % e)
     except Exception as e:
