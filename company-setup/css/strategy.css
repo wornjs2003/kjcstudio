@@ -111,6 +111,8 @@
 .wl .wl-nav:disabled { opacity: .35; cursor: default; }
 .wl .wl-box { height: 640px; overflow: auto; }   /* 날짜를 넘겨도 칸 높이 그대로(「보는 것을 바꿔도 자리는 그대로다」 — 갈아 끼우기) · 칩으로 거르면 안에서 줄어듦 */
 .wl .wl-tb th:last-child { text-align: left; }
+.wl .wl-tb td.st-name { white-space: normal; }   /* 좁은 폭 — 이름 칸(9em)에서 종목 번호가 말줄임으로 잘렸다 · 칸 안에서 줄을 바꿈(「룰」 탭 걸린 종목 표와 같은 꼴 · 12-11) */
+@media (min-width: 701px) { .wl .wl-tb td.st-name { white-space: nowrap; } }
 .wl .wl-src span { font-size: 11px; padding: 0 6px; border-radius: 99px; background: var(--kh-accent-dim); color: var(--kh-accent); margin-left: 3px; }
 .wl .wl-tb svg { display: block; }
 .wl .wl-ss { fill: var(--kh-bg); }
@@ -201,7 +203,12 @@
 .dt .dt-hd { font-size: 12px; font-weight: 700; color: var(--kh-text-secondary); }
 .dt .dt-hd small { display: block; font-size: 10.5px; font-weight: 500; color: var(--kh-text-muted); }
 .dt .dt-tb tr.dt-chiprow td { text-align: left; padding: 8px 0; white-space: normal; }
-.dt .dt-chips { position: sticky; left: 8px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 16px; width: max-content; max-width: min(100%, calc(100vw - 80px)); }
+.dt .dt-box { container-type: inline-size; }   /* 좁은 폭 — 칩 · 어제 미국장 줄을 판의 보이는 폭(100cqw)에 맞춰 줄바꿈 · 창 폭에서 빼던 여백 수(80px)는 좁은 폭에서 판 둘레 여백 · 스크롤 막대보다 작아 줄이 판 끝을 넘었다(390 폭에서 20px · 12-11) */
+.dt .dt-chips { --dt-chips-x: 8px; position: sticky; left: var(--dt-chips-x); display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 16px; width: max-content; max-width: min(100%, calc(100cqw - 2 * var(--dt-chips-x))); }
+@media (min-width: 701px) {   /* 넓은 폭은 그대로 — 창 폭에서 여백을 뺀 폭 */
+  .dt .dt-box { container-type: normal; }
+  .dt .dt-chips { max-width: min(100%, calc(100vw - 80px)); }
+}
 .dt .dt-chips > .dt-hd { padding: 4px 0 0; margin-right: 2px; }
 .dt .dt-us { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 4px 0 0 16px; border-left: 1px solid var(--kh-border); font-size: 13px; color: var(--kh-text-secondary); }   /* 어제 미국장 — 칩 줄 오른쪽(11-12 재권님 「단타 안에 칩 옆으로」) */
 .dt .dt-us .dt-hd { margin-right: 2px; }

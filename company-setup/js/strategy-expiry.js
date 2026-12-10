@@ -29,6 +29,8 @@ function graph() {
   s += `<polyline class="mx-ln" points="${bars.map((b, i) => `${x(i)},${y(b.close)}`).join(' ')}"/>`;
   rows.forEach(({ b, n }) => { if (!b || !n) return; const c = signClass(n.close - b.close, NUM); s += `<circle class="mx-pt ${c || ''}" cx="${x(idx.get(n.date))}" cy="${y(n.close)}" r="4"/>`; });
   svg.innerHTML = s;
+  // 끝에 붙은 달 글자(가운데 맞춤)가 그림 오른쪽 밖으로 반쯤 잘렸다(좁은 폭 12월 · 12-11) — 넘은 글자만 오른쪽 끝에 맞춤
+  svg.querySelectorAll('text[text-anchor="middle"]').forEach((t) => { const bb = t.getBBox(); if (bb.x + bb.width > W) { t.setAttribute('text-anchor', 'end'); t.setAttribute('x', W); } });
 }
 
 async function load() {
