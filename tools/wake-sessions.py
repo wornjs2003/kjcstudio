@@ -33,6 +33,8 @@ GIVEUP_MIN = 30                     # 이만큼 못 넣으면 그만둔다(분) 
 QUIET = ("idle", "done")            # herdr 창 상태 중 「입력을 기다림」 — 턴을 마친 창은 done 으로 뜬다
 NOW_S = 30                          # --now 가 그 세션 줄을 보는 길이(초) — 지나면 1분 주기 작업에 맡긴다
 NOW_STEP = 2                        # --now 가 처음 기다림 · 다시 보는 간격(초)
+TODAY_EVERY_MIN = 15                # 오늘 우선 표가 있으면 이 간격으로 작업우선순위를 깨워 상시 체크(분) — 짐작 값 · 재권님께 다음에 여쭘(룰북 일하는 방식 「오늘 우선」)
+TODAY_WHO = "작업우선순위"
 ALIVE_S = 180                       # 마지막으로 돈 뒤 이만큼 안이면 「돌고 있다」(초) — 빈 창 알림 훅이 깨우기 줄을 넘길지 가른다
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOGS = os.environ.get("KJC_WAKE_LOGDIR") or os.path.join(os.path.dirname(HERE), "logs")
@@ -304,12 +306,45 @@ def run_once(send, only=None):
         jsave(STATE, state)                 # 「ran」 은 1분 주기 작업 것 — 빈 창 알림 훅이 그 작업이 도는지 이것으로 본다
         return sum(1 for p in keep if (p["sid"] or "").startswith(only[:8]))
     try:
+        today_wake(state, panes, send)
+    except Exception as e:
+        log("오늘 우선 깨우기 못 셈 %s" % type(e).__name__)
+    try:
         limit_wake(state, panes, send)
     except Exception as e:
         log("한도 깨우기 못 셈 %s" % type(e).__name__)
     state["ran"] = time.time()
     jsave(STATE, state)
     return 0
+
+
+def today_wake(state, panes, send):
+    """오늘 우선 표가 달린 카드가 있으면 TODAY_EVERY_MIN 마다 작업우선순위 창에 상시 체크 한 줄을 넣는다(쉬는 창 · 보는 창 아님 · 입력 칸 빔일 때만).
+    재권님 「오늘 이거해야해 라고 말하면 작업우선순위는 그작업을 상시로 체크하고 보고한다」 → 「가로 해」(2026-12-10)."""
+    if time.time() - float(state.get("today_last", 0)) < TODAY_EVERY_MIN * 60:
+        return
+    spec = importlib.util.spec_from_file_location("board_card", os.path.join(HERE, "board-card.py"))
+    bc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bc)
+    doc, _ = bc.read()
+    t = bc.today_of(bc.tasks(doc))
+    if t is None:
+        return
+    sid = sid_by_name(TODAY_WHO)
+    hit = [a for a in panes if sid and (a[0] == sid or a[0].startswith(sid))]
+    if not hit:
+        log("오늘 우선 — %s 창 못 찾음" % TODAY_WHO)
+        return
+    _, pane, status, focused = hit[0]
+    if status not in QUIET or focused or input_empty(pane) is not True:
+        return                                   # 일하는 중 · 보고 계신 창 · 치는 중이면 다음 바퀴에
+    state["today_last"] = time.time()
+    msg = ("%s · %s] 오늘 우선 상시 체크 — `python3 tools/board-card.py --today-table` 로 표를 다시 뽑아 하위 항목이 끝나거나 막힌 것이 있으면 재권님께 표 한 장과 한 줄 · 바뀐 것이 없으면 보고하지 않음"
+           "(룰북 일하는 방식 「오늘 우선」 4번 · 세션 밖 주기 작업 tools/wake-sessions.py 가 넣은 줄 · 재권님이 치신 말이 아닙니다)" % (WAKE_MARK, time.strftime("%H:%M")))
+    if not send:
+        log("오늘 우선 — 넣을 것(시험) 「%s」" % t.get("text", "")[:30])
+        return
+    log("오늘 우선 — %s" % ("넣음" if herdr(["agent", "prompt", pane, msg]) is not None else "넣기 실패(herdr)"))
 
 
 LIMIT = re.compile(r"hit your .{0,40}limit", re.I)
