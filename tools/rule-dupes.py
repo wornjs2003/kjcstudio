@@ -23,7 +23,7 @@ if hasattr(sys.stdout, "reconfigure"):
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MIN_LEN = 30                                        # 이보다 짧은 줄은 안 셈(qa 셈과 같음)
-SKIP = re.compile(r"^(본문은|상세 —|경위\(그날|\*\*본문은|- \*\*(상태|만든 날|드는 길|요약|바라보는 기둥)\*\*)")
+SKIP = re.compile(r"^(본문은|상세 —|경위\(그날|\*\*본문은|- \*\*(상태|만든 날|드는 길|요약|바라보는 기둥)\*\*|쉬운 말로 —|무엇이 검사하나)")   # 덩어리 머리(쉬운 말로 · 무엇이 검사하나)는 룰 책이 절을 가르는 자리라 두 벌이어도 남김
 
 
 def rank(path):
@@ -38,6 +38,9 @@ def rank(path):
     if path.startswith(".claude/playbook/"):
         return 4
     return 9
+
+
+STRIP_DIRS = (".claude/playbook/",)              # --strip 이 지우는 자리 — 문안 범위는 룰북뿐(경로 룰 · 업무 파일은 세기만)
 
 
 def files():
@@ -56,6 +59,22 @@ def norm(line):
     if len(t) <= MIN_LEN or SKIP.match(t):
         return None
     return t
+
+
+def core_lines():
+    """루트 「<!-- 핵심 줄: <파일> -->」 덩어리 줄 — 원본 파일에 글자 그대로 있어야 하는 자리(규칙 검사 c_core_copy)라 지우지 않는다."""
+    out, src = set(), None
+    for l in open(os.path.join(ROOT, "CLAUDE.md"), encoding="utf-8").read().splitlines():
+        m = re.match(r"<!-- 핵심 줄: (\S+) ", l)   # 표지 꼴은 규칙 검사 _CORE 와 같게
+        if m:
+            src = m.group(1)
+            continue
+        if l.startswith("<!-- /핵심 줄"):
+            src = None
+            continue
+        if src:
+            out.add((src, l))
+    return out
 
 
 def scan():
@@ -87,6 +106,8 @@ def main(argv):
     pairs = {}
     drop = {}
     keeper = {}
+    core = core_lines()
+    text = {}
     for k, locs in dup.items():
         top = min(rank(f) for f, _ in locs)
         keep = sorted({f for f, _ in locs if rank(f) == top})[0]
@@ -94,7 +115,11 @@ def main(argv):
             if f == keep:
                 continue
             pairs[(keep, f)] = pairs.get((keep, f), 0) + 1
-            if rank(f) > top:                    # 같은 칸끼리(룰북 ↔ 룰북)는 어느 쪽을 지울지 사람이 가름 — 세기만
+            if f not in text:
+                text[f] = open(os.path.join(ROOT, f), encoding="utf-8").read().split("\n")
+            if (f, text[f][i]) in core:
+                continue                         # 루트 핵심 줄 덩어리의 원본 — 지우면 규칙 검사 「루트 핵심 줄이 원본과 갈림」
+            if rank(f) > top and f.startswith(STRIP_DIRS):   # 같은 칸끼리(룰북 ↔ 룰북)는 어느 쪽을 지울지 사람이 가름 — 세기만
                 drop.setdefault(f, set()).add(i)
                 keeper.setdefault(f, {})[i] = keep
     n = sum(len(v) for v in drop.values())

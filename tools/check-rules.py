@@ -413,7 +413,7 @@ def c_root_moved():
         return {y for y in (norm(x) for x in ls) if keep(y)}
     rt = rd(os.path.join(ROOT, "CLAUDE.md"))
     root = secs(rt)
-    other, subtxt = {}, []
+    other, subtxt, walked = {}, [], set()
     for d in (".claude/playbook", ".claude/work", ".claude/rules"):
         p = os.path.join(ROOT, d)
         if os.path.isdir(p):
@@ -425,11 +425,15 @@ def c_root_moved():
                     subtxt.append(" ".join(norm(x) for x in staged.splitlines()))
                     for k, v in secs(t).items():
                         other.setdefault(k, set()).update(sent(v))
+                        if any("결정 줄은 `CLAUDE.md` 같은 절에" in x for x in v):
+                            walked.add(k)            # 두 벌 걷기(12-10)로 결정 줄을 루트에 남긴 절
     subtxt = " ".join(subtxt)
     hits, n = [], 0
     for k, v in root.items():
         if k not in other:
             continue
+        if k in walked or any("상세(사례 · 잰 것)는" in x for x in v):
+            continue                              # 두 벌 걷기(12-10) 뒤 루트가 결정 줄 · 룰북은 상세 — 루트에만 있는 문장이 맞는 자리(①)
         n += 1
         only = sent(v) - other[k]
         if only:
