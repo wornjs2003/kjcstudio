@@ -447,10 +447,6 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
                 # (주식페이지_개발 지적). 안 끝난 하위가 있으면 되묻는다.
                 sys.exit("하위 항목 %d개가 안 끝났는데 열을 %s 으로? 하위 닫기는 --done \"<하위 일부>\" · 정말 옮기려면 --force"
                          % (len(left), column))
-        if column == "done" and t.get("column") != "done" and open_question(t.get("memo") or ""):
-            # 끝 칸 카드의 물음은 현황판이 안 센다 — 답 없이 옮기면 물음이 조용히 사라진다(다섯 갈래 ⑤ · 알리기만)
-            print("  알림 — 답 없는 물음이 남은 채 끝 칸으로 옮깁니다: 「%s」 · 닫으려면 `--answer \"<답>\"`" % open_question(t.get("memo") or "")[:60],
-                  file=sys.stderr)
         if column == "doing" and t.get("column") != "doing":
             branch_two(t)                       # 갈림 ② — 만드는 카드 첫 줄에 그림 「응」 시각
         if assign is not None and (assign.strip() or "") not in ("", "미배분") and not t.get("way") and not WAY_GIVEN:
@@ -562,6 +558,10 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
                 sys.exit("이 카드에 답 안 받은 물음이 있습니다 — 「%s」. 답을 먼저 --answer 로 적거나, 물음을 하나로 합쳐 주십시오" % opened[:60])
         if line:
             t["memo"] = (t.get("memo") or "").rstrip() + "\n  %s %s" % (now(), line)
+            if line.startswith("묻는 중:"):
+                t[ASKED_KEY] = time.strftime("%Y-%m-%d %H:%M")   # 메모 줄엔 시각만 — 날을 가르는 칸(현황판이 오늘 우선 표 단 때와 견줌)
+            elif line.startswith("답:"):
+                t.pop(ASKED_KEY, None)
             for g in last_commit_blocks(t.get("memo") or "", line):
                 t["memo"] = t["memo"].rstrip() + "\n  %s %s" % (now(), g)
                 print("알림: 「마지막 커밋」 해시의 통과 줄이 덜 차 걸림으로 적었습니다 — %s" % g)
@@ -1273,6 +1273,7 @@ def cmd_way(key, way):
 
 
 # ── 오늘 우선 표 (2026-12-10 재권님 「가로 해」 · 룰북 일하는 방식 「오늘 우선」) ──
+ASKED_KEY = "askedAt"        # 열린 물음을 낸 날 · 시각(YYYY-MM-DD HH:MM) — 현황판 세움 셈이 읽는다
 TODAY_KEY = "today"          # 카드 칸 이름 — 현황판 · 훅이 같은 칸을 읽는다(한 곳)
 
 

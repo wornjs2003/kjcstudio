@@ -216,6 +216,7 @@ def 보드():
                 "메모": t.get("memo") or "",
                 "순번": t.get("rank") or 0,
                 "오늘": t.get("today") or "",
+                "물음때": t.get("askedAt") or "",          # 카드 도구 ASKED_KEY — 열린 물음을 낸 날 · 시각
                 "하위": [bool(x.get("done")) for x in (t.get("subs") or [])],
             })
     return 표
@@ -267,27 +268,9 @@ def _대기사정(돌고):
     return ""
 
 def 표뒤물음(c, 단때):
-    """카드의 열린 물음이 오늘 우선 표를 단 뒤(단때 「YYYY-MM-DD HH:MM」)에 낸 것인가.
-    메모 줄은 「HH:MM」 만 들어 날짜가 없다 — 카드가 오늘 고쳐졌고, 메모 끝에서 거슬러 시각이 줄지 않는 오늘 줄들 안에 그 물음이 있고, 그 시각이 단 시각 뒤일 때만 참."""
-    m = re.match(r"(\d{4}-\d{2}-\d{2})\s+(\d{1,2}):(\d{2})", 단때 or "")
-    if not m or not 묻는중(c["메모"]):
-        return False
-    if time.strftime("%Y-%m-%d", time.localtime((c["때"] or 0) / 1000)) != m.group(1) or m.group(1) != time.strftime("%Y-%m-%d"):
-        return False
-    선 = int(m.group(2)) * 60 + int(m.group(3))
-    머리 = re.compile(r"^\s*(\d{1,2}):(\d{2})\s")
-    뒤 = None
-    for 줄 in reversed(c["메모"].split("\n")):
-        t = 머리.match(줄)
-        if not t:
-            continue
-        분 = int(t.group(1)) * 60 + int(t.group(2))
-        if 뒤 is not None and 분 > 뒤:
-            return False                   # 시각이 거꾸로 커짐 — 그 앞은 지난날 줄
-        if re.match(r"^\s*\d{1,2}:\d{2}\s+묻는 중:", 줄):
-            return 분 >= 선
-        뒤 = 분
-    return False
+    """카드의 열린 물음이 오늘 우선 표를 단 뒤(단때 「YYYY-MM-DD HH:MM」)에 낸 것인가 — 카드의 물음때 칸으로 견줌.
+    메모 줄은 시각만 들어 날을 못 가른다(전날 늦은 물음이 표 뒤로 읽힘 · qa 재생) — 물음때 칸이 없는 옛 물음은 표 앞으로 봄."""
+    return bool(묻는중(c["메모"])) and bool(c.get("물음때")) and bool(단때) and c["물음때"] >= 단때[:16]
 
 
 def 카드세움(표, 이름):
