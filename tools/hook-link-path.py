@@ -293,6 +293,7 @@ def handwork(text):
 LOCAL_URL = re.compile(r"https?://(?:localhost|127\.0\.0\.1):\d+[^\s`<>」)\]]*")
 OPEN_MAX = 5                    # 한 답에서 재 볼 주소 수 — 훅 시간 한도(5초) 안에 끝나게
 OPEN_TIMEOUT_S = 0.8            # 주소 하나에 기다리는 초
+OPEN_BUDGET_S = 2.0             # 한 답에서 주소를 여는 데 쓰는 초 전부 — 넘으면 남은 주소는 「못 잼」
 REFRESH = re.compile(r"http-equiv=[\"']?refresh|location\.replace\(", re.I)   # 옛 주소가 다른 자리로 넘기는 껍데기
 
 
@@ -302,6 +303,15 @@ def _url_key(u):
     u = unquote(u).replace("127.0.0.1", "localhost")
     u = re.sub(r"^https?://", "", u)
     return re.split(r"[?#]", u)[0].rstrip("/")
+
+
+def _hay(xs):
+    """도구 글을 이어 견줄 바탕 — 풀기와 127.0.0.1 → localhost 만 · 자르기는 주소 쪽에만(이은 글을 자르면 뒤 도구가 사라짐)."""
+    from urllib.parse import unquote
+    return unquote(" ".join(xs).replace("\\/", "/")).replace("127.0.0.1", "localhost")
+
+
+NOT_OPEN_TOOLS = ("SendMessage", "Agent", "Task")   # 주소를 적기만 하는 도구 — 연 것으로 안 침
 
 
 def _tool_inputs(path):
@@ -331,15 +341,16 @@ def _tool_inputs(path):
         if r.get("type") != "assistant":
             continue
         for b in content or []:
-            if isinstance(b, dict) and b.get("type") == "tool_use":
+            if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name") not in NOT_OPEN_TOOLS:
                 turn.append(json.dumps(b.get("input"), ensure_ascii=False))
-    norm = lambda xs: _url_key(" ".join(xs).replace("\\/", "/"))
-    return norm(turn), norm(before)
+    return _hay(turn), _hay(before)
 
 
 def _probe(u):
     """주소를 한 번 열어 (상태 번호, 넘김 껍데기인가) — 못 열면 (None, False)."""
     import urllib.request
+    from urllib.parse import quote
+    u = quote(u, safe=":/?#[]@!$&'()*+,;=%")
     try:
         with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "kjc-link-check"}), timeout=OPEN_TIMEOUT_S) as r:
             head = r.read(4000).decode("utf-8", "ignore")
@@ -358,10 +369,14 @@ def unopened(text, transcript):
         return [], [], []
     seen = _tool_inputs(transcript) if transcript else None
     not_seen, earlier, bad = [], [], []
+    import time as _t
+    t0 = _t.time()
     for u in urls:
         k = _url_key(u)
         if seen is not None and "/temp/" not in k and k not in seen[0]:
             (earlier if k in seen[1] else not_seen).append(u)
+        if _t.time() - t0 > OPEN_BUDGET_S:
+            continue                   # 시간 한도 — 못 잰 주소는 알리지 않음(헛걸림보다 빠짐)
         code, shell = _probe(u)
         if code != 200 or shell:
             bad.append("%s — %s" % (u, "옛 주소(다른 자리로 넘김)" if shell else ("응답 %s" % code if code else "안 열림")))
