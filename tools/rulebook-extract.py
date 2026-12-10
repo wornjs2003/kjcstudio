@@ -508,9 +508,9 @@ def picture_stale(data_path):
                            capture_output=True, text=True, timeout=20)
     except (OSError, subprocess.SubprocessError):
         return None
-    if r.returncode == 2:
-        return None
-    return r.returncode == 1 and "낡음" in r.stdout
+    if r.returncode not in (0, 1) or "그림 지문 못 잼" in r.stdout or "그림 지문 없음" in r.stdout:
+        return None                                  # 못 잰 것을 「같음」 으로 보내지 않는다
+    return r.returncode == 1                          # 1 은 그림 · 데이터 지문 낡음이나 글 어긋남 — 다 다시 그릴 일
 
 
 def attach_pictures(sections, docs=None):
