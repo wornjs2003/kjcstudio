@@ -7,6 +7,7 @@
     python3 tools/sweep-notify.py            오늘 요약으로 보낼지 가르고 보냄(스위치가 켜져야 보냄)
     python3 tools/sweep-notify.py --dry      가르기만 · 보낼 글을 찍음(보내지 않음 · 셈 안 바꿈)
     python3 tools/sweep-notify.py --state    지금 셈(이어서 보낸 수 · 넘어갔나)
+    python3 tools/sweep-notify.py --reset    셈을 처음부터(재권님 「안 왔다」 하실 때)
 
 - 보내기는 텔레그램을 직접 부르지 않고 8765 의 주소 한 곳(SEND_PATH)에 청한다 — 서버 안에서 보내는 쪽인가 문턱 · 조용한 시간 · 보낸 글 기록을 거친다
   그 주소는 서버 일 카드가 만든다 — 없으면 「안 보냄 — 주소 없음」 으로 기록하고 셈을 처음부터(이어서가 깨짐)
@@ -27,7 +28,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 LOG = os.path.join(ROOT, "logs", "sweep-notify.log")
 STATE = os.path.join(ROOT, "logs", "sweep-notify.json")
-SEND_URL = (os.environ.get("KJC_BOARD_URL") or "http://127.0.0.1:8765").rstrip("/")
+SEND_URL = (os.environ.get("KJC_SWEEP_URL") or "http://127.0.0.1:8765").rstrip("/")   # 보내기를 청할 서버(보드 주소와 따로)
+FAIL_LOG = os.path.join(ROOT, "logs", "sweep-notify-fail.log")   # 보내기 실패 — 작업우선순위 읽기 훅이 넣음(알림으로 못 알리는 날)
 SEND_PATH = "/api/sweep/notify"   # 서버 일 카드가 만들 주소 — 아직 없음
 STABLE_N = 20                     # 이어서 제대로 보내진 수 — 넘으면 비정상만(재권님 「20번 정상동작하면」)
 HEAD = "[점검]"
@@ -44,6 +46,16 @@ def summary():
         return None
 
 
+def dead_today():
+    """오늘 훅 고장 줄 수 — 훅 고장 감싸개 기록(logs/hook-dead.log) 한 곳. 못 읽으면 0(기록 파일이 없으면 고장 없음)."""
+    p = os.path.join(ROOT, "logs", "hook-dead.log")
+    try:
+        with open(p, encoding="utf-8") as f:
+            return sum(1 for l in f if l.startswith(time.strftime("%Y-%m-%d")))
+    except OSError:
+        return 0
+
+
 def abnormal(line):
     """요약이 비정상인가 — 돌려줌: 까닭 목록(빈 목록이면 정상). 요약이 없으면 「점검이 안 돈 날」."""
     if not line:
@@ -53,15 +65,13 @@ def abnormal(line):
     if today not in line:
         why.append("오늘 요약 아님 — 점검이 안 돈 날")
     import re
-    m = re.search(r"걸림 (\d+)", line)
-    if m and int(m.group(1)) > 0:
-        why.append("걸림 %s" % m.group(1))
+    # 걸림은 보드 [미배분] 카드로 작업우선순위가 나눔 — 재권님 손이 드는 걸림인지 도구가 못 가려 알림 까닭으로 안 셈(본문에만)
     m = re.search(r"못 잼 (\d+)", line)
     if m and int(m.group(1)) > 0:
         why.append("못 잼 %s" % m.group(1))
-    m = re.search(r"죽음 (\d+)", line)
-    if m and int(m.group(1)) > 0:
-        why.append("훅 죽음 %s" % m.group(1))
+    n = dead_today()
+    if n:
+        why.append("훅 죽음 %d" % n)
     if "보드 못 봄" in line:
         why.append("보드 못 봄")
     return why
@@ -113,6 +123,16 @@ def decide(state, why):
 
 
 def main(argv):
+    if argv and argv[0] not in ("--state", "--dry", "--reset"):
+        print(__doc__)
+        return 2
+    if argv and argv[0] == "--reset":
+        d = load()
+        d.update(run=0, stable=False)
+        save(d)
+        log("셈 처음부터 — 손(재권님 「안 왔다」)")
+        print("셈 처음부터 — 다시 날마다 알립니다")
+        return 0
     if argv and argv[0] == "--state":
         d = load()
         print("이어서 보낸 수 %d / %d · %s" % (d.get("run", 0), STABLE_N, "넘어감(비정상만)" if d.get("stable") else "처음(날마다)"))
@@ -123,6 +143,8 @@ def main(argv):
     state = load()
     text, _ = decide(state, why)
     if text is None:
+        if not dry:
+            log("정상 — 안 보냄(넘어간 뒤 · 현황판 한 줄 자리)")
         print("안 보냄 — 넘어간 뒤 정상인 날(현황판 한 줄)")
         return 0
     body = text + ("\n" + line if line else "")
@@ -141,6 +163,11 @@ def main(argv):
     else:
         state["run"] = 0              # 이어서가 깨짐 — 셈을 처음부터
         log("안 보냄 — %s · 셈 처음부터" % reason)
+        try:
+            with open(FAIL_LOG, "a", encoding="utf-8") as f:
+                f.write("%s 매일 점검 알림 보내기 실패 — %s\n" % (time.strftime("%Y-%m-%d %H:%M"), reason))
+        except OSError:
+            pass
         print("안 보냄 — %s(보내기 실패한 날은 현황판 · 작업우선순위 보고 길)" % reason)
     save(state)
     return 0 if ok else 1

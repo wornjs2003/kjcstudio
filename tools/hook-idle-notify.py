@@ -40,7 +40,8 @@ DOING_FRESH_H = 3        # 이만큼 안 고친 doing 카드는 「들고 있는
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOGS = os.environ.get("KJC_IDLE_LOGDIR") or os.path.join(os.path.dirname(HERE), "logs")   # 시험은 다른 폴더로 — 진짜 기록에 가짜 줄이 안 들어가게
 IDLE_LOG = os.path.join(LOGS, "idle.log")
-DEAD_LOG = os.path.join(LOGS, "hook-dead.log")   # 훅 고장 감싸개(tools/hook_guard.py)가 쓰는 기록
+DEAD_LOG = os.path.join(LOGS, "hook-dead.log")
+SWEEP_FAIL_LOG = os.path.join(LOGS, "sweep-notify-fail.log")   # 매일 점검 알림 도구(tools/sweep-notify.py)가 쓰는 보내기 실패 기록   # 훅 고장 감싸개(tools/hook_guard.py)가 쓰는 기록
 STATE = os.path.join(LOGS, "idle-state.json")
 READ = os.path.join(LOGS, "idle-read.json")
 
@@ -158,6 +159,7 @@ def new_lines(path, key):
 
 def reader(event):
     dead = new_lines(DEAD_LOG, "dead_pos")    # 훅 고장으로 멈춘 세션 — 늘 넣는다(재권님께 바로 보고)
+    dead += new_lines(SWEEP_FAIL_LOG, "sweep_pos")   # 매일 점검 알림 보내기 실패 — 알림으로 못 알리는 날(같은 길로 바로 보고)
     lines = new_lines(IDLE_LOG, "pos")
     if not (lines or dead):
         return
@@ -175,7 +177,7 @@ def reader(event):
         return
     parts = []
     if dead:
-        parts.append("[훅 고장 — 멈춘 세션 · tools/hook_guard.py] 아래 세션이 막는 훅의 고장으로 그 자리에서 멈췄습니다. 재권님께 바로 보고하고 룰팀(개념정의)에 고침을 청합니다 · "
+        parts.append("[훅 고장 · 알림 실패 — tools/hook_guard.py · tools/sweep-notify.py] 아래 세션이 막는 훅의 고장으로 그 자리에서 멈췄거나 매일 점검 알림 보내기가 실패했습니다. 재권님께 바로 보고하고 룰팀(개념정의)에 고침을 청합니다 · "
                      "고친 뒤 깨우기가 그 세션을 다시 돌립니다(루트 「총칙 — 일하는 절차」 막는 훅 고장 줄).\n  · " + "\n  · ".join(dead))
     if cleared:
         parts.append("[비운 세션 — 알림만 · tools/hook-session-start.py] 아래 세션이 /clear 로 비워져 새로 시작했습니다 — 그 창 상태를 말할 때 이 줄을 먼저 봅니다"
