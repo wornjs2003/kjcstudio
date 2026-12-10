@@ -599,7 +599,7 @@ def last_commit_blocks(memo, line):
         if re.search(r"검수 걸림\([^)]+\) %s — 「검수 보완」 7번" % re.escape(h), memo.split(c.group(0))[-1]):
             continue
         why = (f.group(0) if short else "") + (" · " if short and nm else "") + (nm.group(0) if nm else "")
-        # 걸림 줄은 통과 줄을 낸 검수자 이름으로 — 옮기기 문턱(deploy-gate VERDICT)이 「검수 걸림(qa|개념정의)」 꼴만 센다
+        # 걸림 줄은 통과 줄을 낸 검수자 이름으로 — 누가 다시 통과 줄을 적어야 하나가 보이게(옮기기 문턱은 이 꼴과 「(막음)」 꼴을 다 센다)
         out.append("검수 걸림(%s) %s — 「검수 보완」 7번 마지막 커밋인데 끝의 정의 덜 참(%s · 그 통과 줄을 도구가 걸림으로)" % (c.group("who"), h, why))
     return out
 
@@ -886,19 +886,46 @@ def cmd_merged(dry):
     return 0
 
 
+def _rule_titles():
+    """룰 문서 절 제목 모음(루트 · .claude 아래 · 플레이북) — 막음 걸림 줄의 「…」 가 정말 룰 절을 가리키나 셀 때."""
+    out = []
+    for p in ["CLAUDE.md", "docs/플레이북.md"] + glob.glob(".claude/**/*.md", recursive=True):
+        try:
+            for ln in io.open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), p), encoding="utf-8"):
+                if ln.startswith("#"):
+                    out.append(ln.lstrip("#").strip())
+        except OSError:
+            pass
+    return out
+
+
+def pointed(line):
+    """막음 걸림 줄이 가리킴을 가졌나 — 끝의 정의 토막(전체 N 중 M 채움 · 끝의 정의 N번) · 〔바퀴-번호〕 · 룰 절 제목에 든 「…」.
+    아무 「…」 나 세면 화면 글(「저장」 단추)도 가리킴이 된다(qa 시뮬 12-10)."""
+    if re.search(r"전체 \d+ 중 \d+ 채움|끝의 정의 \d+\s*번|〔", line):
+        return True
+    names = re.findall(r"「([^」]{4,})」", line)
+    if not names:
+        return False
+    titles = _rule_titles()
+    return any(any(n in t for t in titles) for n in names)
+
+
 def design_parent(doc, t):
     """디자인 일(만드는 카드)이면 그 카드가 가리키는 그림 카드를, 아니면 None.
-    디자인 일 = 메모 첫 줄이 업무 칸 「디자인」 인 다른 카드의 제목(담당 대괄호 뺀 앞 20자)을 담은 카드 — 업무 칸으로 가르지 않는다
+    디자인 일 = 메모 첫 줄이 「그림 카드」 낱말과 업무 칸 「디자인」 인 끝나지 않은 다른 카드의 제목(담당 대괄호 뺀 앞 20자 · 6자 이상)을 담은 카드 — 업무 칸으로 가르지 않는다
     (만드는 카드의 업무 칸은 화면고침 등 · 룰북 디자인일흐름 「검수 보완」 2번)."""
     lines = [x.strip() for x in (t.get("memo") or "").split("\n") if x.strip()]
     if not lines:
         return None
     first = lines[0]
+    if "그림 카드" not in first:
+        return None                    # 첫 줄이 「그림 카드 「<제목>」 …」 꼴일 때만(낱말만 겹친 첫 줄이 맞던 것 — qa 시뮬 12-10)
     for o in tasks(doc):
-        if o is t or o.get("work") != "디자인":
-            continue
+        if o is t or o.get("work") != "디자인" or o.get("column") == "done":
+            continue                   # 끝난 그림 카드는 안 셈(같은 앞 글자의 옛 그림이 맞던 것)
         key = re.sub(r"^(\[[^\]]+\]\s*)+", "", o.get("text") or "")[:20]
-        if key and key in first:
+        if len(key) >= 6 and key in first:
             return o
     return None
 
@@ -1003,7 +1030,7 @@ def main(argv):
             line = head + v
             if flag == "--measuring":       # 재는 세션 이름을 줄에 — 남의 카드에 적어도 알릴 곳이 갈린다(qa 11-23)
                 line += " · 재는 세션 %s" % (label_of(session_name()) or "모름")
-    if line and re.match(r"\s*검수 걸림\((막음|qa|개념정의)\)", line) and not re.search(r"「[^」]+」|끝의 정의[^·]*\d+\s*(번|줄)|〔", line):
+    if line and re.match(r"\s*(\d{1,2}:\d{2}\s+)?검수 걸림\((막음|qa|개념정의)[^)]*\)", line) and not pointed(line):
         # 막음 걸림 줄은 끝의 정의 줄 번호나 룰 절 이름(「…」)을 가리킨다 — 못 가리키면 「덧」(룰북 디자인일흐름 「검수 보완」 8번)
         sys.exit("검수 걸림(막음) 줄에는 가리킴이 있어야 합니다 — 룰 절 이름 「…」 이나 「끝의 정의 N번」 · 못 가리키면 막음이 아니라 「덧 — …」 으로 적습니다")
     if line and re.search(r"(묻는 중|답):", line) and not ASK_HEAD.match(line):
