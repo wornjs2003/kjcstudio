@@ -28,6 +28,7 @@
     python3 tools/board-card.py "<카드 제목 일부>" --work <업무>                     업무 칸 — .claude/work/<업무>.md · 진행으로 두면 훅이 그 업무 룰을 넣는다
     python3 tools/board-card.py "<카드 제목 일부>" --ask "<물음>" --check "<명령>"   손일 물음에 「됐나 재는 명령」(읽기만 · 됐으면 종료 0)
     python3 tools/board-card.py --check-run                                         이 세션 손일 물음마다 그 명령을 돌려 종료 0 이면 「답: 됨」 으로 닫는다
+    python3 tools/board-card.py "<카드 제목 일부>" --design                         이 카드가 디자인 일인가(메모 첫 줄이 「디자인」 업무 그림 카드를 가리킴) · 맞으면 종료 0 · 아니면 1
     python3 tools/board-card.py "<카드 제목 일부>" --revert "<재권님 말씀>"          되돌려 — 「HH:MM 되돌려: …」 · 되돌림 커밋은 카드 주인 세션 · 메인에서 깨진 것의 되돌림만 창구(룰북 디자인일흐름 「메인 되돌림 길」 ②)
     모르는 인자(--로 시작)는 막는다 — 전에는 말없이 버렸다(2026-12-07 --done-when 이 그렇게 사라짐)
     python3 tools/board-card.py "<카드 제목 일부>" --measured                       재기 끝 — 「HH:MM 측정 끝」
@@ -834,9 +835,26 @@ def cmd_merged(dry):
     return 0
 
 
+def design_parent(doc, t):
+    """디자인 일(만드는 카드)이면 그 카드가 가리키는 그림 카드를, 아니면 None.
+    디자인 일 = 메모 첫 줄이 업무 칸 「디자인」 인 다른 카드의 제목(담당 대괄호 뺀 앞 20자)을 담은 카드 — 업무 칸으로 가르지 않는다
+    (만드는 카드의 업무 칸은 화면고침 등 · 룰북 디자인일흐름 「검수 보완」 2번)."""
+    lines = [x.strip() for x in (t.get("memo") or "").split("\n") if x.strip()]
+    if not lines:
+        return None
+    first = lines[0]
+    for o in tasks(doc):
+        if o is t or o.get("work") != "디자인":
+            continue
+        key = re.sub(r"^(\[[^\]]+\]\s*)+", "", o.get("text") or "")[:20]
+        if key and key in first:
+            return o
+    return None
+
+
 KNOWN_FLAGS = {"--force", "--label", "--help", "--mine", "--gate", "--measuring-list", "--commit", "--merged", "--dry", "--new",
                "--todo", "--measured", "--ask", "--answer", "--after", "--measuring", "--sub", "--rank", "--tag", "--title",
-               "--assign", "--done", "--doing", "--review", "--done-when", "--done-check", "--kind", "--revert", "--check", "--check-run", "--work", "--show"}
+               "--assign", "--done", "--doing", "--review", "--done-when", "--done-check", "--kind", "--revert", "--check", "--check-run", "--work", "--show", "--design"}
 KINDS = ("가", "나", "다")   # 「일은 셋으로 가른다」 — 묻지 않음 · 하고 보인다 · 먼저 묻는다
 
 
@@ -879,6 +897,18 @@ def main(argv):
         for x in t.get("subs") or []:
             print("  %s %s" % ("✓" if x.get("done") else "○", x.get("text", "")))
         print((t.get("memo") or "").rstrip())
+        return 0
+    if len(argv) >= 2 and argv[1] == "--design":
+        # 이 카드가 디자인 일인가 — 셈 한 곳(룰북 디자인일흐름 「검수 보완」 2번 · 창구 기계 검사도 이것을 부른다)
+        doc, _ = read()
+        hits = [t for t in tasks(doc) if argv[0] in t.get("text", "")]
+        if len(hits) != 1:
+            sys.exit("카드 %d개 걸림 — 더 좁혀서: %s" % (len(hits), argv[0]))
+        pic = design_parent(doc, hits[0])
+        if pic is None:
+            print("디자인 일 아님 — 메모 첫 줄이 업무 칸 「디자인」 인 그림 카드를 가리키지 않음")
+            return 1
+        print("디자인 일 — 그림 카드 「%s」" % pic.get("text", ""))
         return 0
     if argv[0] == "--new":
         text = argv[1] if len(argv) > 1 else ""
