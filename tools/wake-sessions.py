@@ -7,7 +7,7 @@
           herdr 로 WAKE_MARK 로 시작하는 한 줄을 넣는다
 남기는 것 logs/wake.log 에 넣음 · 기다림 · 그만둠과 그 까닭 · logs/wake-state.json 에 읽은 자리 · 기다리는 줄 · 마지막으로 돈 시각
 덧 일(KJC_WAKE=send 일 때만) — 1분마다 기록기 한 줄(logs/load/<날짜>.log · 부하 · 스왑 · 처리 장치 큰 셋) · 07:10 뒤 그날 한 번 매일 점검 → 점검 알림을 띄움
-          (새 주기 작업 등록 없이 이 바퀴에 얹음 — 12-11 재권님 답)
+          (새 주기 작업 등록 없이 이 바퀴에 얹음)
 
 세션 안에서 돌지 않는 까닭 — 깨울 쪽이 세션이면 그 세션이 멈췄을 때 아무도 안 깨운다(작업우선순위 자기 /clear).
 `KJC_WAKE=send` 일 때만 넣는다 · 그 밖은 넣을 것을 기록에만 적는다(기본 · 시험).
@@ -438,10 +438,10 @@ def _run(cmd):
 def record_load():
     """기록기 한 줄 — 시각 · 부하(1 · 5 · 15분) · 스왑 쓴 양 · 처리 장치를 많이 쓰는 셋(이름 · 처리 % · 메모리 MB). 「순간 느려짐」 까닭을 뒤에 찾으려고."""
     l1, l5, l15 = os.getloadavg()
-    m = re.search(r"used = ([\d.]+)M", _run(["sysctl", "vm.swapusage"]))
+    m = re.search(r"used = ([\d.]+)M", _run(["/usr/sbin/sysctl", "vm.swapusage"]))
     swap = "%sM" % m.group(1) if m else "못 읽음"
     top = []
-    for line in _run(["ps", "-Ao", "pcpu=,rss=,comm=", "-r"]).splitlines()[:3]:
+    for line in _run(["/bin/ps", "-Ao", "pcpu=,rss=,comm=", "-r"]).splitlines()[:3]:
         f = line.split(None, 2)
         if len(f) == 3:
             top.append("%s %s%% %dMB" % (os.path.basename(f[2])[:24], f[0], int(f[1]) // 1024))
