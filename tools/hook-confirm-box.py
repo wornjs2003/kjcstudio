@@ -33,6 +33,8 @@ import json
 import os
 import re
 import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hook_guard  # noqa: E402 — 엄격 스위치 · 파일 다시 읽기(훅 고장 감싸개)
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -82,6 +84,8 @@ def check_run():
                            capture_output=True, text=True, timeout=8)
         return [l.split("—", 1)[1].strip()[:30] for l in r.stdout.splitlines() if l.strip().startswith("닫음")]
     except Exception:
+        if hook_guard.STRICT:
+            raise
         return []
 
 
@@ -115,6 +119,7 @@ def judge(t):
 
 
 def last_text(path):
+    hook_guard.need_file(path)
     try:
         with open(path, "rb") as f:
             f.seek(0, 2)
@@ -165,6 +170,7 @@ def _rows(path):
             f.seek(max(0, f.tell() - (4 << 20)))
             rows = []
             for line in f.read().decode("utf-8", "ignore").splitlines():
+                hook_guard.need_file(path)
                 try:
                     rows.append(json.loads(line))
                 except ValueError:
@@ -310,7 +316,8 @@ def held_without_ask():
         n = sum(1 for t in bc.tasks(doc) if bc.who_of(t) == me and t.get("column") != "done"
                 and bc.open_question(t.get("memo") or ""))
         return n == 0
-    except Exception:
+    except Exception as e:     # 알림 재료라 막지 않고 그 알림만 빠짐 — 빠진 것은 기록 한 줄(작업우선순위 검토)
+        hook_guard.note_skip("확인란 훅", "열린 물음 셈 못 함 · %s" % type(e).__name__)
         return None
 
 

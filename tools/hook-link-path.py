@@ -36,6 +36,8 @@ import json
 import os
 import re
 import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hook_guard  # noqa: E402 — 엄격 스위치 · 파일 다시 읽기(훅 고장 감싸개)
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -62,6 +64,7 @@ def find(text):
 
 def last_text(path):
     """입력에 마지막 답이 없을 때만 기록 파일 끝에서 찾는다."""
+    hook_guard.need_file(path)
     try:
         with open(path, "rb") as f:
             f.seek(0, 2)
@@ -169,6 +172,8 @@ def _doc_stems():
         out = subprocess.run(["git", "worktree", "list", "--porcelain"], capture_output=True, text=True, timeout=3,
                              cwd=os.path.dirname(os.path.abspath(__file__))).stdout
     except Exception:
+        if hook_guard.STRICT:
+            raise
         return None
     stems = set()
     for l in out.splitlines():

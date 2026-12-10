@@ -19,6 +19,112 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEAD_LOG = "hook-dead.log"
 DEAD_MARK = "훅 고장"       # 알림 줄 · 멈춤 글 머리 — 읽는 쪽이 같은 표시로 가른다
+# 엄격 — 켜면 훅 안에서 셈이 죽거나 읽을 파일을 못 읽을 때 지나가지 않고 던져 run 이 멈춤으로 받는다(못 읽어 지나가던 자리 18 · 문안 넷째 표)
+# 새 스위치는 기본 꺼짐 — qa 재생 뒤 켠다 · 시험은 KJC_HOOK_STRICT=on
+STRICT = os.environ.get("KJC_HOOK_STRICT", "on") == "on"   # 켬(qa 재생 ffc1ab9 맞음) · 끄려면 KJC_HOOK_STRICT=off
+RETRY_S = 0.3              # 못 읽은 파일을 한 번 다시 읽기 전 쉬는 초 — 가장 짧은 훅 시간 한도(5초)보다 훨씬 짧게
+
+
+class HookReadError(Exception):
+    """훅이 읽어야 할 파일을 한 번 다시 읽어도 못 읽음 — OSError 를 잡는 자리에 안 걸리게 따로 둔다."""
+
+
+WAIT_MAX = 3               # 재시작 중 보드를 못 읽어 답 끝을 돌려보내는 횟수 한도(세션마다) — 넘으면 고장 · 짐작 값(qa 재생 · 창구가 재시작 길이를 잰 뒤 다시)
+BOARD_PORT = 8765          # 보드가 있는 자리 — 재시작 표시 ports 에 이것이 들 때만 기다림(메인만 다시 띄우면 보드는 멀쩡)
+
+
+class BoardWait(Exception):
+    """재시작 표시가 서 있는 동안 보드를 못 읽음 — 고장이 아니라 기다림(답 끝을 막아 --wait 뒤 다시 내게 함)."""
+
+
+def _wait_table():
+    return os.path.join(log_root(), "logs", "restart-wait.json")
+
+
+def _wait_load():
+    try:
+        with open(_wait_table(), encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _wait_save(d):
+    try:
+        p = _wait_table()
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(d, f)
+        os.replace(p + ".tmp", p)
+    except OSError:
+        pass
+
+
+def waiting(sid):
+    """이 세션이 재시작 기다림으로 돌려보내진 중인가 — 그렇다면 같은 턴 두 번째 끝내기도 검사한다."""
+    return bool(sid) and _wait_load().get(sid, 0) > 0
+
+
+def board_read(bc, sid):
+    """보드 읽기 — 한 번 쉬고 다시 읽고, 그래도 못 읽으면: 재시작 표시(보드 자리)가 서 있으면 BoardWait(세션마다 WAIT_MAX 번까지) ·
+    아니면 엄격일 때 HookReadError. 읽히면 그 세션 기다림 셈을 지운다. 돌려줌: bc.read() 그대로."""
+    for i in range(2):
+        try:
+            got = bc.read()
+            if sid and waiting(sid):
+                d = _wait_load()
+                d.pop(sid, None)
+                _wait_save(d)
+            return got
+        except Exception:      # 보드를 못 읽음 — 아래에서 기다림 · 고장 · 지나감을 가른다
+            if i == 0:
+                time.sleep(RETRY_S)
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("restart_window", os.path.join(os.path.dirname(os.path.abspath(__file__)), "restart-window.py"))
+        rw = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(rw)
+        w = rw.active()
+    except Exception:          # 표시를 못 읽으면 표시 없음으로 본다
+        w = None
+    if w and BOARD_PORT in (w.get("ports") or []):
+        d = _wait_load()
+        n = d.get(sid or "?", 0) + 1
+        d[sid or "?"] = n
+        _wait_save(d)
+        if n <= WAIT_MAX:
+            raise BoardWait("재시작 중")
+    if STRICT:
+        raise HookReadError("보드 못 읽음")
+    raise OSError("보드 못 읽음")
+
+
+def wait_block(n_left=None):
+    """답 끝 훅이 재시작 기다림으로 돌려보낼 때 낼 글."""
+    return {"decision": "block", "reason": "재시작 중 — 보드를 잠시 못 읽습니다(고장 아님). `python3 tools/restart-window.py --wait` 를 한 번 돌린 뒤 같은 끝줄만 다시 내십시오"
+            " — 루트 「총칙 — 일하는 절차」 막는 훅 고장 줄의 재시작 토막"}
+
+
+def note_skip(name, why):
+    """막지 않는 알림 재료를 못 읽어 그 알림만 빠짐 — logs/hook-skip.log 한 줄(빠진 줄 모르게 안 지나가게)."""
+    try:
+        with open(os.path.join(log_root(), "logs", "hook-skip.log"), "a", encoding="utf-8") as f:
+            f.write("%s %s %s · %s\n" % (time.strftime("%Y-%m-%d %H:%M"), session_label(), name, why))
+    except OSError:
+        pass
+
+
+def need_file(path):
+    """엄격일 때 — 경로가 있는데 못 읽으면 한 번 쉬고 다시 보고, 그래도 못 읽으면 HookReadError. 경로가 비면 할 일이 없어 그냥 돌아간다."""
+    if not STRICT or not path:
+        return
+    for _ in range(2):
+        if os.access(path, os.R_OK):
+            return
+        time.sleep(RETRY_S)
+    raise HookReadError("기록 못 읽음")
 
 
 def log_root():

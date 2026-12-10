@@ -24,6 +24,8 @@ import os
 import re
 import sys
 import time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hook_guard  # noqa: E402 — 엄격 스위치 · 파일 다시 읽기(훅 고장 감싸개)
 try:
     import hook_retry as _retry          # 막는 글 끝 한 줄(12-01 · 「재권님께 여쭙는 글은 읽기 쉽게」 6번)
 except Exception:
@@ -59,6 +61,7 @@ LOG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
 
 def last_text(path):
     """입력에 마지막 답이 없을 때만 기록 파일 끝에서 찾는다 — hook-hash.py 와 같은 셈."""
+    hook_guard.need_file(path)
     try:
         with open(path, "rb") as f:
             f.seek(0, 2)
@@ -141,6 +144,8 @@ def main():
     try:
         hits = check(text)
     except Exception:
+        if hook_guard.STRICT:
+            raise
         return 0
     if not hits:
         return 0

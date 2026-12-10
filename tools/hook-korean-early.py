@@ -18,6 +18,8 @@ import json
 import os
 import sys
 import time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hook_guard  # noqa: E402 — 엄격 스위치 · 파일 다시 읽기(훅 고장 감싸개)
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -99,6 +101,8 @@ def main():
         path = data.get("transcript_path") or ""
         texts = last_interim(kh, path)
     except Exception:
+        if hook_guard.STRICT:
+            raise
         return 0
     seen = load_seen()
     hits = []

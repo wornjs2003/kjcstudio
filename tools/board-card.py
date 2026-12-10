@@ -4,6 +4,7 @@
     python3 tools/board-card.py "<카드 제목 일부>" "<붙일 줄>" [--sub "<하위>"] [--done "<하위 일부>"]
     python3 tools/board-card.py --new "[갈래] 무엇" "<첫 줄>" [--todo]     담당 라벨은 자동
     python3 tools/board-card.py "<카드 제목 일부>" --today                         오늘 우선 표 달기(작업우선순위만 · 옛 표는 거둠 · 12-10)
+    python3 tools/board-card.py --piles                                             세션별 줄 선 일 수 · 셋 이상이면 하위 작업자 켤 후보(작업우선순위 상시 체크)
     python3 tools/board-card.py --today-off | --today-table ["<카드>"]              오늘 우선 표 거두기 · 진행사항 표 뽑기(상태 넷 · 하위 항목에서 · 카드를 주면 그 카드)
     python3 tools/board-card.py "<카드>" --sub-who "<하위 일부>" "<작업>/<검증>"     오늘 우선 하위 담당(작업우선순위) — 작업 담당 --done 은 「작업 끝」 만
     python3 tools/board-card.py "<카드>" --verified "<하위 일부>" "<근거>"         검증 끝(작업 담당 아닌 세션 · 「재권님 「…」」 근거면 재권님 확인) — 두 칸 차면 하위 끝
@@ -960,7 +961,7 @@ def design_parent(doc, t):
 
 KNOWN_FLAGS = {"--force", "--label", "--help", "--mine", "--gate", "--measuring-list", "--commit", "--merged", "--dry", "--new",
                "--todo", "--measured", "--ask", "--answer", "--after", "--measuring", "--sub", "--rank", "--tag", "--title",
-               "--assign", "--done", "--doing", "--review", "--done-when", "--done-check", "--kind", "--way", "--revert", "--check", "--check-run", "--work", "--show", "--design", "--fix", "--today", "--today-off", "--today-table", "--sub-who", "--verified", "--ledger", "--say", "--pair"}
+               "--assign", "--done", "--doing", "--review", "--done-when", "--done-check", "--kind", "--way", "--revert", "--check", "--check-run", "--work", "--show", "--design", "--fix", "--today", "--today-off", "--today-table", "--piles", "--sub-who", "--verified", "--ledger", "--say", "--pair"}
 KINDS = ("가", "나", "다")   # 「일은 셋으로 가른다」 — 묻지 않음 · 하고 보인다 · 먼저 묻는다
 
 
@@ -1007,6 +1008,8 @@ def main(argv):
         return cmd_pair(int(argv[1]), argv[2])
     if argv[0] == "--today-off":
         return cmd_today_off()
+    if argv[0] == "--piles":
+        return cmd_piles()
     if argv[0] == "--today-table":
         doc, _ = read()
         if len(argv) >= 2:                          # 카드 이름을 주면 그 카드 하위에서(다른 세션이 자기 일 진행을 드릴 때)
@@ -1384,7 +1387,8 @@ def cmd_verify(key, part, why):
 
 SEAT_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "자리.json")   # 담당 파일 — 자리 → 세션
 DOING_FRESH_H = 3          # 이만큼 안 고친 doing 카드는 「들고 있는 것」 으로 안 센다(시간) — 쉬는 창 알림 훅과 같은 값
-STATE_MARK = (("완료", "✅ 완료"), ("진행", "🔵 진행 중"), ("검증", "🟡 검증 중"), ("예정", "⚪ 예정"))
+STATE_MARK = (("완료", "✅ 완료"), ("진행", "🔵 진행"), ("검증", "🟡 검증"), ("예정", "⚪ 예정"))   # 상태 칸은 두 글자 — 표가 세로로 꺾이지 않게
+ITEM_MAX = 22             # 항목 칸 글자 수 — 넘으면 자르고 「…」 · 풀이는 표 밖(업무 배분 진행사항 표 10번)
 GROUP_SEP = " / "          # 하위 글 「<묶음> / <항목>」 — 앞이 묶음(완료를 묶음마다 한 줄로)
 
 
@@ -1433,6 +1437,7 @@ def busy_labels(doc):
 def sub_state(x, busy):
     """하위 하나의 상태 — (상태 열쇠, 누가, 재권님 손인가)."""
     a, b = sub_owner(x)
+    a = (label_of(a) or a) if a else a           # 짧은 세션 이름 — 표가 꺾이지 않게
     txt = x.get("text") or ""
     v = VERIFY_DONE.search(txt)
     if v and x.get("done"):
@@ -1444,6 +1449,57 @@ def sub_state(x, busy):
     if a and a in busy:
         return "진행", a, False
     return "예정", a, False
+
+
+PILE_MIN = 3               # 하위 작업자 켤 후보 문턱 — 루트 「일이 여럿이면 하위 작업자에게 나눈다」 켜고 끄는 문턱 1번(재권님 16:03 「3개 이상」)
+
+
+def piles(doc):
+    """세션별 줄 선 일 — 그 담당 todo · doing 카드(마지막 줄이 기다림 · 홀딩이면 뺌) + 오늘 우선 하위 그 세션 몫. 돌려줌: [(라벨, 수, 갈래별 수)] 많은 차례.
+    기다림 낱말 · 오늘 우선 몫은 이어 가기 훅(tools/hook-keep-going.py)의 셈을 쓴다."""
+    spec = importlib.util.spec_from_file_location("keep_going_p", os.path.join(os.path.dirname(os.path.abspath(__file__)), "hook-keep-going.py"))
+    kg = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(kg)
+    cards = tasks(doc)
+    labs = [label_of(x) or x for r in seat_rows() for x in (r.get("세션") or [])]
+    out = []
+    for lab in dict.fromkeys(labs):
+        part = {"doing": 0, "todo": 0}
+        for t in cards:
+            if who_of(t) != lab or t.get("column") not in ("todo", "doing") or (t.get("text") or "").startswith("말씀 장부 "):
+                continue
+            last = ((t.get("memo") or "").strip().splitlines() or [""])[-1]
+            if kg.WAIT.search(last):
+                continue
+            part[t.get("column")] += 1
+        part["today"] = len(kg.today_subs(sys.modules[__name__], cards, lab))
+        out.append((lab, sum(part.values()), part))
+    return sorted(out, key=lambda x: -x[1])
+
+
+def cmd_piles():
+    """세션별 줄 선 일 수 — 셋 이상이면 「하위 작업자 켤 후보」 표시(작업우선순위가 재권님께 먼저 여쭘). 종료 0 후보 없음 · 1 있음 · 2 못 봄."""
+    try:
+        doc, _ = read()
+    except Unseen as e:
+        print("못 봄 — 보드(%s)" % e)
+        return 2
+    rows = piles(doc)
+    hot = [r for r in rows if r[1] >= PILE_MIN]
+    for lab, n, part in rows:
+        print("%s %d(진행 %d · 할 일 %d · 오늘 우선 %d)%s" % (lab, n, part["doing"], part["todo"], part["today"],
+              " — 하위 작업자 켤 후보(작업우선순위가 재권님께 먼저 여쭘)" if n >= PILE_MIN else ""))
+    return 1 if hot else 0
+
+
+def short_item(text):
+    """항목 칸 글 — 첫 「 — 」 · 괄호 앞 짧은 이름만 · ITEM_MAX 를 넘으면 자르고 「…」."""
+    t = re.split(r" — |\(", text.replace("|", "/"), maxsplit=1)[0].strip()
+    if len(t) <= ITEM_MAX:
+        return t
+    cut = t[:ITEM_MAX - 1]
+    sp = cut.rfind(" ")
+    return (cut[:sp] if sp > ITEM_MAX // 2 else cut).rstrip(" ·") + "…"   # 낱말 가운데서 안 끊게 띄어쓰기 자리에서
 
 
 def today_table(t, doc=None):
@@ -1460,7 +1516,7 @@ def today_table(t, doc=None):
     groups, hands = {}, []
     for x in subs:
         key, who, hand = sub_state(x, busy)
-        body = sub_body(x).replace("|", "/")
+        body = short_item(sub_body(x))
         if key == "완료":
             g, _, item = body.partition(GROUP_SEP)
             gk = (g if item else body, who)

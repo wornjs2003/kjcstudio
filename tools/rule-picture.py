@@ -216,7 +216,15 @@ def pair_candidates(data_path):
     name = os.path.splitext(os.path.basename(data_path))[0]
     beside = re.sub(r"\.json$", ".html", data_path)
     out = [beside] if beside != data_path else []
-    return out + [os.path.join(ROOT, "temp", "그림-%s.html" % name)]
+    out.append(os.path.join(ROOT, "temp", "그림-%s.html" % name))
+    # 그리는 세션은 자기 폴더 temp 에 그린다 — 같은 저장소의 다른 작업 폴더 temp 도 보고 가장 새 판을 앞에
+    try:
+        wt = subprocess.run(["git", "-C", ROOT, "worktree", "list", "--porcelain"], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        wt = ""
+    more = [os.path.join(l[9:], "temp", "그림-%s.html" % name) for l in wt.splitlines() if l.startswith("worktree ")]
+    more = sorted({m for m in more if m not in out and os.path.exists(m)}, key=os.path.getmtime, reverse=True)
+    return out + more
 
 
 def rest_lines(pic):

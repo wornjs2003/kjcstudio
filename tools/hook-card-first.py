@@ -20,6 +20,8 @@ import os
 import re
 import sys
 import time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hook_guard  # noqa: E402 — 재시작 기다림 · 보드 다시 읽기(훅 고장 감싸개)
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -67,7 +69,8 @@ def main():
         data = json.load(sys.stdin)
     except Exception:
         return 0
-    if MODE == "off" or data.get("stop_hook_active"):
+    sid = data.get("session_id") or ""
+    if MODE == "off" or (data.get("stop_hook_active") and not hook_guard.waiting(sid)):
         return 0
     last = data.get("last_assistant_message") or ""
     if not (WAIT.search(last) or BOX.search(last)):
@@ -77,9 +80,14 @@ def main():
         label = bc.label_of(bc.session_name() or "")
         if not label:
             return 0
-        doc, _ = bc.read()
+        doc, _ = hook_guard.board_read(bc, sid)
         alive = [t for t in bc.tasks(doc) if t.get("column") != "done"]
         cards = [t for t in alive if bc.who_of(t) == label]
+    except hook_guard.BoardWait:
+        print(json.dumps(hook_guard.wait_block(), ensure_ascii=False))
+        return 0
+    except hook_guard.HookReadError:
+        raise
     except Exception:
         return 0                                  # 보드 · 이름을 못 읽으면 막지 않는다
     hits = findings(last, cards, bc, alive)
