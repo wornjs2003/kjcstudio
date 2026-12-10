@@ -2,7 +2,7 @@
 잰 칸: 못 쟀다 — 절차도라 견줄 화면 칸 없음 · 그림은 찍어서 다 열어 봄
 값 출처: 이 폴더 <이름>.json · <이름>-틀.html · 칸 겉 글의 원천은 룰(.claude/그림/<이름>.글.json · tools/rule-picture.py --build) — 「룰을 그린 그림은 룰이 원천」
 쓰는 법: python3 docs/그림/그리기.py <이름> [--again] [--port N]
-  → temp/그림-<이름>.html(누르는 판) · -데스크탑1·2.png · -모바일1..K.png · -모바일.html · -두폭.html(드릴 주소)
+  → temp/그림-<이름>.html(누르는 판) · -데스크탑1·2.png · -모바일1..K.png · 보기 페이지 둘 -모바일-보기.html · -보기.html(드릴 주소 둘 · 모바일 먼저)
   같은 이름 판이 이미 있으면 멈춘다(덮어쓰지 않음 · 고칠 일이면 --again)
   대조 — python3 tools/rule-picture.py docs/그림/<이름>.json --show
 """
@@ -103,40 +103,38 @@ def main():
         tmp = last + ".nfc"   # sips 가 남긴 풀린 자모 이름을 한 꼴로
         os.rename(last, tmp)
         os.rename(tmp, unicodedata.normalize("NFC", last))
-    imgs = "".join('<img src="%s-모바일%d.png" alt="모바일 %d">' % (name, i + 1, i + 1) for i in range(k))
-    open(base + "-모바일.html", "w", encoding="utf-8").write(
-        '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-        '<!-- 잰 칸: 못 쟀다 — 모바일 그림 이음 · 값 출처: shot.py --phone 으로 화면 높이씩 찍은 그림 -->'
-        '<title>그림 %s — 모바일</title><style>body{margin:0;background:#f7f8fa;display:flex;flex-direction:column;align-items:center}'
-        'img{display:block;width:min(430px,100vw);height:auto}p{font:14px -apple-system,sans-serif;color:#6b7684;margin:10px}</style></head><body>'
-        '<p>그림 %s 모바일(%d × %d) — 판 높이 %dpx · %d장을 위에서 아래로 이었습니다</p>%s</body></html>' % (nn, nn, PHONE_W, PHONE_H, h, k, imgs))
-    write_both(base, name, nn, k, sg)
-    print("두 폭 http://localhost:%d/temp/%s-두폭.html — 드릴 주소는 이것 하나(모바일 먼저 · 옆에 데스크탑)\n판 %s\n모바일 %d장 · 바퀴 30-4 판과 바뀐 줄 %d"
-          % (port, urllib.parse.quote(name), url, k, len(data.get("roundDiff", []))))
+    pages = write_views(base, name, nn, k, h, sg)
+    for label, page in pages:   # 모바일 먼저 · 한 페이지에 넣지 않고 주소 둘(룰북 보여드리기 「시안은 모바일부터 두 폭으로 드린다 — 모바일 주소와 데스크탑 주소를 따로」)
+        print("%s: http://localhost:%d/temp/%s" % (label, port, urllib.parse.quote(page)))
+    print("  ↑ 드릴 주소는 이 둘을 따로(모바일 먼저)\n판 %s\n모바일 %d장 · 바퀴 30-4 판과 바뀐 줄 %d" % (url, k, len(data.get("roundDiff", []))))
 
 
-def write_both(base, name, nn, k, sg):
-    """두 폭 한 보기 페이지 — 모바일 먼저(왼쪽 · 좁은 창이면 위) · 옆에 데스크탑 · 누르는 판 가는 길은 맨 위
-    재권님 「모바일 화면도 항상 같이 보여주기로 한거」(12-10 11:4x) · 룰북 보여드리기 「시안은 모바일부터 두 폭으로 드린다」"""
+MOBILE_TAG = "-모바일"   # 모바일 보기 이름 꼬리 — 찍기 도구 · 주소 꼴 훅의 MOBILE_TAG 와 같은 꼴(짝은 이 꼬리를 뗀 이름)
+VIEW_TAIL = "-보기.html"   # 보기 페이지 이름 꼬리 — 찍기 도구 viewer 와 같은 꼴
+
+
+def write_views(base, name, nn, k, h, sg):
+    """보기 페이지 둘 — 모바일(<이름>-모바일-보기.html · 좁은 폭 장을 위에서 아래로) · 데스크탑(<이름>-보기.html · 위 · 아래 장)
+    한 페이지에 넣지 않는다 · 누르는 판 가는 길은 맨 위 · 돌려줌: [(갈래 이름, 파일 이름)] 모바일 먼저"""
     desk = ["%s-데스크탑%d.png" % (name, i + 1) for i in range(2)] if sg else ["%s-데스크탑.png" % name]
-    mob = "".join('<img src="%s-모바일%d.png" alt="모바일 %d장">' % (name, i + 1, i + 1) for i in range(k))
-    dsk = "".join('<img src="%s" alt="데스크탑 %d장">' % (f, i + 1) for i, f in enumerate(desk))
-    open(base + "-두폭.html", "w", encoding="utf-8").write(
-        '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-        '<!-- 잰 칸: 못 쟀다 — 두 폭 그림 이음 · 값 출처: shot.py(재권님 창 · --phone) 로 찍은 그림 -->'
-        '<title>그림 %s — 두 폭</title><style>'
-        'body{margin:0;background:#f7f8fa;font:15px -apple-system,"Apple SD Gothic Neo",sans-serif;color:#191f28}'
-        'header{padding:12px 20px;display:flex;gap:18px;align-items:baseline;flex-wrap:wrap}header b{font-size:18px}header a{color:#1b64da;font-weight:700}'
-        '.w{display:flex;gap:24px;padding:0 20px 24px;align-items:flex-start}'
-        '.m{flex:0 0 auto;width:min(430px,100%%)}.d{flex:1 1 auto;min-width:0}'
-        '.m h2,.d h2{font-size:15px;color:#4e5968;margin:6px 0 8px}img{display:block;width:100%%;height:auto;border-radius:10px;box-shadow:0 1px 4px rgba(0,0,0,.08);margin-bottom:10px}'
-        '@media (max-width:700px){.w{flex-direction:column}}'
-        '</style></head><body><header><b>그림 %s — 모바일 · 데스크탑</b>'
-        '<a href="%s.html">누르는 판 열기(칸을 누르면 글 전부)</a><span>모바일 %d장 · 데스크탑 %d장</span></header>'
-        '<div class="w"><section class="m"><h2>모바일(좁은 폭 390)</h2>%s</section>'
-        '<section class="d"><h2>데스크탑(재권님 창)</h2>%s</section></div></body></html>'
-        % (nn, nn, urllib.parse.quote(name), k, len(desk), mob, dsk))
-
+    mob = ["%s-모바일%d.png" % (name, i + 1) for i in range(k)]
+    out = []
+    for label, tail, imgs, width, note in (
+            ("모바일", MOBILE_TAG + VIEW_TAIL, mob, "min(430px,100vw)", "좁은 폭 %d × %d · 판 높이 %dpx · %d장을 위에서 아래로 이음" % (PHONE_W, PHONE_H, h, k)),
+            ("데스크탑", VIEW_TAIL, desk, "100%", "재권님 창 크기 · %d장(위 틀 · 아래 묶음)" % len(desk))):
+        page = name + tail
+        body = "".join('<img src="%s" alt="%s %d장">' % (f, label, i + 1) for i, f in enumerate(imgs))
+        open(os.path.join(OUT, page), "w", encoding="utf-8").write(
+            '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<!-- 잰 칸: 못 쟀다 — %s 그림 이음 · 값 출처: shot.py 로 찍은 그림 -->'
+            '<title>그림 %s — %s</title><style>'
+            'body{margin:0;background:#f7f8fa;font:15px -apple-system,"Apple SD Gothic Neo",sans-serif;color:#191f28;display:flex;flex-direction:column;align-items:center}'
+            'header{padding:12px 20px;display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;width:%s;box-sizing:border-box}header b{font-size:17px}header a{color:#1b64da;font-weight:700}header span{color:#6b7684;font-size:13px}'
+            'img{display:block;width:%s;height:auto;margin-bottom:10px}'
+            '</style></head><body><header><b>그림 %s — %s</b><a href="%s.html">누르는 판 열기(칸을 누르면 글 전부)</a><span>%s</span></header>%s</body></html>'
+            % (label, nn, label, width, width, nn, label, urllib.parse.quote(name), note, body))
+        out.append((label, page))
+    return out
 
 if __name__ == "__main__":
     main()
