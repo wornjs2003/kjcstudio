@@ -90,6 +90,8 @@ a.rf:hover .rf-t{color:var(--pj-accent)}
 .rb-hit{background:var(--pj-accent-faint);border-radius:4px}
 .rb-none{background:var(--pj-bg-card);border-radius:var(--pj-radius-md);padding:24px 14px;text-align:center;color:var(--pj-text-dim);font-size:13px;font-weight:500;margin:0 6px}
 .doc-src{font-size:12px;color:var(--pj-text-dim);margin-top:12px}
+.doc-notes{margin-top:14px;padding-left:18px;font-size:13px;color:var(--pj-text-secondary)}
+.doc-notes li{margin-top:4px}
 
 /* 총칙 칸 — 절마다 칸 · 원칙 카드는 누르면 모달 */
 a.task{display:block;color:inherit;text-decoration:none}
@@ -288,7 +290,11 @@ function docBody(p) {
     part("block") + `</div>`;
   if (ref) h += `<div class="rb-card rb-c3 wheel-stop">${secBody(ref)}</div>`;
   return (d.plain ? `<p class="doc-plain">${md(d.plain.replace(/^\*\*|\*\*$/g, ""))}</p>` : "") + h +
-    `</div>` + srcLines(p.doc) + `<p class="doc-src">룰 문서 「${esc(p.doc)}」 절에서 뽑은 표입니다</p>`;
+    `</div>` + noteLines(d) + srcLines(p.doc) + `<p class="doc-src">룰 문서 「${esc(p.doc)}」 절에서 뽑은 표입니다</p>`;
+}
+/* 표 아래 점 줄 — 뽑기 도구가 넣는 그 절 notes(표 밖 결정 줄)를 글 그대로 목록으로 · 없으면 아무것도 안 낸다 */
+function noteLines(d) {
+  return Array.isArray(d.notes) && d.notes.length ? `<ul class="doc-notes">${d.notes.map(t => `<li>${md(t)}</li>`).join("")}</ul>` : "";
 }
 /* 표 아래 「근거로 쓴 원문」 줄 — 뽑기 도구가 넣는 sources 를 그 절 것만 글 그대로. 절 이름은 날짜 괄호가 붙어 앞부분으로 맞춘다 · 없으면 아무것도 안 낸다 */
 function srcLines(doc) {
