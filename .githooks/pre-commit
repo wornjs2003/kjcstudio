@@ -40,7 +40,7 @@ fi
 # ── 룰을 그린 그림 — 장치 표를 고친 커밋이면 뽑은 그림 글이 낡았나 (2026-12-10 재권님 「룰 문서를 수정하면 그림도 같이 수정한다…」) · 알리기만 ──
 if printf '%s\n' "$files" | grep -qx '.claude/playbook/일하는방식.md'; then
   TOPP="$(git rev-parse --show-toplevel 2>/dev/null)"
-  pic=$(sh "$TOPP/.claude/run-py.sh" "$TOPP/tools/rule-picture.py" --stale 2>/dev/null)
+  pic=$(sh "$TOPP/.claude/run-py.sh" "$TOPP/tools/rule-picture.py" --stale --index 2>/dev/null)
   case "$pic" in
     *"낡음 0"*|"") ;;
     *)
