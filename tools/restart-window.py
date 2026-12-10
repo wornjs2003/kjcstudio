@@ -7,6 +7,7 @@
     python3 tools/restart-window.py --on [포트 …]    세움(기본 8765 8764) · 끝 시각은 지금 + MAX_MIN
     python3 tools/restart-window.py --off             내림
     python3 tools/restart-window.py --check           서 있나(종료 0 서 있음 · 1 없음 · 오래된 표시는 없음으로)
+    python3 tools/restart-window.py --wait            보드가 읽힐 때까지 기다림(최대 WAIT_S 초 · 종료 0 읽힘 · 1 못 읽음) — 답 끝 훅이 돌려보낸 세션 · 창구 재시작 차례가 같은 셈
 
 표시는 개발 폴더 logs/restart-window.json 한 곳 — {"ports": [...], "since": 초, "until": 초} · 끝 시각이 지난 표시는 무시(내리기를 잊어도 영영 기다리지 않게).
 """
@@ -21,6 +22,8 @@ if hasattr(sys.stdout, "reconfigure"):
 HERE = os.path.dirname(os.path.abspath(__file__))
 MAX_MIN = 5                 # 표시가 사는 가장 긴 시간(분) — 재시작 · 첫 응답이 이 안에 끝난다는 짐작 값(창구 기억 1분 남짓 · qa 재생으로 잰다)
 DEFAULT_PORTS = (8765, 8764)
+WAIT_S = 90                 # --wait 가 기다리는 가장 긴 초 — 짐작 값(창구가 재시작 길이를 잰 뒤 다시)
+POLL_S = 3                  # --wait 가 보드를 다시 읽는 사이(초)
 
 
 def flag_path():
@@ -44,7 +47,28 @@ def active():
     return w if (w.get("until") or 0) > time.time() else None
 
 
+def wait_board():
+    """보드가 읽힐 때까지 POLL_S 마다 다시 읽음 — 읽히면 0 · WAIT_S 가 지나면 1."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("board_card_w", os.path.join(HERE, "board-card.py"))
+    bc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bc)
+    end = time.time() + WAIT_S
+    while True:
+        try:
+            bc.read()
+            print("보드 읽힘 — 이어 가십시오")
+            return 0
+        except Exception as e:      # 못 읽음 — 한도 안이면 다시
+            if time.time() >= end:
+                print("보드 못 읽음 %d초 — %s · 재시작 표시 %s" % (WAIT_S, type(e).__name__, "서 있음" if active() else "없음"))
+                return 1
+            time.sleep(POLL_S)
+
+
 def main(argv):
+    if argv and argv[0] == "--wait":
+        return wait_board()
     if not argv or argv[0] not in ("--on", "--off", "--check"):
         print(__doc__)
         return 2

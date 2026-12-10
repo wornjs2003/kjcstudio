@@ -316,7 +316,8 @@ def held_without_ask():
         n = sum(1 for t in bc.tasks(doc) if bc.who_of(t) == me and t.get("column") != "done"
                 and bc.open_question(t.get("memo") or ""))
         return n == 0
-    except Exception:
+    except Exception as e:     # 알림 재료라 막지 않고 그 알림만 빠짐 — 빠진 것은 기록 한 줄(작업우선순위 검토)
+        hook_guard.note_skip("확인란 훅", "열린 물음 셈 못 함 · %s" % type(e).__name__)
         return None
 
 
