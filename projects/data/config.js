@@ -117,13 +117,15 @@ const DUE_SOON_DAYS = 7;
    빈 배열이면 화면에 「아직 없음」 자리로 보이고, 아래 갈래가 비면 위 갈래의 것을 보인다. 설명서가 생기면 경로를 여기 넣기만 하면 이어진다. */
 const RULEBOOK_PROJECTS = [
   { id: "base",        parent: null,   title: "총칙" },   /* 전체의 가장 기본 md 가 드는 곳(재권님 12-04 11:2x 「홈페이지 로그인 위로 하나 더」 · 이름은 재권님 「니가정해」 → 개념정의가 정함) */
-  /* 총칙 아래 기둥 넷 — 차례는 재권님이 정하신 그대로(12-04 토론 창 「총칙 아래 첫 갈래가 보고」 · 틀은 「틀부터 만들어서 넣어」).
+  /* 총칙 아래 기둥 — 차례는 루트 「총칙 — 보고」 둘째 줄 그대로 · 참고는 맨 뒤.
      doc 는 그 갈래가 보여 줄 룰 문서(CLAUDE.md) 절 제목이다 — 글은 여기 베끼지 않는다. null 이면 아직 문안이 없는 기둥. */
   { id: "base-report", parent: "base", title: "보고",      doc: "총칙 — 보고" },
   { id: "base-code",   parent: "base", title: "코딩 기본", doc: "총칙 — 코딩 기본" },
   { id: "base-screen", parent: "base", title: "화면",      doc: "총칙 — 화면" },
-  { id: "base-plan",   parent: "base", title: "기획",      doc: null },
+  { id: "base-plan",   parent: "base", title: "기획",      doc: "총칙 — 기획(과 조사)" },
   { id: "base-org",    parent: "base", title: "조직도",    doc: "총칙 — 조직도" },
+  { id: "base-work",   parent: "base", title: "일하는 절차", doc: "총칙 — 일하는 절차" },
+  { id: "base-server", parent: "base", title: "서버와 자리", doc: "총칙 — 서버와 자리" },
   { id: "base-ref",    parent: "base", title: "참고",      doc: "총칙 — 참고 · 더김장철 업무 가이드라인 · 더김장철 하네스" },
   { id: "login",      parent: null,   title: "홈페이지 로그인",
     files: ["tools/thekjc-front/*"],
