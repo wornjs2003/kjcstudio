@@ -46,38 +46,78 @@ def pending_path():
     return os.path.join(root or os.path.dirname(HERE), "logs", "say-pending.jsonl")
 
 
+FLUSH_BUDGET_S = 6.0       # 한 번 훅에서 장부에 넣는 데 쓰는 초 전부 — 훅 시간 한도(10초) 안 · 넘으면 남은 줄은 대기에 둔다
+
+
+def _locked(fn):
+    """대기 파일 잠금(옆 .lock 파일 flock) 안에서 fn() — 두 창이 동시에 돌아도 줄이 두 번 들어가거나 사라지지 않게."""
+    import fcntl
+    p = pending_path()
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p + ".lock", "a") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        try:
+            return fn(p)
+        finally:
+            fcntl.flock(lk, fcntl.LOCK_UN)
+
+
 def keep_pending(rec):
-    """못 쓴 말씀을 대기 파일에 한 줄 — 쓰기도 못 하면 False."""
-    try:
-        p = pending_path()
-        os.makedirs(os.path.dirname(p), exist_ok=True)
+    """말씀 한 줄을 대기 파일 끝에 — 잠금 안에서 · 쓰기도 못 하면 False."""
+    def put(p):
         with open(p, "a", encoding="utf-8") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
         return True
+    try:
+        return _locked(put)
     except OSError:
         return False
 
 
-def flush_pending(bc):
-    """대기 파일의 말씀을 장부에 차례로 넣는다 — 넣은 줄은 지우고 못 넣은 줄은 남긴다 · 넣은 수."""
-    p = pending_path()
-    try:
-        recs = [json.loads(l) for l in open(p, encoding="utf-8") if l.strip()]
-    except (OSError, ValueError):
-        return 0
-    left, done = [], 0
-    for r in recs:
+def _take():
+    """대기 줄을 잠금 안에서 가져가고 파일을 비운다 — 깨진 줄은 건너뛰고 기록 · (가져간 줄 목록)."""
+    def take(p):
         try:
-            got = bc.cmd_say("%s (%s 못 쓴 말씀 — 늦게 넣음)" % (r["text"], r["at"]), r.get("window") or "?", kind=r.get("kind") or "말씀", note=r.get("note") or "")
-            log("늦게 넣음 %s %d · %s" % (r.get("kind"), got.get("n", 0), r["text"][:40]))
-            done += 1
-        except (Exception, SystemExit):
-            left.append(r)
-    tmp = p + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in left)
-    os.replace(tmp, p)
-    return done
+            lines = open(p, encoding="utf-8").read().splitlines()
+        except OSError:
+            return []
+        open(p, "w").close()
+        out = []
+        for l in lines:
+            if not l.strip():
+                continue
+            try:
+                out.append(json.loads(l))
+            except ValueError:
+                log("대기 줄 깨짐 — 건너뜀 · %s" % l[:60])
+        return out
+    try:
+        return _locked(take)
+    except OSError:
+        return []
+
+
+def flush_pending(bc, budget=FLUSH_BUDGET_S):
+    """대기 줄을 가져가 장부에 차례로 넣는다 — 시간 한도 안에서 · 못 넣은 줄과 남은 줄은 대기에 되돌린다 · (넣은 줄 목록, 마지막 까닭)."""
+    t0, put, why = time.time(), [], None
+    recs = _take()
+    for i, r in enumerate(recs):
+        if time.time() - t0 > budget:
+            why = why or "시간 한도"
+            for rest in recs[i:]:
+                keep_pending(rest)
+            break
+        late = r.get("late")
+        try:
+            text = "%s (%s 못 쓴 말씀 — 늦게 넣음)" % (r["text"], r["at"]) if late else r["text"]
+            got = bc.cmd_say(text, r.get("window") or "?", kind=r.get("kind") or "말씀", note=r.get("note") or "")
+            log("%s%s %d · %s" % ("늦게 넣음 " if late else "", r.get("kind"), got.get("n", 0), r["text"][:40]))
+            put.append(r)
+        except (Exception, SystemExit) as e:
+            why = "보드 못 읽음 — %s" % e if type(e).__name__ == "Unseen" else (str(e) if isinstance(e, SystemExit) else type(e).__name__)
+            r["late"] = True                      # 다음에 넣을 때는 「늦게 넣음」 꼬리
+            keep_pending(r)
+    return put, why
 
 
 def log(msg):
@@ -173,26 +213,21 @@ def main():
         spec.loader.exec_module(bc)
         typed = text.split(" (붙인 글 ")[0] if pasted else text   # 「답」 가름은 재권님이 치신 토막 길이로
         kind = "답" if typed and not typed.startswith("(붙인 글만)") and len(typed) <= SHORT_ANSWER and last_answer_has_box(d.get("transcript_path")) else "말씀"
-        rec = {"at": time.strftime("%m-%d %H:%M"), "text": text, "window": bc.session_name() or "?", "kind": kind, "note": d.get("transcript_path") or ""}
-        why = None
-        for attempt in range(2):
-            try:
-                flush_pending(bc)
-                r = bc.cmd_say(text, rec["window"], kind=kind, note=rec["note"])
-                log("%s %d · %s" % (kind, r.get("n", 0), text[:40]))
-                why = None
-                break
-            except SystemExit as e:
-                why = str(e)
-            except Exception as e:
-                why = type(e).__name__
-            if attempt == 0:
-                time.sleep(RETRY_S)
-        if why:
-            kept = keep_pending(rec)
-            log("못 씀 — %s · %s" % (why, "대기 파일에 남김" if kept else "대기 파일도 못 씀"))
-            print("[말씀 장부 못 씀 — %s] 이 말씀을 보드 장부에 못 적었습니다. %s 카드에 적는 일은 그대로 하십시오(룰북 일하는 방식 「말씀 장부」)"
-                  % (why, "대기 파일에 남겨 다음 훅이 장부에 넣습니다." if kept else "대기 파일에도 못 남겼습니다 — 작업우선순위에 이 말씀을 알리십시오."))
+        rec = {"at": time.strftime("%m-%d %H:%M"), "text": text, "window": bc.session_name() or "?", "kind": kind,
+               "note": d.get("transcript_path") or "", "id": "%s-%d" % (time.strftime("%H%M%S"), os.getpid())}
+        if not keep_pending(rec):                  # 지금 말씀을 먼저 대기에 — 훅이 시간 한도에 죽어도 잃지 않게
+            log("못 씀 — 대기 파일도 못 씀")
+            print("[말씀 장부 못 씀 — 대기 파일도 못 씀] 이 말씀을 보드 장부에 못 적었습니다. 작업우선순위에 이 말씀을 알리십시오(룰북 일하는 방식 「말씀 장부」)")
+            return 0
+        t0 = time.time()
+        put, why = flush_pending(bc)
+        if not any(r.get("id") == rec["id"] for r in put) and why != "시간 한도" and time.time() - t0 < FLUSH_BUDGET_S / 2:
+            time.sleep(RETRY_S)                    # 한 번 다시 — 남은 시간 안에서만
+            more, why = flush_pending(bc, budget=max(0.0, FLUSH_BUDGET_S - RETRY_S - 1.0))
+            put += more
+        if not any(r.get("id") == rec["id"] for r in put):
+            log("못 씀 — %s · 대기 파일에 남김" % (why or "?"))
+            print("[말씀 장부 못 씀 — %s] 이 말씀을 보드 장부에 못 적었습니다. 대기 파일에 남겨 다음 훅이 장부에 넣습니다. 카드에 적는 일은 그대로 하십시오(룰북 일하는 방식 「말씀 장부」)" % (why or "?"))
             return 0
         board_lines(bc)
     except SystemExit as e:
