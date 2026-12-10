@@ -196,7 +196,7 @@ FORCE = False       # --force — 안 끝난 하위 항목이 있어도 열을 �
 
 def label_of(name):
     forced = FORCED_LABEL or os.environ.get("KJC_BOARD_LABEL", "").strip()
-    return forced or own_label(name)
+    return own_label(forced or name)     # 강제 라벨도 같은 규칙 — 긴 꼴로 주면 담당 칸(짧은 꼴로 읽음)과 갈린다
 
 
 def own_label(name):
@@ -795,6 +795,8 @@ def cmd_mine(gate=None):
         if doc is False:
             return 0                    # 엄격이 꺼져 옛 꼴 — 보드를 못 보면 지나감
     cards = mine(doc, label)
+    if gate and not cards and today_work(doc, label):
+        return 0                        # 오늘 우선 하위를 작업으로 받은 세션 — 그 하위가 이 세션의 진행 일(구멍 14)
     todo = [] if gate else [t for t in tasks(doc) if who_of(t) == label and t.get("column") == "todo"]
     if todo:
         # 배분받은 할 일 카드도 보인다 — 「카드 받은 거 해」 에 세션이 찾을 길(qa 재생 12-09 · 안 하던 세션이 todo 를 못 찾고 멈춤)
@@ -1372,6 +1374,19 @@ BY_JK = "재권님 확인"          # 재권님이 직접 보고 「응」 하�
 JK_WHY = re.compile(r"^재권님\s*「[^」]+」.*?\b\d{1,2}:\d{2}")   # 재권님 근거 꼴 — 말씀 인용 + 시각(qa 시뮬 12-10 「재권님」 머리만으로 지나감)
 NO_CARD_SEATS = seat_names.seat_all("참모", ("토론",))      # 담당 파일 못 읽으면 옛 이름 · 카드를 안 만지는 자리 — 그 자리가 작업 담당이면 작업우선순위가 작업 끝을 대신 적는다
 SUB_MARKS = re.compile(r"^\s*(?:\[됨\]|\[작업 끝\]|\[검증 끝 [^\]]+\])\s*")
+
+
+def today_work(doc, label):
+    """오늘 우선 카드 하위 가운데 이 라벨이 작업 담당이고 작업이 아직 안 끝난 것 — [하위 글] · 표가 없으면 빈 목록."""
+    t = today_of(tasks(doc))
+    if t is None:
+        return []
+    out = []
+    for s in t.get("subs") or []:
+        a, _ = sub_owner(s)
+        if a and own_label(a) == own_label(label) and not s.get("done") and WORK_DONE not in (s.get("text") or ""):
+            out.append(s.get("text") or "")
+    return out
 
 
 def sub_owner(s):

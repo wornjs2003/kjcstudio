@@ -36,6 +36,23 @@ def session_addr():
     return mod
 
 
+def dead_addr(to):
+    """주소 꼴로 보낼 때 — 그 주소가 지금 살아 있는 세션 표에 없으면 막는다(옛 주소 · 죽은 소켓 · 세워 둔 옛 프로세스).
+    표를 못 읽으면 막지 않는다(못 잰 것을 막음으로 안 바꿈)."""
+    try:
+        rows = session_addr().table()
+    except Exception:
+        return 0
+    if not rows or any(r[1] == to for r in rows):
+        return 0
+    names = " · ".join(sorted({r[0] for r in rows if not r[0].startswith("?")}))
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                      "permissionDecisionReason": "그 주소(%s)는 지금 살아 있는 세션 것이 아닙니다 — 옛 주소입니다. "
+                      "`python3 tools/session-addr.py <세션 이름>` 으로 지금 주소를 세거나, to 에 세션 이름을 쓰십시오(이 훅이 지금 주소로 바꿈). 지금 이름: %s"
+                      % (to, names)}}, ensure_ascii=False))
+    return 0
+
+
 def main():
     try:
         data = json.load(sys.stdin)
@@ -45,8 +62,10 @@ def main():
         return 0
     ti = dict(data.get("tool_input") or {})
     to = (ti.get("to") or "").strip()
-    if not to or to.startswith("uds:") or to == "main":
+    if not to or to == "main":
         return 0
+    if to.startswith("uds:"):
+        return dead_addr(to)
     try:
         sa = session_addr()
         hit = sa.resolve(sa.table() or [], to)      # 맞추는 셈은 session-addr.py 한 곳
