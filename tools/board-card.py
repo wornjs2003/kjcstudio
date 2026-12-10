@@ -93,9 +93,18 @@ def seat_rows():
     """담당 파일의 자리 목록 — 못 읽으면 빈 목록."""
     try:
         with open(SEAT_FILE, encoding="utf-8") as f:
-            return json.load(f).get("자리") or []
-    except (OSError, ValueError):
+            rows = json.load(f).get("자리") or []
+    except (OSError, ValueError, AttributeError):
         return []
+    out = []
+    for r in rows if isinstance(rows, list) else []:
+        if not isinstance(r, dict):
+            continue
+        ss = r.get("세션")
+        if ss is not None and not (isinstance(ss, list) and all(isinstance(x, str) for x in ss)):
+            r = dict(r, 세션=[])            # 세션 칸이 목록이 아니면 빈 목록 — 글자로 쪼개지 않음(qa 시뮬 eeff650 덧 5)
+        out.append(r)
+    return out
 
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -1636,9 +1645,12 @@ def cmd_allow(label, line):
     if not is_taskpriority():
         sys.exit("하위 허락 줄은 작업우선순위가 적습니다(재권님께 여쭙고 전하는 자리)")
     line = line.strip()
-    if not line.startswith(ALLOW_HEAD):
-        sys.exit("꼴 — 「%s 「말씀」(시각 · 창 · 장부 번호)」" % ALLOW_HEAD)
-    lab = label_of(label) or label
+    if not re.match(r"^%s\s*「[^」]+」" % re.escape(ALLOW_HEAD), line):
+        sys.exit("꼴 — 「%s 「말씀」(시각 · 창 · 장부 번호)」 · 말씀이 「 」 안에 있어야 함(하위 작업자 훅이 그 꼴만 받음)" % ALLOW_HEAD)
+    lab = own_label(label)                  # 강제 라벨(--label · KJC_BOARD_LABEL)을 안 거침 — 엉뚱한 세션 열쇠에 적히지 않게(qa 시뮬 eeff650)
+    known = {own_label(x) for r in seat_rows() for x in (r.get("세션") or []) if isinstance(x, str)}
+    if known and lab not in known:
+        sys.exit("담당 파일에 없는 세션 — %s(알려진 이름: %s)" % (lab, " · ".join(sorted(known))))
     d = allow_load()
     d[lab] = {"line": line, "at": time.strftime("%Y-%m-%d %H:%M")}
     allow_save(d)
