@@ -418,9 +418,18 @@ def open_note(text, transcript):
             "(CLAUDE.md 「작업 확인 규칙」 · 2026-12-10 재권님 「그세션이 훅으로 확인이 되야 할 사항」 · 앞 턴에만 연 주소는 안 셈).")
 
 
-PAIR_WORDS = re.compile(r"전후|고치기\s*전|고친\s*뒤|바꾸기\s*전|바꾼\s*뒤|지금\s*[/·→]\s*바꾼")   # 답 글이 전후 짝 그림이라는 표시
-PAIR_LINES = (re.compile(r"고친\s*것\s*[—-]"), re.compile(r"저절로\s*바뀐\s*것\s*[—-]"))   # 룰북 보여드리기 「전후 그림은 다른 곳을 먼저 재서 함께 드린다」 2번 두 줄
+PAIR_BEFORE = re.compile(r"전후|고치기\s*전|바꾸기\s*전|지금\s*[/·→]|전\s*그림")   # 전 쪽 낱말
+PAIR_AFTER = re.compile(r"전후|고친\s*뒤|바꾼\s*뒤|후\s*그림")                      # 후 쪽 낱말 — 둘 다 있어야 짝(「고친 뒤」 만은 짝 아님)
+PAIR_NEAR = 3                                  # 그림 주소 줄 앞뒤 몇 줄 안에서만 낱말을 센다
+PAIR_LINES = (re.compile(r"고친\s*것\**\s*[—:-]"), re.compile(r"저절로\s*바뀐\s*것\**\s*[—:-]"))   # 룰북 보여드리기 「전후 그림은 다른 곳을 먼저 재서 함께 드린다」 2번 두 줄
 PAIR_MODE = os.environ.get("KJC_LINK_PAIR", "look")   # 전후 갈래 — look 알리기만(처음 · qa 재생 뒤 막기 여쭘) · off
+
+
+def pair_note(pm):
+    """전후 갈래 알림 글 한 줄."""
+    return ("전후 그림을 드렸는데 「" + " · ".join(pm) + " —」 줄이 없습니다 — 드리기 전에 두 그림의 다른 곳을 재서"
+            "(`python3 tools/check-layout.py --diff --against <전 포트> --port <후 포트>` · 덧그린 그림은 눈으로 견주고 「눈으로 견줌」 이라 밝힘) "
+            "「고친 것 — …」 · 「저절로 바뀐 것 — …(없으면 「없음」)」 두 줄을 그림 주소 위에 적으십시오(룰북 보여드리기 「전후 그림은 다른 곳을 먼저 재서 함께 드린다」).")
 
 
 def pair_missing(text):
@@ -430,7 +439,12 @@ def pair_missing(text):
         return []
     t = re.sub(r"```.*?```", "", text or "", flags=re.S)
     t = re.sub(r"「[^」]*」", "", t)
-    if len(set(pic_urls(t))) < 2 or not PAIR_WORDS.search(t):
+    if len(set(pic_urls(t))) < 2:
+        return []
+    ls = t.splitlines()
+    near = [i for i, l in enumerate(ls) if pic_urls(l)]
+    win = "\n".join(ls[j] for j in sorted({j for i in near for j in range(max(0, i - PAIR_NEAR), min(len(ls), i + PAIR_NEAR + 1))}))
+    if not (PAIR_BEFORE.search(win) and PAIR_AFTER.search(win)):
         return []
     return [name for name, rx in zip(("고친 것", "저절로 바뀐 것"), PAIR_LINES) if not rx.search(t)]
 
@@ -443,9 +457,14 @@ def main():
         data = json.load(sys.stdin)
     except Exception:
         return 0
-    if MODE == "off" or data.get("stop_hook_active"):
+    if MODE == "off":
         return 0
     text = data.get("last_assistant_message") or last_text(data.get("transcript_path") or "")
+    if data.get("stop_hook_active"):               # 다시 낸 답 — 막지 않고 전후 갈래만 알린다(앞 막음에 가려 놓치지 않게)
+        pm = pair_missing(text)
+        if pm:
+            print(json.dumps({"systemMessage": pair_note(pm)}, ensure_ascii=False))
+        return 0
     nb0 = bare(text)
     if nb0 and BARE_MODE == "block":
         reason = ("본문에 백틱 없는 주소가 있습니다 — 재권님 창에서 파랗게(누르는 주소로) 안 보입니다. 그 주소만 백틱으로 감싸고 닫는 백틱 뒤를 한 칸 띄워 "
@@ -476,8 +495,9 @@ def main():
         if gbox or gbody:
             notes.append("주소 바로 뒤에 글자가 붙어 있습니다 — " + " · ".join((gbox + gbody)[:3]) + ". 한 칸 띄우거나 주소를 줄 끝에 두십시오.")
         one = one_width(text)
+        pm = pair_missing(text)
         if one and BOTH_MODE == "block":
-            reason = ("그림 주소의 모바일 · 데스크탑 짝이 없습니다 — 재권님께 드리는 그림은 설명 그림도 늘 둘 다 · 주소는 따로 둘(모바일 먼저)이고 한 페이지에 넣지 않습니다"
+            reason = (("\n" + pair_note(pm) + "\n") if pm else "") + ("그림 주소의 모바일 · 데스크탑 짝이 없습니다 — 재권님께 드리는 그림은 설명 그림도 늘 둘 다 · 주소는 따로 둘(모바일 먼저)이고 한 페이지에 넣지 않습니다"
                       "(룰북 보여드리기 「시안은 모바일부터 두 폭으로 드린다 — 모바일 주소와 데스크탑 주소를 따로」 5번 · 2026-12-10). "
                       "`python3 tools/shot.py <주소> <png> --both` 가 내는 두 주소(「-모바일-보기.html」 · 「-보기.html」)로 그 줄만 고쳐 주십시오.\n"
                       + "\n".join("  · " + u for u in one[:3]))
@@ -508,10 +528,8 @@ def main():
         on = open_note(text, data.get("transcript_path"))
         if on:
             notes.append(on)
-        pm = pair_missing(text)
         if pm:
-            notes.append("전후 그림을 드렸는데 「" + " · ".join(pm) + " —」 줄이 없습니다 — 드리기 전에 두 그림의 다른 곳을 재서(도구가 없으면 눈으로 견주고 「눈으로 견줌」 이라 밝힘) "
-                         "「고친 것 — …」 · 「저절로 바뀐 것 — …(없으면 「없음」)」 두 줄을 그림 주소 위에 적으십시오(룰북 보여드리기 「전후 그림은 다른 곳을 먼저 재서 함께 드린다」).")
+            notes.append(pair_note(pm))
         if notes:
             print(json.dumps({"systemMessage": "\n".join(notes)}, ensure_ascii=False))
         return 0
