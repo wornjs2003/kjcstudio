@@ -1055,6 +1055,7 @@ Insight 가 `holdings/js/components/modal.js` 를 **JS `import` 로** 걸고 있
    - 디자인 값 `assets/css/theme.css` · 공용 부품 `assets/css/parts.css` · 공용 스크롤 · 휠 `assets/css/common.css`
    - 상단 메뉴 · 맨 아래 줄 `partials/` · 메뉴 주입 `assets/js/main.js`
    - 화면 공용 코드 `assets/js/` 가운데 두 구역 이상이 거는 파일(거는 쪽 셈은 「구역 밖에서 거는 파일」 절)
+   - 화면 꾸밈 CSS 가운데 두 구역 이상이 거는 파일 — 폴더가 아니라 거는 쪽 수로 센다(`python3 tools/check-rules.py --shared` · 홀딩스 · Insight 폴더 CSS 도 든다) · 한 구역만 거는 CSS 는 그 구역 세션(작업우선순위 가름 18:1x — 답 134 앞 설명 「여러 화면이 같이 쓰는 화면 파일만」 17:14 · 17:16)
    - 여러 화면이 읽는 화면 데이터 `data/glossary.json` · `data/metrics.json`
 2. 고치는 손은 유아이팀 — 담당은 담당 파일(`python3 tools/seat.py --who 유아이팀`) · 다른 세션은 유아이팀에 카드로 청한다(재권님 「가 로 해줘」 17:24 · 작업우선순위 창 · 장부 답 137) · 접두사 없는 값을 바꾸기 전 알릴 곳도 유아이팀
 3. 급히 깨진 것 — 재권님이 보시는 화면이 깨져 있고 유아이팀이 다른 일에 묶여 있으면 고치는 세션이 먼저 고치고 유아이팀에 알린다
