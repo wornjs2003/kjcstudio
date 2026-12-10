@@ -1531,7 +1531,9 @@ def server_card(t):
 
 
 def holding_now(cards, label, kg=None):
-    """지금 하는 일이 있나 — 진행 카드 가운데 마지막 줄이 기다림 아닌 것(시간 안 봄 · 이어 가기 훅 셈과 한 벌)."""
+    """지금 하는 일이 있나 — 진행 카드 가운데 마지막 줄이 기다림 아닌 것 · 오늘 우선 하위 몫이 남음(시간 안 봄 · 이어 가기 훅 셈과 한 벌)."""
+    if kg is not None and kg.today_subs(_self(), cards, label):
+        return True
     for t in cards:
         if (label_of(who_of(t)) or who_of(t)) != label or t.get("column") != "doing":
             continue
