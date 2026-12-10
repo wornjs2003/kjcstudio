@@ -134,7 +134,7 @@ def root_notes(lines, name):
         m = re.match(r"^- \*\*([^*]+)\*\*", l)
         if m and not m.group(1).strip().startswith(NOTE_SKIP):
             out.append(l[2:].strip())
-    return out
+    return [x for x in out if not x.startswith("**이름표**")]   # 이름표는 색인 몫
 
 
 def quotes(cell):
@@ -199,10 +199,11 @@ def resolve(text, hint, heads, files):
                 break
             kids.append(m.group(2).strip())
             continue
-        if not kids:
+        if not kids and not TAG_RE.match(l):       # 이름표 줄은 색인 몫 — 룰 책 본문에 안 실음(qa 시뮬 c20e682 덧 2)
             body.append(l)
     text = "\n".join(body).strip("\n")
     text = follow_work(text, raw, files)
+    text = "\n".join(x for x in text.split("\n") if not TAG_RE.match(x))   # 이어 붙인 업무 파일 · 룰북 쪽 이름표 줄도
     return {"file": rel, "title": raw, "body": text, "children": kids}, line, None
 
 

@@ -86,11 +86,16 @@ def head_re(hw):
     return re.compile(r"^(\s*(?:\*\*)?)(?:%s)(?=\*\*|\s*—|\s*\(|\s*:|\s{2,}|\s*$)" % alt)
 
 
+TAG_LINE = re.compile(r"^\s*-\s*\*\*이름표\*\*\s*—")
+
+
 def words(t, hw):
     """낱말 모음. 머리 낱말(덩어리 표에서 읽음)은 머리 꼴(head_re)일 때만 뺀다."""
     hr = head_re(hw)
     c = collections.Counter()
     for line in t.split("\n"):
+        if TAG_LINE.match(line):
+            continue                                                            # 이름표 줄은 룰 몸이 아니다 — rule-docs 덩어리 절 7번(qa 시뮬 c20e682)
         line = re.sub(r"^\s*(?:[-*+]|\d+(?:-\d+)?\.)\s+", " ", line)        # 목록 · 번호 표시
         if hr:
             line = hr.sub(r"\1 ", line, count=1)
