@@ -33,6 +33,8 @@ import json
 import os
 import re
 import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hook_guard  # noqa: E402 — 엄격 스위치 · 파일 다시 읽기(훅 고장 감싸개)
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -82,6 +84,8 @@ def check_run():
                            capture_output=True, text=True, timeout=8)
         return [l.split("—", 1)[1].strip()[:30] for l in r.stdout.splitlines() if l.strip().startswith("닫음")]
     except Exception:
+        if hook_guard.STRICT:
+            raise
         return []
 
 
@@ -115,6 +119,7 @@ def judge(t):
 
 
 def last_text(path):
+    hook_guard.need_file(path)
     try:
         with open(path, "rb") as f:
             f.seek(0, 2)
@@ -165,6 +170,7 @@ def _rows(path):
             f.seek(max(0, f.tell() - (4 << 20)))
             rows = []
             for line in f.read().decode("utf-8", "ignore").splitlines():
+                hook_guard.need_file(path)
                 try:
                     rows.append(json.loads(line))
                 except ValueError:

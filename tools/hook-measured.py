@@ -26,6 +26,8 @@ import os
 import re
 import sys
 import time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hook_guard  # noqa: E402 — 엄격 스위치 · 파일 다시 읽기(훅 고장 감싸개)
 
 try:
     import hook_retry as _retry
@@ -74,6 +76,7 @@ EVID = re.compile(
 
 
 def last_text(path):
+    hook_guard.need_file(path)
     try:
         with open(path, "rb") as f:
             f.seek(0, 2)
@@ -196,6 +199,8 @@ def main():
         text = data.get("last_assistant_message") or last_text(data.get("transcript_path") or "")
         hits = check_answer(text)
     except Exception:
+        if hook_guard.STRICT:
+            raise
         return 0
     if not hits:
         return 0

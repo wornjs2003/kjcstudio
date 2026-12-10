@@ -20,6 +20,8 @@ import json
 import os
 import re
 import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hook_guard  # noqa: E402 — 엄격 스위치 · 파일 다시 읽기(훅 고장 감싸개)
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -40,6 +42,8 @@ def allowed_size():
         d = json.load(open(os.path.join(ROOT, "tools", "view-size.json"), encoding="utf-8"))
         return int(d["width"]), int(d["height"])
     except Exception:
+        if hook_guard.STRICT:
+            raise
         return None
 
 

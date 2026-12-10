@@ -27,6 +27,8 @@ import os
 import re
 import sys
 import time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hook_guard  # noqa: E402 — 엄격 스위치 · 파일 다시 읽기(훅 고장 감싸개)
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -117,6 +119,8 @@ def hits_of(last):
         spec.loader.exec_module(ac)
         return [(lab, x) for lab, xs in ac.checks(last) for x in xs if not x.startswith("못 잼")]
     except Exception:
+        if hook_guard.STRICT:
+            raise
         return None
 
 
@@ -148,6 +152,8 @@ def main():
         k = _korean()
         lines = k.tail_lines(path)
     except Exception:
+        if hook_guard.STRICT:
+            raise
         return 0                                  # 못 읽으면 막지 않는다
     block = MODE == "block" and jaekwon_turn(lines, k)
     if ran_check(lines, k):

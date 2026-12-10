@@ -28,6 +28,8 @@ import json
 import os
 import re
 import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hook_guard  # noqa: E402 — 엄격 스위치 · 파일 다시 읽기(훅 고장 감싸개)
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -80,6 +82,7 @@ def judge(text):
 
 def tail_lines(path):
     """끝에서 거꾸로 읽어 마지막 사람 말까지의 줄 — 기록 크기와 무관하게 짧다(qa: 163MB 를 다 읽으면 1.1초)."""
+    hook_guard.need_file(path)
     try:
         f = open(path, "rb")
     except OSError:

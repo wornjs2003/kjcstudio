@@ -24,6 +24,8 @@ import json
 import os
 import re
 import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hook_guard  # noqa: E402 — 엄격 스위치 · 파일 다시 읽기(훅 고장 감싸개)
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -86,6 +88,7 @@ def quoted_said(path, msg):
     qs = [q.strip()[:10] for q in QUOTE.findall(msg) if len(q.strip()) >= 4]
     if not qs:
         return False
+    hook_guard.need_file(path)
     try:
         with open(path, "rb") as f:
             f.seek(0, 2)
@@ -125,6 +128,8 @@ def main():
         spec.loader.exec_module(sa)
         me = ((sa.labels() or {}).get(data.get("session_id") or "") or ("", ""))[0]
     except Exception:
+        if hook_guard.STRICT:
+            raise
         return 0
     if me not in CARRIERS:
         return 0

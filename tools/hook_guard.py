@@ -19,6 +19,25 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEAD_LOG = "hook-dead.log"
 DEAD_MARK = "훅 고장"       # 알림 줄 · 멈춤 글 머리 — 읽는 쪽이 같은 표시로 가른다
+# 엄격 — 켜면 훅 안에서 셈이 죽거나 읽을 파일을 못 읽을 때 지나가지 않고 던져 run 이 멈춤으로 받는다(못 읽어 지나가던 자리 18 · 문안 넷째 표)
+# 새 스위치는 기본 꺼짐 — qa 재생 뒤 켠다 · 시험은 KJC_HOOK_STRICT=on
+STRICT = os.environ.get("KJC_HOOK_STRICT") == "on"
+RETRY_S = 0.3              # 못 읽은 파일을 한 번 다시 읽기 전 쉬는 초 — 훅 시간 한도(5초)보다 훨씬 짧게
+
+
+class HookReadError(Exception):
+    """훅이 읽어야 할 파일을 한 번 다시 읽어도 못 읽음 — OSError 를 잡는 자리에 안 걸리게 따로 둔다."""
+
+
+def need_file(path):
+    """엄격일 때 — 경로가 있는데 못 읽으면 한 번 쉬고 다시 보고, 그래도 못 읽으면 HookReadError. 경로가 비면 할 일이 없어 그냥 돌아간다."""
+    if not STRICT or not path:
+        return
+    for _ in range(2):
+        if os.access(path, os.R_OK):
+            return
+        time.sleep(RETRY_S)
+    raise HookReadError("기록 못 읽음")
 
 
 def log_root():
