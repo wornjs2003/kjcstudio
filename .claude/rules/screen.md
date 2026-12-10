@@ -17,6 +17,14 @@ paths:
   - "tools/shot.py"
   - "tools/check-layout.py"
   - "tools/check-chart.py"
+  - "company-setup/docs/*.html"
+  - "playbook/**"
+  - "holdings/sw.js"
+  - "holdings/img/**"
+  - "favicon.ico"
+  - "debugging/index.html"
+  - "docs/그림/**/*.html"
+  - "tools/view-size.html"
 ---
 
 # 화면 룰 — 화면 파일을 읽거나 고칠 때 읽힌다
