@@ -202,7 +202,8 @@ NOTIFY_LOCAL = False
 #
 # 켜는 날에는 데일리와 같은 꼴(`kis_proxy.py` 의 `MAIN_PORT`)로 맞춘다.
 
-POLL_INTERVAL = 300          # 5분
+POLL_INTERVAL = 300          # 5분 — 통째 받기(poll_once)
+FAST_INTERVAL = 60           # 1분 — 새 공시만(poll_new) · 그 사이 바퀴
 POLL_FROM = 7 * 60           # 07:00
 POLL_TO = 20 * 60            # 20:00
 
@@ -806,8 +807,8 @@ def universe_size():
 
 # ---------------------------------------------------------------- 공시 받기
 
-def fetch_list(key, bgn, end, corp_cls="Y", max_pages=12):
-    """기간 안의 공시를 통째로 받는다.
+def fetch_list(key, bgn, end, corp_cls="Y", max_pages=12, stop=None):
+    """기간 안의 공시를 통째로 받는다 — `stop(그 쪽 목록)` 이 참이면 그 쪽까지만(최신이 앞 쪽이라 새 것만 받을 때).
 
     corp_cls  Y=유가증권(코스피) K=코스닥 N=코넥스 E=기타
     status    000 정상 · 013 데이터 없음 · 020 하루 한도 초과 · 800 시스템 점검
@@ -829,11 +830,22 @@ def fetch_list(key, bgn, end, corp_cls="Y", max_pages=12):
         if status_code != "000":
             raise RuntimeError("%s %s" % (status_code, body.get("message") or ""))
 
-        out.extend(body.get("list") or [])
-        if page >= int(body.get("total_page") or 1):
+        got = body.get("list") or []
+        out.extend(got)
+        if page >= int(body.get("total_page") or 1) or (stop and stop(got)):
             break
         page += 1
     return out
+
+
+def _seen_any(items):
+    """받은 쪽에 이미 저장한 접수번호가 하나라도 있나 — 새 것만 받기의 멈춤."""
+    nos = [(it.get("rcept_no") or "").strip() for it in items if (it.get("rcept_no") or "").strip()]
+    if not nos:
+        return False
+    with _db_lock, db_conn() as conn:
+        return conn.execute("SELECT 1 FROM dart_disclosures WHERE rcept_no IN (%s) LIMIT 1" % ",".join("?" * len(nos)),
+                            nos).fetchone() is not None
 
 
 def purge_old(days=RETENTION_DAYS):
@@ -1468,6 +1480,30 @@ def poll_once(key, quiet_first_run=True):
             "notified": sent, "purged": purged, "firstRun": first_run}
 
 
+def poll_new(key):
+    """새 공시만 — 시장마다 최신 쪽부터 받다가 이미 저장한 접수번호가 보이면 멈춘다(FAST_INTERVAL 마다).
+
+    통째 받기(poll_once)는 POLL_INTERVAL 마다 그대로 돈다 — 같은 날 안 차례가 문서로 확인되지 않아, 멈춤이 놓친 것을 거기서 줍는다.
+    그날 첫 바퀴 전(dart_last_poll 없음)이면 아무것도 안 한다 — 처음 켜는 날 알림 막기는 poll_once 한 곳."""
+    if _meta_get("dart_last_poll") is None:
+        return {"ok": True, "received": 0, "matched": 0, "notified": 0, "skipped": "첫 통째 받기 전"}
+    today = _today()
+    items, errors = [], []
+    for cls in COLLECT_MARKETS:
+        try:
+            items.extend(fetch_list(key, today, today, corp_cls=cls, stop=_seen_any))
+        except Exception as e:
+            errors.append("%s: %s" % (cls, safe_message(e, 100)))
+    mark = 0 if NOTIFY_LOCAL else 1
+    fresh = save_disclosures(items, notified=mark)
+    sent = 0 if mark else notify(fresh)
+    _meta_set("dart_fast_poll", datetime.now(KST).isoformat(timespec="seconds"))
+    if errors:
+        _meta_set("dart_last_error", " · ".join(errors))
+    return {"ok": not (errors and not items), "received": len(items), "matched": len(fresh), "notified": sent,
+            "error": " · ".join(errors) or None}
+
+
 # ── 알림 예약 ────────────────────────────────────────────────
 #
 # 정해둔 시각이 지나면 텔레그램으로 한 번 보낸다. 5분마다 도는 루프가
@@ -1558,7 +1594,7 @@ def _should_poll(now=None):
 
 
 def start_poller():
-    """백그라운드로 5분마다 한 바퀴 돈다. 키가 없으면 아무것도 하지 않는다."""
+    """백그라운드로 1분마다 새 공시만 · 5분마다 통째로 받는다. 키가 없으면 아무것도 하지 않는다."""
     global _COUNTING
     key = get_key()
     if not key:
@@ -1567,6 +1603,7 @@ def start_poller():
 
     def loop():
         time.sleep(5)            # 서버가 막 뜬 참이라 잠깐 기다렸다 시작한다
+        last_full = 0.0          # 마지막 통째 받기(poll_once) — POLL_INTERVAL 이 지나면 다시
         while True:
             try:
                 # 공시와 별개로 먼저 본다. 주말·장 시간과 무관하게 가야 한다.
@@ -1584,7 +1621,14 @@ def start_poller():
                 except Exception as e:
                     print("  [순위 목록] 장 끝 뒤 다시 셈 못 함 — %s" % type(e).__name__, flush=True)
 
-                if _should_poll():
+                if _should_poll() and time.time() - last_full < POLL_INTERVAL:
+                    r = poll_new(key)
+                    if r.get("matched"):
+                        print("  [DART] 새 공시 %d건 · 알림 %d건(1분 바퀴)" % (r["matched"], r.get("notified", 0)))
+                    elif not r.get("ok"):
+                        print("  [DART] %s" % r.get("error"))
+                elif _should_poll():
+                    last_full = time.time()
                     r = poll_once(key)
                     if r.get("ok") and r.get("matched"):
                         print("  [DART] 새 공시 %d건 · 알림 %d건"
@@ -1593,7 +1637,7 @@ def start_poller():
                         print("  [DART] %s" % r.get("error"))
             except Exception as e:
                 print("  [DART] 예기치 못한 오류: %s" % type(e).__name__)
-            time.sleep(POLL_INTERVAL)
+            time.sleep(FAST_INTERVAL)
 
     threading.Thread(target=loop, daemon=True, name="dart-poller").start()
     return True
