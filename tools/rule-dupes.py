@@ -142,9 +142,10 @@ def main(argv):
                     cur = i
                 head_at[i] = cur
             note = {}
+            has = {head_at.get(i) for i, l in enumerate(lines) if l.startswith("- 결정 줄은 `")}   # 이미 가리킴이 있는 절엔 또 안 붙임(qa 다시 셈 — 아홉 절에 두 번)
             for i in idx:
                 h = head_at.get(i)
-                if h is not None and h not in note:
+                if h is not None and h not in note and h not in has:
                     note[h] = keeper[f][i]
             out = []
             for i, l in enumerate(lines):
