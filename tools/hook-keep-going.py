@@ -299,4 +299,5 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    import hook_guard
+    sys.exit(hook_guard.run(main, "열린 일 이어 가기 훅", main_copy=__file__))
