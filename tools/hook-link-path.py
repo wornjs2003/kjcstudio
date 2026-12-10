@@ -356,7 +356,10 @@ def _probe(u, wait=OPEN_TIMEOUT_S):
             head = r.read(4000).decode("utf-8", "ignore")
             return r.status, bool(REFRESH.search(head)) and len(head) < 2000
     except Exception as e:
-        return getattr(e, "code", None), False
+        code = getattr(e, "code", None)
+        if code is None and "timed out" in str(getattr(e, "reason", e)):
+            return "시간 넘김", False             # 느리지만 열릴 수 있음 — 막을 근거가 아니라 「못 잼」
+        return code, False
 
 
 def unopened(text, transcript):
@@ -381,8 +384,8 @@ def unopened(text, transcript):
             continue
         wait = min(OPEN_TIMEOUT_S, left)
         code, shell = _probe(u, wait)
-        if code is None and wait < OPEN_TIMEOUT_S:
-            skipped.append(u)          # 줄어든 시간 안에 못 열림 — 「안 열림」 이 아니라 「못 잼」
+        if code == "시간 넘김" or (code is None and wait < OPEN_TIMEOUT_S):
+            skipped.append(u)          # 시간 안에 못 열림 — 「안 열림」 이 아니라 「못 잼」(막지 않음)
             continue
         if code != 200 or shell:
             bad.append("%s — %s" % (u, "옛 주소(다른 자리로 넘김)" if shell else ("응답 %s" % code if code else "안 열림")))
