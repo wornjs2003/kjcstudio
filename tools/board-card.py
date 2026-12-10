@@ -1407,9 +1407,27 @@ def seat_of(label, seats):
 
 
 def busy_labels(doc):
-    """지금 들고 있는 일이 있는 라벨 — 최근에 고친 doing 카드의 담당."""
+    """지금 들고 있는 일이 있는 라벨 — 최근에 고친 doing 카드(마지막 줄이 기다림 아님)의 담당 + 오늘 우선 하위 몫이 남은 담당.
+    기다림 낱말과 오늘 우선 하위 몫은 이어 가기 훅(tools/hook-keep-going.py)의 셈을 그대로 쓴다."""
+    try:
+        spec = importlib.util.spec_from_file_location("keep_going_b", os.path.join(os.path.dirname(os.path.abspath(__file__)), "hook-keep-going.py"))
+        kg = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(kg)
+    except Exception:          # 이어 가기 훅을 못 읽으면 doing 카드만으로 셈(기다림 거름 없음)
+        kg = None
     fresh = time.time() * 1000 - DOING_FRESH_H * 3600 * 1000
-    return {who_of(t) for t in tasks(doc) if t.get("column") == "doing" and (t.get("updatedAt") or 0) >= fresh}
+    cards = tasks(doc)
+    busy = set()
+    for t in cards:
+        if t.get("column") != "doing" or (t.get("updatedAt") or 0) < fresh:
+            continue
+        last = ((t.get("memo") or "").strip().splitlines() or [""])[-1]
+        if kg is None or not kg.WAIT.search(last):
+            busy.add(who_of(t))
+    if kg is not None:
+        labs = {label_of(x) or x for r in seat_rows() for x in (r.get("세션") or [])}
+        busy |= {lab for lab in labs if kg.today_subs(sys.modules[__name__], cards, lab)}
+    return busy
 
 
 def sub_state(x, busy):
