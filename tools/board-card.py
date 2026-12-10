@@ -1017,11 +1017,22 @@ def main(argv):
             m = re.match(r"^\s*(\[[^\]]+\])\s*(?:\[[^\]]+\]\s*)?(.*)$", text)
             if m:
                 text = "%s [%s] %s" % (m.group(1), who, m.group(2))
+        nway = None
+        if "--way" in argv:
+            i = argv.index("--way")
+            nway = (argv[i + 1] if i + 1 < len(argv) else "").strip()
+            if nway not in WAYS:
+                sys.exit("--way 는 1 · 2 · 3 중 하나 — 업무 종류(룰북 총칙참고 「일하는 절차 — 단계마다 도는 장치」)")
+            argv = argv[:i] + argv[i + 2:]
         odd = [a for a in argv[2:] if a.startswith("--") and a not in ("--todo", "--label")]
         if odd:
-            sys.exit("--new 에서 모르는 인자 %s — 아는 것: --work · --assign · --todo" % " ".join(odd))
+            sys.exit("--new 에서 모르는 인자 %s — 아는 것: --work · --assign · --way · --todo" % " ".join(odd))
         rest = [a for a in argv[2:] if not a.startswith("--")]
-        return cmd_new(text, rest[0] if rest else "", "--todo" in argv, nw) or 0
+        rc = cmd_new(text, rest[0] if rest else "", "--todo" in argv, nw) or 0
+        if nway:
+            m = re.match(r"^\s*\[[^\]]+\]\s*(?:\[[^\]]+\]\s*)?(.*)$", text)
+            cmd_way((m.group(1) if m else text).strip(), nway)
+        return rc
     check = None
     if "--check" in argv:
         i = argv.index("--check")
@@ -1182,8 +1193,8 @@ def work_rules_out(card):
         return
     _text, who, col, work = card[:4]
     way, tag, memo = (card + (None, None, ""))[4:7]
-    if FORCED_LABEL:
-        return                     # --label 로 남의 이름을 빌려 쓴 호출 — 부른 세션의 업무가 아니다(작업우선순위 17:2x 짚음)
+    if FORCED_LABEL or os.environ.get("KJC_BOARD_LABEL", "").strip():
+        return                     # --label · KJC_BOARD_LABEL 로 남의 이름을 빌려 쓴 호출(환경값 길은 qa 12-10 찾음) — 부른 세션의 업무가 아니다(작업우선순위 17:2x 짚음)
     me = session_name()
     if not work or col != "doing" or not me or who != label_of(me):
         return
