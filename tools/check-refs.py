@@ -8,6 +8,7 @@
     깨짐(룰 문서)    md 글의 「…」 + 절 · 참조 같은 말이 절 제목에 없음 — 막음
     이름표           「룰 「<이름표>」」 가 색인 `.claude/룰색인.json` 에 없고 절 제목에도 없음 — 룰 문서는 막음 · 파이썬 글은 알림 · 색인을 못 읽으면 못 잼(종료 2)
     깨짐(파이썬)     훅 · 도구 파이썬 글(`tools/*.py`)의 「CLAUDE.md 「절」」 · 「룰북 X 「절」」 · 「<파일>.md 「절」」 꼴이 절 제목에 없음 — 알림(인용 · 화면 글 헛걸림을 재 본 뒤 막을지 정함)
+    깨짐(룰 책 원천)  `.claude/rulebook` 의 「- <자리> 「절 제목」」 · 「- 룰 「이름표」」 줄이 절 제목(이름표면 색인도)에 없음 — 알림(헛걸림을 재 본 뒤 막을지 정함)
     옮겨짐           가리킨 절이 껍데기(「본문은 … 다」 · 「상세 … 는 룰북 … 다」 한두 줄)뿐이거나 파일 말(CLAUDE.md · 룰북 X)의 파일에 없고 다른 파일에 있음 — 「옮겨짐 — 본문 자리 <파일>」 · 알림
 
 **왜 있나** — 2026-09-22 에 하루 동안 참조가 **다섯 번** 깨졌다. 넷은 절 제목을
@@ -44,6 +45,8 @@ PATTERNS = ["CLAUDE.md", "*/CLAUDE.md", "*/*/CLAUDE.md",
             ".claude/commands/*.md"]
 # 훅 · 도구 글도 절을 가리킨다 — 절을 옮기면 훅이 낡은 자리를 띄운다(계획 docs/일/룰한벌-이름표색인-계획.md ②)
 PY_PATTERNS = ["tools/*.py"]
+# 룰 책 원천 — 「- <자리> 「절 제목」」 · 「- 룰 「이름표」」 줄로 절을 가리킨다(본문이 아니라 절 자리로 안 셈)
+BOOK_PATTERNS = [".claude/rulebook/*.md", ".claude/rulebook/*/*.md", ".claude/rulebook/*/*/*.md"]
 SELF = "tools/check-refs.py"   # 이 파일 머리의 꼴 보기는 가리킴이 아니다
 # 워크트리는 같은 파일의 사본이라 두 번 세어진다.
 SKIP = (".claude/worktrees", "node_modules", "kjcEngine/vendor")
@@ -77,6 +80,7 @@ PY_REF = re.compile(r"([\w./-]*CLAUDE\.md|[\w./가-힣-]+\.md|룰북\s+[가-힣]
 # 이름표 — 앞에 낱말이 붙지 않은 「룰 「…」」 (「화면 룰 「…」」 은 파일 가리킴 · 「분리의 룰 「…」」 · 「같은 룰 「…」」 은 인용이라 뺀다)
 TAG_REF = re.compile(r"(?<![가-힣A-Za-z0-9] )(?<![가-힣A-Za-z0-9])룰\s?" + Q)
 # 껍데기 — 본문이 다른 파일에 있다고만 적은 줄
+BOOK_REF = re.compile(r"^- ([가-힣 ]{1,12}?)\s*" + Q, re.M)
 SHELL_RE = re.compile(r"(?:상세[^\n]{0,20}는 룰북|본문은)[^\n`]{0,30}`([^`]+\.md)`")
 SHELL_MAX = 3   # 껍데기로 보는 본문 줄 수 — 이보다 길면 본문이 있는 절
 SHELL_SKIP = re.compile(r"^\s*(?:-\s*\*\*(?:바라보는 기둥|이름표)\*\*|출처 —|경위\()")
@@ -212,13 +216,28 @@ def main():
                     else:
                         tag_bad.append(line)
 
-    for line in py_bad + tag_note + [m + " (알림)" for m in sorted(moved)] + tag_bad:
+    # 룰 책 원천 — 처음엔 알리기만(헛걸림을 재 본 뒤 막을지 정함)
+    book_bad, book_refs = [], 0
+    for p in _glob(BOOK_PATTERNS):
+        t = _read(p)
+        if t is None:
+            continue
+        for hint, r in sorted(set(BOOK_REF.findall(t))):
+            book_refs += 1
+            tag = hint.strip() == "룰"
+            ok = any(_key(r) in h for h in heads) or (tag and index is not None and _norm(r) in index)
+            if not ok:
+                book_bad.append("  %s — %s 「%s」 가 %s에 없습니다 (알림 · 룰 책 원천)"
+                                % (p, hint.strip(), r, "색인에도 절 제목" if tag else "절 제목"))
+
+    for line in py_bad + tag_note + book_bad + [m + " (알림)" for m in sorted(moved)] + tag_bad:
         print(line)
 
     na = "못 잼"
     print()
     print("  룰 문서 깨짐 %d · 가리킴 %d" % (bad, refs))
     print("  파이썬 깨짐 %d(알림) · 가리킴 %d · 파일 %d" % (len(py_bad), py_refs, len(py_texts)))
+    print("  룰 책 원천 깨짐 %d(알림) · 가리킴 %d" % (len(book_bad), book_refs))
     print("  옮겨짐 %d(알림)" % len(moved))
     print("  이름표 깨짐 %s · 파이썬 쪽 %s(알림) · 「룰 「…」」 %s · 색인 맞음 %s"
           % ((len(tag_bad), len(tag_note), tag_refs, tag_hit) if index is not None else (na, na, na, na)))
