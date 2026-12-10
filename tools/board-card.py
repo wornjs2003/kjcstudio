@@ -1236,9 +1236,12 @@ def today_table(t):
                                                   t.get(TODAY_KEY), len(subs), len(subs) - len(left)),
            "", "| 항목 | 상태 |", "|---|---|"]
     for x in subs:
-        out.append("| %s | %s |" % (x.get("text", "").replace("|", "/"), "끝" if x.get("done") else "남음"))
+        글 = re.sub(r"^\s*\[됨\]\s*", "", x.get("text", "")).replace("|", "/")   # 끝난 하위에 붙은 [됨] 은 상태 칸과 두 번이라 뗀다(qa 시뮬)
+        out.append("| %s | %s |" % (글, "끝" if x.get("done") else "남음"))
     if not subs:
         out.append("| (하위 항목 없음 — `--sub` 로 나눠 주십시오) | 못 셈 |")
+        out += ["", "남은 것 못 셈 — 하위 항목 없음"]          # 0 이 아니다(qa 시뮬)
+        return "\n".join(out)
     out += ["", "남은 것 %d%s" % (len(left), (" — " + left[0].get("text", "")[:40]) if left else "")]
     return "\n".join(out)
 
