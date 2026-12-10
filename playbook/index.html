@@ -92,6 +92,8 @@ a.rf:hover .rf-t{color:var(--pj-accent)}
 .doc-src{font-size:12px;color:var(--pj-text-dim);margin-top:12px}
 .doc-notes{margin-top:14px;padding-left:18px;font-size:13px;color:var(--pj-text-secondary)}
 .doc-notes li{margin-top:4px}
+.doc-pics{display:flex;gap:14px;flex-wrap:wrap;align-items:baseline;font-size:13px;margin-bottom:14px;color:var(--pj-text-secondary)}
+.doc-pics a{font-weight:700}
 
 /* 총칙 칸 — 절마다 칸 · 원칙 카드는 누르면 모달 */
 a.task{display:block;color:inherit;text-decoration:none}
@@ -289,8 +291,22 @@ function docBody(p) {
     (list.length ? list.map((x, i) => `<button type="button" class="rb-i sec ${i === si ? "on" : ""}" data-s="${i}">${md(x.t)}</button>`).join("") : `<div class="rb-none">—</div>`) + `</div>`) +
     part("block") + `</div>`;
   if (ref) h += `<div class="rb-card rb-c3 wheel-stop">${secBody(ref)}</div>`;
-  return (d.plain ? `<p class="doc-plain">${md(d.plain.replace(/^\*\*|\*\*$/g, ""))}</p>` : "") + h +
+  return (d.plain ? `<p class="doc-plain">${md(d.plain.replace(/^\*\*|\*\*$/g, ""))}</p>` : "") + picLinks(d.pictures ? d : docSec(p.doc)) + h +
     `</div>` + noteLines(d) + srcLines(p.doc) + `<p class="doc-src">룰 문서 「${esc(p.doc)}」 절에서 뽑은 표입니다</p>`;
+}
+/* 절 머리 아래 그림 링크 — 뽑기 도구가 넣는 그 절 pictures([{폭, 주소}])를 모바일 먼저 새 탭으로 · 없으면 아무것도 안 낸다 */
+function picLinks(x) {
+  const ps = x && Array.isArray(x.pictures) ? x.pictures.filter(q => q && q.주소) : [];
+  if (!ps.length) return "";
+  const order = q => q.폭 === "모바일" ? 0 : 1;
+  return `<p class="doc-pics"><span>그림</span>` + ps.slice().sort((a, b) => order(a) - order(b))
+    .map(q => `<a href="${esc(q.주소)}" target="_blank" rel="noopener">${esc(q.폭 || "그림")}</a>`).join("") + `</p>`;
+}
+/* 그 표의 룰 절 — 제목이 절 이름으로 시작하는 절이 하나일 때만(뽑기 도구가 그림을 달 때와 같은 맞춤) · 없거나 여럿이면 null */
+function docSec(doc) {
+  const S = typeof RULEBOOK_DOCS !== "undefined" && RULEBOOK_DOCS.sections ? Object.values(RULEBOOK_DOCS.sections) : [];
+  const hit = S.filter(x => x && String(x.title || "").startsWith(doc));
+  return hit.length === 1 ? hit[0] : null;
 }
 /* 표 아래 점 줄 — 뽑기 도구가 넣는 그 절 notes(표 밖 결정 줄)를 글 그대로 목록으로 · 없으면 아무것도 안 낸다 */
 function noteLines(d) {
@@ -386,7 +402,7 @@ function secBody(ref) {
     inner = (sec.partsWhy ? `<div class="rb-h">${esc(sec.partsWhy)}</div>` : "") +
       (b.trim() ? `<div class="rb-b body">${b}</div>` : `<div class="rb-none">이 절은 제목만 있고 자기 글이 없습니다</div>`);
   }
-  return `<div class="rb-t">${md(sec.title || ref.t)}</div><div class="rb-h">${esc(sec.file || "")}</div>` + inner +
+  return `<div class="rb-t">${md(sec.title || ref.t)}</div><div class="rb-h">${esc(sec.file || "")}</div>` + picLinks(sec) + inner +
     (Array.isArray(sec.children) && sec.children.length ? `<div class="rb-h">아래 절</div><div class="rb-b">${sec.children.map(c => md(c)).join("<br>")}</div>` : "");
 }
 /* 총칙처럼 아래 갈래가 룰 문서 절인 위 갈래 — 아래 갈래마다 칸 하나 · 칸 안에 그 절의 원칙 카드를 펼친 채.
