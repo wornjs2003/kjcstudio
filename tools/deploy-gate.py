@@ -51,7 +51,7 @@ HEX = re.compile(r"(?<![0-9A-Za-z])[0-9a-f]{7,40}(?![0-9A-Za-z])")
 
 
 
-COMMIT_HEAD = re.compile(r"(?m)^\s*\d{1,2}:\d{2}\s+(?:\([^)\n]*\)\s*)?((?:커밋 [0-9a-f]{7,40}\s*)+)")
+COMMIT_HEAD = re.compile(r"(?m)^[ \t]*\d{1,2}:\d{2}[ \t]+(?:\([^)\n]*\)[ \t]*)?((?:커밋 [0-9a-f]{7,40}[ \t]*)+)")   # 빈칸만 — 줄바꿈을 먹으면 바로 다음 커밋 줄을 놓친다
 
 
 def commit_line(h, memo):
