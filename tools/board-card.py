@@ -564,7 +564,7 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
         if done:
             for s in t.get("subs", []):
                 if done in s["text"] and t.get(TODAY_KEY):
-                    cmd_sub_work_done(s, label_of(session_name()))   # 오늘 우선 하위는 작업 끝만 — 끝은 검증 칸이 차야
+                    cmd_sub_work_done(s, own_label(session_name()))   # 오늘 우선 하위는 작업 끝만 — 끝은 검증 칸이 차야 · 강제 라벨 안 거침(qa 시뮬 12-10)
                 elif done in s["text"]:
                     s["done"] = True
                     if not s["text"].startswith("[됨]"):
@@ -1268,6 +1268,7 @@ SUB_WHO = re.compile(r"\[작업 ([^\]·]+?) · 검증 ([^\]]+?)\]")
 WORK_DONE = "[작업 끝]"
 VERIFY_DONE = re.compile(r"\[검증 끝 ([^\]]+)\]")
 BY_JK = "재권님 확인"          # 재권님이 직접 보고 「응」 하신 것 — 검증 칸에 갈라 적는다
+JK_WHY = re.compile(r"^재권님\s*「[^」]+」.*?\b\d{1,2}:\d{2}")   # 재권님 근거 꼴 — 말씀 인용 + 시각(qa 시뮬 12-10 「재권님」 머리만으로 지나감)
 NO_CARD_SEATS = ("토론",)      # 카드를 안 만지는 자리 — 그 자리가 작업 담당이면 작업우선순위가 작업 끝을 대신 적는다
 SUB_MARKS = re.compile(r"^\s*(?:\[됨\]|\[작업 끝\]|\[검증 끝 [^\]]+\])\s*")
 
@@ -1300,7 +1301,7 @@ def _today_sub(key, part):
 
 def cmd_sub_who(key, part, pair):
     """하위에 담당 꼬리표 「[작업 A · 검증 B]」 — 작업우선순위만 · 둘은 다른 자리(검증 B 는 세션 이름 또는 「재권님」)."""
-    if not is_taskpriority() and not FORCE:
+    if not is_taskpriority():           # --force 로 안 열린다 — 담당 · 검증 칸은 강제 길이 없다(qa 시뮬 12-10)
         sys.exit("하위 담당은 작업우선순위가 답니다(배분 자리)")
     a, _, b = pair.partition("/")
     a, b = a.strip(), b.strip()
@@ -1330,7 +1331,7 @@ def cmd_sub_work_done(s, me):
     a, _ = sub_owner(s)
     if not a:
         sys.exit("담당 꼬리표가 없는 하위 — 작업우선순위가 먼저 `--sub-who \"<하위>\" \"<작업>/<검증>\"` 로 답니다")
-    if me != a and not FORCE and not (a in NO_CARD_SEATS and is_taskpriority()):
+    if me != a and not (a in NO_CARD_SEATS and is_taskpriority()):
         sys.exit("이 하위의 작업 담당은 %s 입니다 — 작업 끝은 그 세션이 적습니다" % a)
     if WORK_DONE not in s["text"]:
         s["text"] = WORK_DONE + " " + s["text"]
@@ -1338,7 +1339,7 @@ def cmd_sub_work_done(s, me):
 
 def cmd_verify(key, part, why):
     """오늘 우선 하위의 검증 끝 — 작업 담당이 아닌 세션 · 작업 끝 뒤 · 근거 한 줄. 두 칸이 다 차면 하위 끝([됨])."""
-    me = label_of(session_name())
+    me = own_label(session_name())     # 강제 라벨(KJC_BOARD_LABEL · --label)로 남의 검증을 못 적게(qa 시뮬 12-10)
     if not why.strip():
         sys.exit("검증 근거 한 줄을 주십시오 — 무엇을 다시 쟀나(재권님 확인이면 「재권님 「…」(시각)」)")
     sid = _today_sub(key, part)
@@ -1357,7 +1358,9 @@ def cmd_verify(key, part, why):
                 if me == a:
                     sys.exit("작업 담당(%s)은 자기 일을 검증하지 않습니다 — 검증은 %s" % (a, b))
                 jk = why.strip().startswith("재권님")
-                if not jk and me != b and not FORCE:
+                if jk and not JK_WHY.match(why.strip()):
+                    sys.exit("재권님 확인 근거는 말씀 인용 · 시각을 함께 — 「재권님 「<말씀>」(HH:MM)」 꼴")
+                if not jk and me != b:
                     sys.exit("이 하위의 검증 담당은 %s 입니다 — 재권님이 직접 보신 것이면 근거를 「재권님 「…」」 로 시작" % b)
                 mark = "[검증 끝 %s]" % (BY_JK if jk else me)
                 if not VERIFY_DONE.search(s["text"]):
