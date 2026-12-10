@@ -127,9 +127,16 @@ def memory_index(root):
         path = os.path.join(mem, "MEMORY-%s.md" % name)
         if not os.path.exists(path):
             return
-        body = open(path, encoding="utf-8").read().strip()
-        if body:
-            print("[기억 · %s] 이 세션 몫 색인(%s) — 밀린 목록 · 홀딩은 여기 · 새 줄도 여기에 적는다" % (name, path))
+        lines = open(path, encoding="utf-8").read().strip().split("\n")
+        # 밀린 목록 줄은 넣지 않는다 — 열린 일은 보드(위 [열린 일])가 원천 · 기억은 배경
+        # (룰북 일하는 방식 「기록에 기댄다 — 룰은 룰 문서 · 오늘 할 일은 카드에서 읽는다」 4번 · 2026-12-10 12:01)
+        kept = [l for l in lines if "밀린 목록" not in l]
+        cut = len(lines) - len(kept)
+        body = "\n".join(kept).strip()
+        if body or cut:
+            print("[기억 · %s] 이 세션 몫 색인(%s) — 습관 · 홀딩 배경(근거 아님) · 밀린 목록은 기억에 새로 안 쓰고 카드에" % (name, path))
+            if cut:
+                print("- 밀린 목록 줄 %d 은 넣지 않음 — 열린 일은 보드에서 읽는다(위 [열린 일])" % cut)
             print(body[:6000])
     except Exception:
         pass
