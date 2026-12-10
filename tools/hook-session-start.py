@@ -276,6 +276,8 @@ def open_work(root, src="", sid=""):
         print("[열린 일] 못 읽음(%s) — 보드(8765)가 돌아오면 `python3 tools/board-card.py --mine` 으로 보십시오" % type(e).__name__)
         return
     rows, asks, after = [], [], []
+    today = bc.today_of(bc.tasks(doc)) if hasattr(bc, "today_of") else None   # 오늘 우선 동안 다른 카드 물음은 세움(룰북 일하는 방식 「오늘 우선」 2번)
+    held = 0
     for t in bc.tasks(doc):
         if bc.who_of(t) != label:
             continue
@@ -286,6 +288,9 @@ def open_work(root, src="", sid=""):
             rows.append("%s · %s" % (col, title))
         if col != "done":
             q = bc.open_question(memo)
+            if q and today is not None and t is not today:
+                held += 1
+                q = None
             if q:
                 at = ""
                 for ln in memo.split("\n"):
@@ -311,6 +316,8 @@ def open_work(root, src="", sid=""):
                 print("    · " + u)
     for c in closed:
         print("  · /clear 청함 물음을 닫음(답: 쳤음) — 카드 「%s」" % c)
+    if held:
+        print("  · 세운 물음 %d — 오늘 우선 「%s」 동안 다시 내지 않는다(끝줄은 「지금 답하실 것은 없습니다」 · 룰북 일하는 방식 「오늘 우선」 2번)" % (held, (today.get("text") or "")[:30]))
     if not (rows or asks or after):
         print("  · 열린 카드 · 걸린 물음 없음")
         return

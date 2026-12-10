@@ -257,6 +257,13 @@ def main():
         left = [("걸린 물음 없음", "답 기다림 끝줄인데 카드에 열린 물음이 없음")]
     if not left:
         return 0
+    try:
+        today = bc.today_of(bc.tasks(doc))
+    except Exception:
+        today = None
+    if today is not None and short(me) != bc.who_of(today) and not any(short(me) in (x.get("text") or "") for x in today.get("subs") or []):
+        log("%s 오늘 우선 중 · 하위 없음 — 다른 카드 이어 가기 안 청함" % me)
+        return 0                                     # 오늘 우선 하위를 못 받은 세션은 쉬는 것이 정상(룰북 일하는 방식 「오늘 우선」 2번)
     names = " · ".join("%s 「%s」" % x for x in left[:3])
     log("%s 걸림 %d — %s" % (me, len(left), names))
     reason = ("이어 갈 카드가 남았는데 「지금 답하실 것은 없습니다」 · 걸린 물음 없는 「답 기다림」 으로 끝냈습니다 — %s. 그 일을 이어 가십시오. "
