@@ -129,7 +129,8 @@ def same(a, b):
 
 
 def words(t):
-    return set(re.findall(r"[가-힣A-Za-z0-9_\-]{2,}", t))
+    """낱말 모음 — 숫자 · 붙임표만인 토막(바퀴 번호 10-89 · 날짜)은 뺌: 뜻이 없어 맞음 비율을 잰 자리마다 흔든다."""
+    return {w for w in re.findall(r"[가-힣A-Za-z0-9_\-]{2,}", t) if not re.fullmatch(r"[0-9\-]+", w)}
 
 
 PIC_DIR = ".claude/그림"                             # 뽑은 룰 글 자리 — 룰팀 · 서비스 밖(창구 검토 — 배치 파일 docs/그림/ 과 가름)
@@ -192,6 +193,14 @@ def stale():
             old.append(os.path.basename(p)[:-len(".글.json")])
     print("그림 글 낡음 %d%s" % (len(old), (" — " + " · ".join(old) + " · `python3 tools/rule-picture.py --build <이름>` 로 다시 뽑아 같은 커밋에") if old else ""))
     return 1 if old else 0
+
+
+def pair_candidates(data_path):
+    """그린 판 html 을 찾는 차례 — 데이터 곁 같은 이름 · 그리기 도구(docs/그림/그리기.py)가 내는 temp/그림-<이름>.html."""
+    name = os.path.splitext(os.path.basename(data_path))[0]
+    beside = re.sub(r"\.json$", ".html", data_path)
+    out = [beside] if beside != data_path else []
+    return out + [os.path.join(ROOT, "temp", "그림-%s.html" % name)]
 
 
 def main(argv):
@@ -294,16 +303,19 @@ def main(argv):
     for n in sorted(set(by) - drawn):               # 장치 표에 있는데 그림에 없는 단계
         rule_only.append("%d — 그림에 그 단계 없음" % n)
     fp_note = ""
-    pair = re.sub(r"\.json$", ".html", argv[0])
-    if pair != argv[0] and os.path.exists(pair):   # 그림에 박힌 지문 ↔ 지금 장치 표 지문
+    now = fingerprint(summary_of(table_by()))
+    data_fp = pic.get("ruleFingerprint")
+    if data_fp and data_fp != now:                  # 데이터 칸 지문도 센다 — 그린 판 html 만 보면 데이터만 낡은 것을 놓친다
+        fp_note += " · 데이터 지문 낡음(데이터 %s · 표 %s)" % (data_fp, now)
+    pair = next((p for p in pair_candidates(argv[0]) if os.path.exists(p)), None)
+    if pair:                                        # 그림에 박힌 지문 ↔ 지금 장치 표 지문
         m = re.search(r'name="kjc-rule-fingerprint"\s+content="([^"]+)"', open(pair, encoding="utf-8").read())
-        now = fingerprint(summary_of(table_by()))
         if not m:
-            fp_note = " · 그림 지문 없음"
+            fp_note += " · 그림 지문 없음"
         elif m.group(1) != now:
-            fp_note = " · 그림 지문 낡음(그림 %s · 표 %s)" % (m.group(1), now)
+            fp_note += " · 그림 지문 낡음(그림 %s · 표 %s)" % (m.group(1), now)
     else:
-        fp_note = " · 그림 지문 못 잼(짝 그림 파일 없음)"
+        fp_note += " · 그림 지문 못 잼(짝 그림 파일 없음 — 찾은 자리 %s)" % " · ".join(os.path.relpath(p, ROOT) for p in pair_candidates(argv[0]))
     print("그림 룰 대조 — 그림에만 %d · 룰에만 %d · 원천 못 찾음 %d · 한 절에 안 모임 %d · 가리킴 못 따라감 %d(못 잼)%s"
           % (len(pic_only), len(rule_only), len(nosrc), len(loose), ptr, fp_note))
     if show:
