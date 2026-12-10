@@ -80,7 +80,16 @@ class Unseen(Exception):
 
 
 # ── 세션 이름 → 담당 라벨 ───────────────────────────────────
+GENERIC_NAMES = {"claude code", "claude"}   # 창 제목이 세션 이름 대신 내는 두루 이름 — 이름으로 쓰면 엉뚱한 라벨 카드가 생긴다
+
+
 def session_name():
+    """세션 이름 — 두루 이름(GENERIC_NAMES)은 못 얻음(빈 글)으로 본다 · 그러면 부르는 쪽이 멈추고 --label 을 청한다."""
+    name = _session_name_raw()
+    return "" if name.strip().lower() in GENERIC_NAMES else name
+
+
+def _session_name_raw():
     sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     pane = os.environ.get("HERDR_PANE_ID", "")
     if sid or pane:
