@@ -76,7 +76,7 @@ def playbook_table():
 
 
 def find(doc, part):
-    hits = [s for s in doc["자리"] if s["자리"] == part] or [s for s in doc["자리"] if part in s["자리"]]   # 글자 그대로 같은 자리 먼저(「총관리」 가 직속 둘과 함께 걸림 · 작업우선순위 15:2x)
+    hits = [s for s in doc["자리"] if s.get(KEY) == part or s["자리"] == part] or [s for s in doc["자리"] if part in s["자리"]]   # 열쇠도 — 이름을 바꾼 뒤 옛 이름(열쇠)으로 불러도(qa 시뮬 f564ae3)   # 글자 그대로 같은 자리 먼저(「총관리」 가 직속 둘과 함께 걸림 · 작업우선순위 15:2x)
     if len(hits) != 1:
         sys.exit("자리 %d개 걸림 — 더 좁혀서: %s(자리: %s)" % (len(hits), part, " · ".join(s["자리"] for s in doc["자리"])))
     return hits[0]
@@ -107,7 +107,7 @@ def write_commit(doc, msg, extra=()):
         lines[i:j] = table(doc)
         open(PLAYBOOK, "w", encoding="utf-8").write("\n".join(lines))
     rel = [os.path.relpath(DATA, ROOT), os.path.relpath(PLAYBOOK, ROOT)] + list(extra)
-    card = (os.environ.get("KJC_SEAT_CARD") or "").strip()   # 옮기기 문턱이 담당 카드를 찾게 — 「카드: <제목 일부>」 줄(창구 12-10)
+    card = ((os.environ.get("KJC_SEAT_CARD") or "").strip().splitlines() or [""])[0]   # 옮기기 문턱이 담당 카드를 찾게 — 「카드: <제목 일부>」 줄(창구 12-10)
     tail = "\n\n지도: 플레이북 4장 자리 표 함께 고침" + ("\n카드: %s" % card if card else "")
     r = subprocess.run(["git", "-C", ROOT, "commit", *rel, "-q", "-m", msg + tail], capture_output=True, text=True)
     if r.returncode:

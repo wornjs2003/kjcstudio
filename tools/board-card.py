@@ -1574,7 +1574,7 @@ def cmd_piles():
         print("못 봄 — 보드(%s)" % e)
         return 2
     rows = piles(doc)
-    order_seats = {lab for r in seat_rows() if (r.get("자리") or "").split("· ")[-1].strip() in ORDER_SEATS
+    order_seats = {lab for r in seat_rows() if (r.get("열쇠") or r.get("자리") or "").split("· ")[-1].strip() in ORDER_SEATS   # 열쇠 먼저 — 보이는 이름이 바뀌어도(qa 시뮬 f564ae3)
                    for lab in [label_of(x) or x for x in (r.get("세션") or [])]}
     hot = [r for r in rows if r[1] >= PILE_MIN and r[0] not in order_seats]
     for lab, n, part in rows:
@@ -1729,7 +1729,7 @@ def cmd_take(key):
         tt = today_of(cards) if "today_of" in globals() else None
         since = (tt or {}).get(TODAY_KEY) or ""
         def live_q(x):                  # 오늘 우선 동안 세운 물음(표 단 때 전 · 물음 때 칸 없음)은 쉼을 안 막음 — 현황판 세움 셈과 같은 칸
-            return bool(open_question(x.get("memo") or "")) and (not since or (x.get(ASKED_KEY) or "") >= since[:16])
+            return bool(open_question(x.get("memo") or "")) and (not since or str(x.get(ASKED_KEY) or "") >= since[:16])
         if any(who_of(x) == me and x.get("column") != "done" and live_q(x) for x in cards):
             sys.exit("나(%s)에게 걸린 물음(재권님 답 기다림)이 있어 가져가지 않습니다" % me)
         t["who"] = me
