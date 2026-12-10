@@ -1462,6 +1462,7 @@ def sub_state(x, busy):
     return "예정", a, False
 
 
+ORDER_SEATS = ("총관리", "창구")   # 차례가 일인 자리 — 하위 작업자 기본 안 띄움(문턱 7번 · 업무 배분 · 합치기와옮기기에 까닭 한 번)
 PILE_MIN = 3               # 하위 작업자 켤 후보 문턱 — 루트 「일이 여럿이면 하위 작업자에게 나눈다」 켜고 끄는 문턱 1번(재권님 16:03 「3개 이상」)
 
 
@@ -1477,10 +1478,10 @@ def piles(doc):
     for lab in dict.fromkeys(labs):
         part = {"doing": 0, "todo": 0}
         for t in cards:
-            if who_of(t) != lab or t.get("column") != "doing" or (t.get("text") or "").startswith("말씀 장부 "):
+            if (label_of(who_of(t)) or who_of(t)) != lab or t.get("column") != "doing" or (t.get("text") or "").startswith("말씀 장부 "):
                 continue
             last = ((t.get("memo") or "").strip().splitlines() or [""])[-1]
-            if kg.WAIT.search(last):
+            if kg.WAIT.search(last) or open_question(t.get("memo") or ""):   # 답 기다리는 물음 카드는 다음 차례 갈래처럼 뺌
                 continue
             part["doing"] += 1
         # 할 일은 다음 차례로 배분된 것만(이어 가기 훅 next_cards 의 todo) — 묵은 할 일은 안 셈(재권님 16:10 「응 그렇게 해」 · 장부 말씀 94)
@@ -1498,10 +1499,14 @@ def cmd_piles():
         print("못 봄 — 보드(%s)" % e)
         return 2
     rows = piles(doc)
-    hot = [r for r in rows if r[1] >= PILE_MIN]
+    order_seats = {lab for r in seat_rows() if (r.get("자리") or "").split("· ")[-1].strip() in ORDER_SEATS
+                   for lab in [label_of(x) or x for x in (r.get("세션") or [])]}
+    hot = [r for r in rows if r[1] >= PILE_MIN and r[0] not in order_seats]
     for lab, n, part in rows:
-        print("%s %d(진행 %d · 다음 차례 %d · 오늘 우선 %d)%s" % (lab, n, part["doing"], part["todo"], part["today"],
-              " — 하위 작업자 켤 후보(작업우선순위가 재권님께 먼저 여쭘)" if n >= PILE_MIN else ""))
+        tag = ""
+        if n >= PILE_MIN:
+            tag = " — 차례가 일인 자리 · 기본 안 띄움(문턱 7번)" if lab in order_seats else " — 하위 작업자 켤 후보(작업우선순위가 재권님께 먼저 여쭘)"
+        print("%s %d(진행 %d · 다음 차례 %d · 오늘 우선 %d)%s" % (lab, n, part["doing"], part["todo"], part["today"], tag))
     return 1 if hot else 0
 
 

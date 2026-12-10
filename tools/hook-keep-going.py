@@ -32,11 +32,11 @@ SKIP = ("토론", "작업우선순위", "홈페이지_정리", "qa")   # 대화�
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOGS = os.environ.get("KJC_KEEPGO_LOGDIR") or os.path.join(os.path.dirname(HERE), "logs")
 LOG = os.path.join(LOGS, "keep-going.log")
-WAIT = re.compile(r"대기|청함|뒤에 진행|홀딩|기다림|기다리|거둠|돌려보냄")
+WAIT = re.compile(r"대기|청함|뒤에 진행|홀딩(?!스)|기다림|기다리|거둠|돌려보냄")   # 「홀딩스」(화면 이름)는 홀딩이 아니다(qa 12-10)
 AFTER = re.compile(r"뒤에 진행:\s*(.+)$")
 ORDER = re.compile(r"재권님[^「\n]{0,20}「")
 ASSIGNED = re.compile(r"^\s*(?:\d\d:\d\d\s+)*배분\(작업우선순위\)\s*—\s*재권님[^\n]*「", re.M)   # 다음 카드 표시 줄 — 줄머리 꼴 + 재권님 말씀(줄 가운데 「배분(작업우선순위) 줄이 없음」 같은 글은 안 셈)
-HOLD = re.compile(r"홀딩|스톱|거둠|멈춰|나중에")
+HOLD = re.compile(r"홀딩(?!스)|스톱|거둠|멈춰|나중에")
 AFTER_STALE_H = 24                               # 카드가 아닌 기다림(「룰 정리 뒤」 꼴)은 이만큼 지나면 다시 센다 — 풀렸는지는 작업우선순위가 봄
 PROMISE = re.compile(r"(그\s*사이|그동안|기다리는\s*동안|기다리며)([^.。\n]{0,80}?)(겠습니다|(?<![가-힣])(?:준비|만들|시작|이어\s*가|이어\s*갑|손대|손을\s*대|고치|고칩)[가-힣]*니다)")   # 한 문장 안에서 앞으로 할 자기 일을 말로 미룬 꼴(qa 시뮬 12-09 — 「겠습니다」 는 움직씨 무엇이든 · 낱말 목록은 「…니다」 로 끝날 때만 · 낱말 앞이 한글이면 안 셈 「재시작」)
 NEG = re.compile(r"않|(?<![가-힣])안\s|(?<![가-힣])못|었|았|했")   # 「동안」 의 「안」 은 안 셈       # 부정 · 지난 일이 그 문장에 있으면 안 셈
@@ -66,7 +66,7 @@ def last_line(t):
     return ((t.get("memo") or "").strip().splitlines() or [""])[-1]
 
 
-STATE = re.compile(r"홀딩|스톱|뒤에 진행|거둠")          # 상태 줄 — 뒤에 정리 줄(업무 칸 · 배분 줄)이 붙어도 살아 있다
+STATE = re.compile(r"홀딩(?!스)|스톱|뒤에 진행|거둠")          # 상태 줄 — 뒤에 정리 줄(업무 칸 · 배분 줄)이 붙어도 살아 있다
 RELEASE = re.compile(r"풀림|홀딩 풀|재개|다시 진행|열 todo → doing")
 
 
@@ -151,6 +151,7 @@ def today_subs(bc, cards, who):
         if s.get("done"):
             continue
         a, b = bc.sub_owner(s)
+        a, b = ((bc.label_of(x) or x) if x else x for x in (a, b))   # 하위 꼬리표가 온 이름(주식페이지_개발2)이어도 라벨로 견줌(qa 12-10)
         worked = bc.WORK_DONE in (s.get("text") or "")
         if a == who and not worked:
             out.append(("오늘 우선 하위 · 작업", bc.sub_body(s)[:50]))
