@@ -30,6 +30,7 @@
 
     python3 tools/rulebook-extract.py            뽑아 쓴다(바뀐 것이 없으면 안 쓴다)
     python3 tools/rulebook-extract.py --check    쓰지 않고 견준다 — 0 같음 · 1 낡음(다시 뽑으십시오) · 2 못 셈
+    python3 tools/rulebook-extract.py --index [--check]   룰 색인 한 장(.claude/룰색인.json · 이름표 → 파일 · 제목 · 기둥) — 같은 이름표 두 절이면 1
 """
 import json
 import subprocess
@@ -133,7 +134,7 @@ def root_notes(lines, name):
         m = re.match(r"^- \*\*([^*]+)\*\*", l)
         if m and not m.group(1).strip().startswith(NOTE_SKIP):
             out.append(l[2:].strip())
-    return out
+    return [x for x in out if not x.startswith("**이름표**")]   # 이름표는 색인 몫
 
 
 def quotes(cell):
@@ -198,10 +199,11 @@ def resolve(text, hint, heads, files):
                 break
             kids.append(m.group(2).strip())
             continue
-        if not kids:
+        if not kids and not TAG_RE.match(l):       # 이름표 줄은 색인 몫 — 룰 책 본문에 안 실음(qa 시뮬 c20e682 덧 2)
             body.append(l)
     text = "\n".join(body).strip("\n")
     text = follow_work(text, raw, files)
+    text = "\n".join(x for x in text.split("\n") if not TAG_RE.match(x))   # 이어 붙인 업무 파일 · 룰북 쪽 이름표 줄도
     return {"file": rel, "title": raw, "body": text, "children": kids}, line, None
 
 
@@ -352,6 +354,23 @@ def order_cards(lines):
     return out, None
 
 
+SEAT_DOC = "총칙 — 조직도"
+SEAT_FILE = os.path.join(ROOT, "docs", "자리.json")
+
+
+def seat_table(old=None):
+    """조직도 칸 표 — 담당 파일(docs/자리.json)에서 짓는다: 자리 · 하는 일 · 세션 · 늘 하는 업무. 못 읽으면 None(옛 셈 그대로)."""
+    try:
+        d = json.load(open(SEAT_FILE, encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    rows = [[r.get("자리", ""), r.get("하는 일", ""), " · ".join(r.get("세션") or []) or r.get("조건", ""), r.get("늘 하는 업무", "")]
+            for r in d.get("자리", [])]
+    plain = (old or {}).get("plain") or "**쉬운 말로 — 자리와 담당 세션은 담당 파일 `docs/자리.json` 한 곳이 원천이고, 이 표는 그 파일에서 뽑은 글이다.**"
+    return {"plain": plain, "head": ["자리", "하는 일", "세션", "늘 하는 업무"],
+            "cols": {"name": None, "source": None, "decide": None, "refs": None, "block": None}, "rows": rows}
+
+
 def build():
     lines = open(DOC, encoding="utf-8").read().splitlines()
     files = {}
@@ -366,6 +385,10 @@ def build():
         if name is None:
             continue
         docs[name], w = pull(lines, name)
+        if name == SEAT_DOC:                        # 조직도는 담당 파일 한 곳이 원천 — 루트 표는 12-10 걷었다(재권님 「여기에 있는 이름을 가져와야해」 16:57)
+            st = seat_table(docs[name] if not w else None)
+            if st:
+                docs[name], w = st, None
         if w:                                       # 루트에 제목 · 요지만 남고 표는 경로 룰로 간 총칙(12-08 재권님 「나」 18:15) — 다른 룰 파일에서 찾는다
             for _h, rel in RULE_FILES:
                 if rel != "CLAUDE.md" and rel in files:
@@ -565,7 +588,81 @@ def ref_docs():
     return {"title": "참고", "list": out}, None
 
 
+INDEX_OUT = os.path.join(ROOT, ".claude", "룰색인.json")   # 룰 색인 한 장 — 서비스 밖(룰 책 데이터에 안 실어 옮기기를 안 밂 · rule-docs 「룰 절은 정해진 덩어리로 쓴다」 7번)
+TAG_RE = re.compile(r"^\s*-\s*\*\*이름표\*\*\s*—\s*(.+?)\s*$")
+PILLAR_RE = re.compile(r"^\s*-\s*\*\*바라보는 기둥\*\*\s*—\s*(.+?)\s*$")
+TAG_LOOK = 4                       # 머리줄 아래 몇 줄 안에서 이름표를 찾나 — 「바라보는 기둥」 줄과 빈 줄을 넘게
+
+
+def seat_names():
+    """담당 파일(docs/자리.json)에 적힌 세션 이름 — 이름표에 들면 안 되는 값 · 이름을 박지 않고 그 파일에서 읽음. 못 읽으면 빈 목록."""
+    try:
+        d = json.load(open(os.path.join(ROOT, "docs", "자리.json"), encoding="utf-8"))
+        return sorted({n for r in d.get("자리", []) for n in (r.get("세션") or [])}, key=len, reverse=True)
+    except (OSError, ValueError):
+        return []
+
+
+def build_index():
+    """룰 파일 절 머리 바로 아래 「- **이름표** — …」 를 모아 색인 — 돌려줌: (색인 dict, 같은 이름표 두 절 목록)."""
+    idx, dup = {}, []
+    files = [r for _h, r in RULE_FILES] + ["docs/플레이북.md"]
+    for rel in files:
+        path = os.path.join(ROOT, rel)
+        if not os.path.exists(path):
+            continue
+        lines, _gap = rule_map.strip_map(open(path, encoding="utf-8").read().split("\n"))
+        for i, ln in enumerate(lines):
+            m = re.match(r"^#{2,4} (.+?)\s*$", ln)
+            if not m:
+                continue
+            tag = pillar = None
+            for nxt in lines[i + 1:i + 1 + TAG_LOOK]:
+                if re.match(r"^#{1,4} ", nxt):
+                    break
+                tag = tag or (TAG_RE.match(nxt).group(1) if TAG_RE.match(nxt) else None)
+                pillar = pillar or (PILLAR_RE.match(nxt).group(1) if PILLAR_RE.match(nxt) else None)
+            if not tag:
+                continue
+            if tag in idx:
+                dup.append("%s — %s · %s" % (tag, idx[tag]["file"], rel))
+                continue
+            named = [n for n in seat_names() if n in tag]
+            if named:
+                dup.append("%s — %s · 세션 이름이 들었음(%s) — 이름표엔 자리 이름으로" % (tag, rel, " · ".join(named)))
+                continue
+            idx[tag] = {"file": rel, "title": m.group(1), "pillar": pillar or ""}
+    return idx, dup
+
+
+def main_index():
+    """--index: 색인을 뽑아 .claude/룰색인.json · --index --check: 견주기만 — 0 같음 · 1 낡음 또는 같은 이름표 두 절 · 2 못 셈."""
+    try:
+        idx, dup = build_index()
+    except Exception as e:
+        print("못 셈 — %s" % e)
+        return 2
+    text = json.dumps(idx, ensure_ascii=False, indent=1, sort_keys=True) + "\n"
+    if dup:
+        print("이름표 걸림 — 한 이름표는 한 절에만 · 세션 이름은 안 넣음:\n  · " + "\n  · ".join(dup))
+        return 1
+    old = open(INDEX_OUT, encoding="utf-8").read() if os.path.exists(INDEX_OUT) else None
+    if "--check" in sys.argv:
+        print(("같음" if old == text else "낡음 — python3 tools/rulebook-extract.py --index 로 다시 뽑으십시오") + " — 이름표 %d" % len(idx))
+        return 0 if old == text else 1
+    if old != text:
+        tmp = INDEX_OUT + ".tmp"
+        open(tmp, "w", encoding="utf-8", newline="\n").write(text)
+        os.replace(tmp, INDEX_OUT)
+        print("씀 — 이름표 %d · %s" % (len(idx), os.path.relpath(INDEX_OUT, ROOT)))
+    else:
+        print("바뀐 것 없음 — 이름표 %d" % len(idx))
+    return 0
+
+
 def main():
+    if "--index" in sys.argv:
+        return main_index()
     try:
         text, docs, why = build()
     except Exception as e:

@@ -4,6 +4,8 @@
     python3 tools/board-card.py "<카드 제목 일부>" "<붙일 줄>" [--sub "<하위>"] [--done "<하위 일부>"]
     python3 tools/board-card.py --new "[갈래] 무엇" "<첫 줄>" [--todo]     담당 라벨은 자동
     python3 tools/board-card.py "<카드 제목 일부>" --today                         오늘 우선 표 달기(작업우선순위만 · 옛 표는 거둠 · 12-10)
+    python3 tools/board-card.py --allow <세션> "재권님 허락: 「…」(시각)"         하위 작업자 허락 줄을 한 곳에(작업우선순위 · 줄 선 일 셋 이상인 동안 삶)
+    python3 tools/board-card.py --take "<카드>"                                    팀 몫 카드(담당 「<팀>의 쉬는 세션」)를 쉬는 내가 가져감 · 서버 일 카드는 거름
     python3 tools/board-card.py --piles                                             세션별 줄 선 일 수 · 셋 이상이면 하위 작업자 켤 후보(작업우선순위 상시 체크)
     python3 tools/board-card.py --today-off | --today-table ["<카드>"]              오늘 우선 표 거두기 · 진행사항 표 뽑기(상태 넷 · 하위 항목에서 · 카드를 주면 그 카드)
     python3 tools/board-card.py "<카드>" --sub-who "<하위 일부>" "<작업>/<검증>"     오늘 우선 하위 담당(작업우선순위) — 작업 담당 --done 은 「작업 끝」 만
@@ -82,6 +84,31 @@ if hasattr(sys.stdout, "reconfigure"):
 BOARD = (os.environ.get("KJC_BOARD_URL") or "http://127.0.0.1:8765").rstrip("/")
 DOC = BOARD + "/api/board/doc/projects"
 TIMEOUT = 1.5           # 훅이 편집마다 돈다 — 보드 읽기 실측 8.6ms 라 넉넉하다
+
+
+SEAT_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "자리.json")   # 담당 파일 — 자리 → 세션
+
+
+def seat_rows():
+    """담당 파일의 자리 목록 — 못 읽으면 빈 목록."""
+    try:
+        with open(SEAT_FILE, encoding="utf-8") as f:
+            rows = json.load(f).get("자리") or []
+    except (OSError, ValueError, AttributeError):
+        return []
+    out = []
+    for r in rows if isinstance(rows, list) else []:
+        if not isinstance(r, dict):
+            continue
+        ss = r.get("세션")
+        if ss is not None and not (isinstance(ss, list) and all(isinstance(x, str) for x in ss)):
+            r = dict(r, 세션=[])            # 세션 칸이 목록이 아니면 빈 목록 — 글자로 쪼개지 않음(qa 시뮬 eeff650 덧 5)
+        out.append(r)
+    return out
+
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import seat_names  # noqa: E402 — 담당 이름 읽기(자리 → 세션) 한 곳
 
 
 class Unseen(Exception):
@@ -178,7 +205,7 @@ def own_label(name):
 
 
 def is_taskpriority():
-    return session_name() == "작업우선순위"
+    return session_name() == seat_names.seat_who("총관리", ("작업우선순위",))   # 담당 파일 못 읽으면 옛 이름
 
 
 # ── 보드 읽기 · 쓰기 ─────────────────────────────────────────
@@ -557,6 +584,10 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
                 sys.exit("이 카드에 답 안 받은 물음이 있습니다 — 「%s」. 답을 먼저 --answer 로 적거나, 물음을 하나로 합쳐 주십시오" % opened[:60])
         if line:
             t["memo"] = (t.get("memo") or "").rstrip() + "\n  %s %s" % (now(), line)
+            if line.startswith("묻는 중:"):
+                t[ASKED_KEY] = time.strftime("%Y-%m-%d %H:%M")   # 메모 줄엔 시각만 — 날을 가르는 칸(현황판이 오늘 우선 표 단 때와 견줌)
+            elif line.startswith("답:"):
+                t.pop(ASKED_KEY, None)
             for g in last_commit_blocks(t.get("memo") or "", line):
                 t["memo"] = t["memo"].rstrip() + "\n  %s %s" % (now(), g)
                 print("알림: 「마지막 커밋」 해시의 통과 줄이 덜 차 걸림으로 적었습니다 — %s" % g)
@@ -693,6 +724,50 @@ def cmd_new(text, line, todo, work=None):
 TODO_SHOW = 15     # 내 카드 보기에 보일 할 일 카드 수(나중에 만든 것부터) — 넘치면 보드 화면에서
 
 
+def commit_gate_reread(err):
+    """커밋 문턱이 보드를 못 봤을 때 — 한 번 다시 읽고 · 재시작 표시가 서 있으면 보드가 돌아올 때까지 기다려 다시 읽는다.
+    그래도 못 읽으면 엄격(hook_guard.STRICT)일 때 막음 글 · 훅 고장 기록 한 줄 → None · 엄격이 꺼져 있으면 옛 꼴(지나감) → False.
+    루트 「총칙 — 일하는 절차」 막는 훅 고장 줄 — git 훅도 같은 꼴."""
+    time.sleep(0.3)
+    try:
+        return read()[0]
+    except Unseen:
+        pass
+    here = os.path.dirname(os.path.abspath(__file__))
+    try:
+        spec = importlib.util.spec_from_file_location("restart_window_g", os.path.join(here, "restart-window.py"))
+        rw = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(rw)
+        w = rw.active()
+    except Exception:          # 표시를 못 읽으면 표시 없음으로 본다
+        rw, w = None, None
+    if w and rw is not None and 8765 in (w.get("ports") or []):   # 보드 자리(8765) 재시작 표시만 기다림 — 감싸개 BOARD_PORT 와 같은 셈
+        print("재시작 중 — 보드가 돌아올 때까지 기다립니다(고장 아님)")
+        if rw.wait_board() == 0:
+            try:
+                return read()[0]
+            except Unseen:
+                pass
+    try:
+        sys.path.insert(0, here)
+        import hook_guard
+        strict = hook_guard.STRICT
+    except Exception:          # 감싸개를 못 읽으면 엄격으로 본다(룰 — 못 읽으면 멈춤)
+        hook_guard, strict = None, True
+    if not strict:
+        print("보드를 못 봤다(%s) — 엄격이 꺼져 있어 막지 않는다" % err)
+        return False
+    try:
+        root = hook_guard.log_root() if hook_guard else os.path.dirname(here)   # 세션 폴더에서 멈춰도 개발 폴더 logs 한 곳에 — 작업우선순위 읽기 훅이 그곳을 봄
+        with open(os.path.join(root, "logs", "hook-dead.log"), "a", encoding="utf-8") as f:
+            f.write("%s %s 훅 고장 — 커밋 전 카드 문턱 · 보드 못 읽음 · 이벤트 git pre-commit\n" % (time.strftime("%Y-%m-%d %H:%M"), label_of(session_name()) or "?"))
+    except OSError:
+        pass
+    print("✗ 보드를 못 읽어 커밋을 멈춥니다(%s) — 8765 가 떠 있는지 보십시오 · 작업우선순위에 알림이 갑니다" % err)
+    print("   급히 넘겨야 하면 `git commit --no-verify` — 넘긴 까닭을 카드에 한 줄")
+    return None
+
+
 def cmd_mine(gate=None):
     label = label_of(session_name())
     if not label:
@@ -709,8 +784,14 @@ def cmd_mine(gate=None):
     try:
         doc, _ = read()
     except Unseen as e:
-        print("보드를 못 봤다(%s) — 막지 않는다. 카드는 보드가 돌아오면 적는다" % e)
-        return 0 if gate else 2
+        if gate != "commit":
+            print("보드를 못 봤다(%s) — 막지 않는다. 카드는 보드가 돌아오면 적는다" % e)
+            return 0 if gate else 2
+        doc = commit_gate_reread(e)
+        if doc is None:
+            return 1
+        if doc is False:
+            return 0                    # 엄격이 꺼져 옛 꼴 — 보드를 못 보면 지나감
     cards = mine(doc, label)
     todo = [] if gate else [t for t in tasks(doc) if who_of(t) == label and t.get("column") == "todo"]
     if todo:
@@ -961,7 +1042,7 @@ def design_parent(doc, t):
 
 KNOWN_FLAGS = {"--force", "--label", "--help", "--mine", "--gate", "--measuring-list", "--commit", "--merged", "--dry", "--new",
                "--todo", "--measured", "--ask", "--answer", "--after", "--measuring", "--sub", "--rank", "--tag", "--title",
-               "--assign", "--done", "--doing", "--review", "--done-when", "--done-check", "--kind", "--way", "--revert", "--check", "--check-run", "--work", "--show", "--design", "--fix", "--today", "--today-off", "--today-table", "--piles", "--sub-who", "--verified", "--ledger", "--say", "--pair"}
+               "--assign", "--done", "--doing", "--review", "--done-when", "--done-check", "--kind", "--way", "--revert", "--check", "--check-run", "--work", "--show", "--design", "--fix", "--today", "--today-off", "--today-table", "--piles", "--allow", "--take", "--sub-who", "--verified", "--ledger", "--say", "--pair"}
 KINDS = ("가", "나", "다")   # 「일은 셋으로 가른다」 — 묻지 않음 · 하고 보인다 · 먼저 묻는다
 
 
@@ -1008,8 +1089,16 @@ def main(argv):
         return cmd_pair(int(argv[1]), argv[2])
     if argv[0] == "--today-off":
         return cmd_today_off()
+    if argv[0] == "--allow":
+        if len(argv) < 3:
+            sys.exit("--allow <세션> \"재권님 허락: 「말씀」(시각 · 창 · 장부 번호)\"")
+        return cmd_allow(argv[1], argv[2])
     if argv[0] == "--piles":
         return cmd_piles()
+    if argv[0] == "--take":
+        if len(argv) < 2:
+            sys.exit("--take \"<카드 제목 일부>\" — 담당이 「<팀>의 쉬는 세션」 인 카드를 내 담당으로")
+        return cmd_take(argv[1])
     if argv[0] == "--today-table":
         doc, _ = read()
         if len(argv) >= 2:                          # 카드 이름을 주면 그 카드 하위에서(다른 세션이 자기 일 진행을 드릴 때)
@@ -1217,6 +1306,7 @@ def cmd_way(key, way):
 
 
 # ── 오늘 우선 표 (2026-12-10 재권님 「가로 해」 · 룰북 일하는 방식 「오늘 우선」) ──
+ASKED_KEY = "askedAt"        # 열린 물음을 낸 날 · 시각(YYYY-MM-DD HH:MM) — 현황판 세움 셈이 읽는다
 TODAY_KEY = "today"          # 카드 칸 이름 — 현황판 · 훅이 같은 칸을 읽는다(한 곳)
 
 
@@ -1278,7 +1368,7 @@ WORK_DONE = "[작업 끝]"
 VERIFY_DONE = re.compile(r"\[검증 끝 ([^\]]+)\]")
 BY_JK = "재권님 확인"          # 재권님이 직접 보고 「응」 하신 것 — 검증 칸에 갈라 적는다
 JK_WHY = re.compile(r"^재권님\s*「[^」]+」.*?\b\d{1,2}:\d{2}")   # 재권님 근거 꼴 — 말씀 인용 + 시각(qa 시뮬 12-10 「재권님」 머리만으로 지나감)
-NO_CARD_SEATS = ("토론",)      # 카드를 안 만지는 자리 — 그 자리가 작업 담당이면 작업우선순위가 작업 끝을 대신 적는다
+NO_CARD_SEATS = seat_names.seat_all("참모", ("토론",))      # 담당 파일 못 읽으면 옛 이름 · 카드를 안 만지는 자리 — 그 자리가 작업 담당이면 작업우선순위가 작업 끝을 대신 적는다
 SUB_MARKS = re.compile(r"^\s*(?:\[됨\]|\[작업 끝\]|\[검증 끝 [^\]]+\])\s*")
 
 
@@ -1385,20 +1475,10 @@ def cmd_verify(key, part, why):
     return 0
 
 
-SEAT_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "자리.json")   # 담당 파일 — 자리 → 세션
 DOING_FRESH_H = 3          # 이만큼 안 고친 doing 카드는 「들고 있는 것」 으로 안 센다(시간) — 쉬는 창 알림 훅과 같은 값
 STATE_MARK = (("완료", "✅ 완료"), ("진행", "🔵 진행"), ("검증", "🟡 검증"), ("예정", "⚪ 예정"))   # 상태 칸은 두 글자 — 표가 세로로 꺾이지 않게
 ITEM_MAX = 22             # 항목 칸 글자 수 — 넘으면 자르고 「…」 · 풀이는 표 밖(업무 배분 진행사항 표 10번)
 GROUP_SEP = " / "          # 하위 글 「<묶음> / <항목>」 — 앞이 묶음(완료를 묶음마다 한 줄로)
-
-
-def seat_rows():
-    """담당 파일의 자리 목록 — 못 읽으면 빈 목록."""
-    try:
-        with open(SEAT_FILE, encoding="utf-8") as f:
-            return json.load(f).get("자리") or []
-    except (OSError, ValueError):
-        return []
 
 
 def seat_of(label, seats):
@@ -1408,6 +1488,12 @@ def seat_of(label, seats):
         if label in labs:
             return (r.get("자리") or "").split("· ")[-1].strip(), labs
     return None, []
+
+
+def _self():
+    """이 모듈 — 다른 도구가 다른 이름으로 불러 써도(sys.modules 에 없을 때) 이 파일의 이름들을 든 묶음."""
+    import types
+    return sys.modules.get(__name__) or types.SimpleNamespace(**globals())
 
 
 def busy_labels(doc):
@@ -1430,7 +1516,7 @@ def busy_labels(doc):
             busy.add(who_of(t))
     if kg is not None:
         labs = {label_of(x) or x for r in seat_rows() for x in (r.get("세션") or [])}
-        busy |= {lab for lab in labs if kg.today_subs(sys.modules[__name__], cards, lab)}
+        busy |= {lab for lab in labs if kg.today_subs(_self(), cards, lab)}
     return busy
 
 
@@ -1451,11 +1537,12 @@ def sub_state(x, busy):
     return "예정", a, False
 
 
+ORDER_SEATS = ("총관리", "창구")   # 차례가 일인 자리 — 하위 작업자 기본 안 띄움(문턱 7번 · 업무 배분 · 합치기와옮기기에 까닭 한 번)
 PILE_MIN = 3               # 하위 작업자 켤 후보 문턱 — 루트 「일이 여럿이면 하위 작업자에게 나눈다」 켜고 끄는 문턱 1번(재권님 16:03 「3개 이상」)
 
 
 def piles(doc):
-    """세션별 줄 선 일 — 그 담당 todo · doing 카드(마지막 줄이 기다림 · 홀딩이면 뺌) + 오늘 우선 하위 그 세션 몫. 돌려줌: [(라벨, 수, 갈래별 수)] 많은 차례.
+    """세션별 줄 선 일 — 진행 카드(마지막 줄이 기다림 · 홀딩이면 뺌) + 다음 차례로 배분된 할 일(묵은 할 일 뺌) + 오늘 우선 하위 그 세션 몫. 돌려줌: [(라벨, 수, 갈래별 수)] 많은 차례.
     기다림 낱말 · 오늘 우선 몫은 이어 가기 훅(tools/hook-keep-going.py)의 셈을 쓴다."""
     spec = importlib.util.spec_from_file_location("keep_going_p", os.path.join(os.path.dirname(os.path.abspath(__file__)), "hook-keep-going.py"))
     kg = importlib.util.module_from_spec(spec)
@@ -1466,13 +1553,15 @@ def piles(doc):
     for lab in dict.fromkeys(labs):
         part = {"doing": 0, "todo": 0}
         for t in cards:
-            if who_of(t) != lab or t.get("column") not in ("todo", "doing") or (t.get("text") or "").startswith("말씀 장부 "):
+            if (label_of(who_of(t)) or who_of(t)) != lab or t.get("column") != "doing" or (t.get("text") or "").startswith("말씀 장부 "):
                 continue
             last = ((t.get("memo") or "").strip().splitlines() or [""])[-1]
-            if kg.WAIT.search(last):
+            if kg.WAIT.search(last) or open_question(t.get("memo") or ""):   # 답 기다리는 물음 카드는 다음 차례 갈래처럼 뺌
                 continue
-            part[t.get("column")] += 1
-        part["today"] = len(kg.today_subs(sys.modules[__name__], cards, lab))
+            part["doing"] += 1
+        # 할 일은 다음 차례로 배분된 것만(이어 가기 훅 next_cards 의 todo) — 묵은 할 일은 안 셈(재권님 16:10 「응 그렇게 해」 · 장부 말씀 94)
+        part["todo"] = sum(1 for col, _ in kg.next_cards(_self(), doc, lab, cards) if col == "todo")
+        part["today"] = len(kg.today_subs(_self(), cards, lab))
         out.append((lab, sum(part.values()), part))
     return sorted(out, key=lambda x: -x[1])
 
@@ -1485,11 +1574,171 @@ def cmd_piles():
         print("못 봄 — 보드(%s)" % e)
         return 2
     rows = piles(doc)
-    hot = [r for r in rows if r[1] >= PILE_MIN]
+    order_seats = {lab for r in seat_rows() if (r.get("열쇠") or r.get("자리") or "").split("· ")[-1].strip() in ORDER_SEATS   # 열쇠 먼저 — 보이는 이름이 바뀌어도(qa 시뮬 f564ae3)
+                   for lab in [label_of(x) or x for x in (r.get("세션") or [])]}
+    hot = [r for r in rows if r[1] >= PILE_MIN and r[0] not in order_seats]
     for lab, n, part in rows:
-        print("%s %d(진행 %d · 할 일 %d · 오늘 우선 %d)%s" % (lab, n, part["doing"], part["todo"], part["today"],
-              " — 하위 작업자 켤 후보(작업우선순위가 재권님께 먼저 여쭘)" if n >= PILE_MIN else ""))
+        tag = ""
+        if n >= PILE_MIN:
+            tag = " — 차례가 일인 자리 · 기본 안 띄움(문턱 7번)" if lab in order_seats else " — 하위 작업자 켤 후보(작업우선순위가 재권님께 먼저 여쭘)"
+        live = allow_load().get(lab)
+        if live:
+            tag += " · 하위 허락 " + ("살아 있음" if n >= PILE_MIN else "꺼짐(셋 아래)")
+        print("%s %d(진행 %d · 다음 차례 %d · 오늘 우선 %d)%s" % (lab, n, part["doing"], part["todo"], part["today"], tag))
     return 1 if hot else 0
+
+
+ALLOW_LOG = "subagent-allow.json"   # 살아 있는 하위 작업자 허락 줄 — 세션 라벨 → {줄 · 적은 때} · 비우기 · 압축 뒤에도 남게(기억에만 두지 않음)
+ALLOW_HEAD = "재권님 허락:"
+
+
+def allow_path():
+    """개발 폴더 logs 한 곳 — 세션 폴더에서 불러도 같은 자리."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    try:
+        sys.path.insert(0, here)
+        import hook_main_copy
+        root = hook_main_copy.main_root(here) or os.path.dirname(here)
+    except Exception:          # 뿌리를 못 찾으면 이 폴더
+        root = os.path.dirname(here)
+    return os.path.join(root, "logs", ALLOW_LOG)
+
+
+def allow_load():
+    try:
+        with open(allow_path(), encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def allow_save(d):
+    p = allow_path()
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, p)
+
+
+def allow_live(label, doc=None):
+    """그 세션의 살아 있는 허락 줄 — 줄 선 일이 셋 이상인 동안만(루트 문턱 6번 풀이) · 셋 아래면 거두고 None · 보드를 못 보면 줄 그대로(거두지 않음)."""
+    d = allow_load()
+    got = d.get(label)
+    if not got:
+        return None
+    try:
+        doc = doc if doc is not None else read()[0]
+        n = next((x[1] for x in piles(doc) if x[0] == label), 0)
+    except Exception:          # 보드 · 셈을 못 하면 거두지 않는다 — 못 잰 것을 「셋 아래」 로 읽지 않음
+        return got.get("line")
+    if n < PILE_MIN:
+        d.pop(label, None)
+        allow_save(d)
+        return None
+    return got.get("line")
+
+
+def cmd_allow(label, line):
+    """--allow <세션> "<허락 줄>" — 작업우선순위가 「실행해」 를 전할 때 그 줄을 한 곳에 적는다."""
+    if not is_taskpriority():
+        sys.exit("하위 허락 줄은 작업우선순위가 적습니다(재권님께 여쭙고 전하는 자리)")
+    line = line.strip()
+    if not re.match(r"^%s\s*「[^」]+」" % re.escape(ALLOW_HEAD), line):
+        sys.exit("꼴 — 「%s 「말씀」(시각 · 창 · 장부 번호)」 · 말씀이 「 」 안에 있어야 함(하위 작업자 훅이 그 꼴만 받음)" % ALLOW_HEAD)
+    lab = own_label(label)                  # 강제 라벨(--label · KJC_BOARD_LABEL)을 안 거침 — 엉뚱한 세션 열쇠에 적히지 않게(qa 시뮬 eeff650)
+    known = {own_label(x) for r in seat_rows() for x in (r.get("세션") or []) if isinstance(x, str)}
+    if known and lab not in known:
+        sys.exit("담당 파일에 없는 세션 — %s(알려진 이름: %s)" % (lab, " · ".join(sorted(known))))
+    d = allow_load()
+    d[lab] = {"line": line, "at": time.strftime("%Y-%m-%d %H:%M")}
+    allow_save(d)
+    print("하위 허락 적음 — %s · 줄 선 일이 셋 이상인 동안 삶 · 시작 훅이 비우기 · 압축 뒤 다시 넣음" % lab)
+    return 0
+
+
+TEAM_IDLE = re.compile(r"^(.+?)의 쉬는 세션$")   # 팀 몫 카드 담당 꼴 — 루트 「쉬는 세션이 자기 팀 예정 일을 가져간다」
+SERVER_WORK = "서버고침"                         # 서버팀 자리에 묶인 업무 — --take 가 거름(서버 코드는 서버팀 담당)
+SERVER_PATH = re.compile(r"holdings/server|launchd/")
+
+
+def my_teams(label, seats):
+    """라벨이 든 자리 이름 전부 — 긴 이름(「총관리 직속 · 룰팀」)과 짧은 이름(「룰팀」) 둘 다 · 자리 둘을 겸하면 둘 다."""
+    out = set()
+    for r in seats:
+        if label in [label_of(x) or x for x in (r.get("세션") or [])]:
+            full = (r.get("자리") or "").strip()
+            out |= {full, full.split("· ")[-1].strip()}
+            if r.get("열쇠"):
+                out |= {r["열쇠"], r["열쇠"].split("· ")[-1].strip()}   # 보이는 이름이 바뀌기 전 카드 담당도
+    return out
+
+
+def server_card(t):
+    """서버팀 자리에 묶인 카드인가 — 업무 서버고침 · 제목이나 메모에 서버 파일 경로."""
+    return t.get("work") == SERVER_WORK or bool(SERVER_PATH.search((t.get("text") or "") + "\n" + (t.get("memo") or "")))
+
+
+def holding_now(cards, label, kg=None):
+    """지금 하는 일이 있나 — 진행 카드 가운데 마지막 줄이 기다림 아닌 것 · 오늘 우선 하위 몫이 남음(시간 안 봄 · 이어 가기 훅 셈과 한 벌)."""
+    if kg is not None and kg.today_subs(_self(), cards, label):
+        return True
+    for t in cards:
+        if (label_of(who_of(t)) or who_of(t)) != label or t.get("column") != "doing":
+            continue
+        last = ((t.get("memo") or "").strip().splitlines() or [""])[-1]
+        if kg is None or not kg.WAIT.search(last):
+            return True
+    return False
+
+
+def cmd_take(key):
+    """팀 몫 카드를 내 담당으로 — 담당이 「<팀>의 쉬는 세션」 · 내가 그 팀 · 내가 쉬는 중(진행 카드 없음 · 걸린 물음 없음) · 서버 일 카드 아님일 때만 · 한 번만."""
+    me = own_label(session_name())
+    if not me:
+        sys.exit("세션 이름을 못 얻었다 — 가져가는 세션을 못 정한다")
+    seats = seat_rows()
+    teams = my_teams(me, seats)
+    try:
+        spec = importlib.util.spec_from_file_location("keep_going_t", os.path.join(os.path.dirname(os.path.abspath(__file__)), "hook-keep-going.py"))
+        kg = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(kg)
+    except Exception:          # 이어 가기 훅을 못 읽으면 기다림 거름 없이 진행 카드만 봄
+        kg = None
+    got = {}
+
+    def change(doc):
+        cards = tasks(doc)
+        hits = [t for t in cards if key in (t.get("text") or "")]
+        if len(hits) != 1:
+            sys.exit("카드 %d개 걸림 — 더 좁혀서: %s" % (len(hits), key))
+        t = hits[0]
+        m = TEAM_IDLE.match(who_of(t).strip())
+        if not m:
+            sys.exit("담당이 「<팀>의 쉬는 세션」 인 카드만 가져갑니다 — 이 카드 담당 [%s](이미 가져갔거나 세션 몫)" % who_of(t))
+        team = m.group(1).strip()
+        if t.get("column") not in ("todo", "doing"):
+            sys.exit("끝났거나 검수 중인 카드는 가져가지 않습니다 — 열 %s" % t.get("column"))
+        if team not in teams:
+            sys.exit("이 카드는 「%s」 몫 — 나(%s)는 「%s」" % (team, me, " · ".join(sorted(teams)) or "자리 못 찾음"))
+        if server_card(t) and team != "서버팀":
+            sys.exit("서버 일 카드는 서버팀 담당 몫 — `python3 tools/seat.py --who 서버팀`")
+        if holding_now(cards, me, kg):
+            sys.exit("나(%s)는 지금 하는 일이 있어 쉬는 세션이 아닙니다" % me)
+        tt = today_of(cards) if "today_of" in globals() else None
+        since = (tt or {}).get(TODAY_KEY) or ""
+        def live_q(x):                  # 오늘 우선 동안 세운 물음(표 단 때 전 · 물음 때 칸 없음)은 쉼을 안 막음 — 현황판 세움 셈과 같은 칸
+            return bool(open_question(x.get("memo") or "")) and (not since or str(x.get(ASKED_KEY) or "") >= since[:16])
+        if any(who_of(x) == me and x.get("column") != "done" and live_q(x) for x in cards):
+            sys.exit("나(%s)에게 걸린 물음(재권님 답 기다림)이 있어 가져가지 않습니다" % me)
+        t["who"] = me
+        t["memo"] = (t.get("memo") or "").rstrip() + "\n  %s 가져감(%s) — 담당 [%s] → [%s]" % (now(), me, m.group(0), me)
+        touch(t)
+        got["t"] = t.get("text", "")[:60]
+    apply(change)
+    print("가져감 — %s · 시작하면 `--doing`" % got.get("t", ""))
+    return 0
 
 
 def short_item(text):
@@ -1545,7 +1794,7 @@ def today_table(t, doc=None):
 
 # ── 말씀 장부 (2026-12-10 재권님 「기억에 기대지 말고 기록에 기대는 방향으로 해」 → 저장 자리 「가 로 해」) ──
 LEDGER_TITLE = "말씀 장부 %s"     # 날마다 카드 한 장 · 날짜는 YYYY-MM-DD
-LEDGER_OWNER = "작업우선순위"
+LEDGER_OWNER = seat_names.seat_who("총관리", ("작업우선순위",))   # 담당 파일 못 읽으면 옛 이름
 SAY_CUT = 300                     # 한 줄에 넣는 글자 — 넘으면 앞만 두고 기록 자리를 붙인다
 SAY_LINE = re.compile(r"^\s*(?:\d{1,2}:\d{2}\s+)?(?:넘김\([^)]*\)\s+)?(말씀|답) (\d+)\b")
 PAIR_LINE = re.compile(r"^\s*(?:\d{1,2}:\d{2}\s+)?짝 (\d+):\s*(.*)$")
@@ -1611,8 +1860,51 @@ def cmd_say(text, window, kind="말씀", note=""):
         t["memo"] = t["memo"].rstrip() + "\n  %s %s %d %s: %s" % (now(), kind, n, window or "?", body)
         touch(t)
         out["n"] = n
+        out["relay"] = relay_record(ts, window, kind, n, body)
     apply(change)
+    relay_write(out.get("relay"))
     return out
+
+
+RELAY_LOG = "say-relay.log"        # 다른 창 답 · 말씀 한 줄씩 — 작업우선순위 · 창구 읽기 훅(tools/hook-idle-notify.py)이 넣는다
+RELAY_DESK = seat_names.seat_who("총관리 직속 · 창구", ("홈페이지_정리",))        # 담당 파일 못 읽으면 옛 이름 · 창구 — 걸러 넣는 쪽(제 카드의 열린 물음 짝 · 메인 홀딩 카드 담당 창)
+MAIN_HOLD = "메인 홀딩"
+
+
+def relay_record(ts, window, kind, n, body):
+    """장부 한 줄의 넣기 기록 — 답이면 그 창 담당 카드의 열린 물음(없으면 창구 카드의 열린 물음)을 짝으로. 짝이 없으면 빈 목록(지어내지 않음)."""
+    lab = label_of(window or "") or (window or "")
+    open_q = [(open_question(t.get("memo") or ""), (t.get("text") or "")[:30], label_of(who_of(t)) or who_of(t))
+              for t in ts if t.get("column") != "done" and open_question(t.get("memo") or "")]
+    pairs = [q for q in open_q if q[2] == lab] if kind == "답" else []
+    guess = False
+    if kind == "답" and not pairs:
+        pairs = [q for q in open_q if q[2] == RELAY_DESK]   # 제 창 물음이 없으면 창구 물음일 수 있음 — 짐작으로 표시
+        guess = bool(pairs)
+    held = any(MAIN_HOLD in (t.get("memo") or "") and (label_of(who_of(t)) or who_of(t)) == lab and t.get("column") != "done" for t in ts)
+    return {"win": lab, "kind": kind, "n": n, "text": body[:120], "pairs": [{"q": q[:80], "card": c, "who": w} for q, c, w in pairs],
+            "desk": held or any(w == RELAY_DESK for _, _, w in pairs), "guess": guess}
+
+
+def relay_write(rec):
+    """넣기 기록 한 줄 — 「YYYY-MM-DD HH:MM<탭>json」 · 못 쓰면 조용히(장부 쓰기는 이미 끝남)."""
+    if not rec or os.environ.get("KJC_SAY_RELAY", "on") != "on":
+        return                          # 스위치가 꺼져 있으면 안 씀 — 켜는 날 쌓인 줄이 한꺼번에 들지 않게
+    here = os.path.dirname(os.path.abspath(__file__))
+    d = os.environ.get("KJC_IDLE_LOGDIR")
+    if not d:
+        try:                            # 세션 폴더 창도 개발 폴더 logs 한 곳에 — 읽기 훅이 그곳만 읽음
+            sys.path.insert(0, here)
+            import hook_main_copy
+            d = os.path.join(hook_main_copy.main_root(here) or os.path.dirname(here), "logs")
+        except Exception:               # 뿌리를 못 찾으면 이 폴더 logs
+            d = os.path.join(os.path.dirname(here), "logs")
+    try:
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, RELAY_LOG), "a", encoding="utf-8") as f:
+            f.write("%s\t%s\n" % (time.strftime("%Y-%m-%d %H:%M"), json.dumps(rec, ensure_ascii=False)))
+    except OSError:
+        pass
 
 
 def cmd_pair(n, pair):

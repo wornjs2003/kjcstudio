@@ -20,6 +20,10 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import seat_names  # noqa: E402 — 담당 이름 읽기(자리 → 세션) 한 곳
+
+
 def main():
     try:
         import importlib.util
@@ -144,7 +148,7 @@ def memory_index(root):
         pass
 
 
-SWEEP_HAND = "작업우선순위"   # launchd 등록 전 매일 점검을 손으로 돌리는 세션(12-08 11:33 그 세션이 정함)
+SWEEP_HAND = seat_names.seat_who("총관리", ("작업우선순위",))   # 담당 파일 못 읽으면 옛 이름 · launchd 등록 전 매일 점검을 손으로 돌리는 세션(12-08 11:33 그 세션이 정함)
 
 
 def _session(root):
@@ -223,7 +227,7 @@ def clear_notice(root, sid):
     except Exception:
         logs_root = root
     name = _session(root) or ("이름 못 얻음 · 폴더 %s" % os.path.basename(os.getcwd()))
-    if name == "작업우선순위":
+    if name == seat_names.seat_who("총관리", ("작업우선순위",)):
         return
     try:
         spec = importlib.util.spec_from_file_location("board_card_c", os.path.join(root, "tools", "board-card.py"))
@@ -240,7 +244,7 @@ def clear_notice(root, sid):
         return
 
 
-NO_CARD_SKIP = ("토론", "작업우선순위")   # 카드 0 장 /clear 에도 안 깨우는 창 — 대화 창 · 배분 자리 자신(다음 일을 청할 곳이 자기라서)
+NO_CARD_SKIP = seat_names.seat_all("참모", ("토론",)) + seat_names.seat_all("총관리", ("작업우선순위",))   # 담당 파일 못 읽으면 옛 이름 · 카드 0 장 /clear 에도 안 깨우는 창 — 대화 창 · 배분 자리 자신(다음 일을 청할 곳이 자기라서)
 
 
 def idle_line(root, bc, n, how, sid):
@@ -341,6 +345,12 @@ def open_work(root, src="", sid=""):
         if left or (src == "clear" and label not in NO_CARD_SKIP):
             idle_line(root, bc, len(left), src, sid)   # 카드 0 장 /clear 도 깨워 작업우선순위에 다음 일을 받게 한다 · 없으면 대기
     print("[열린 일 · %s] 보드에서 읽음 — 하던 일과 걸린 물음을 이것으로 잇는다" % label)
+    try:                                   # 살아 있는 하위 작업자 허락 줄 — 비우기 · 압축 뒤에도 다시 실림(줄 선 일이 셋 아래면 도구가 거둠)
+        live = bc.allow_live(label, doc) if hasattr(bc, "allow_live") else None
+        if live:
+            print("  · 하위 작업자 허락 살아 있음 — 하위를 띄울 때 지시문 첫 줄에 그대로: %s" % live)
+    except Exception:                      # 허락 줄을 못 읽어도 열린 일은 그대로 낸다
+        pass
     if label == getattr(bc, "LEDGER_OWNER", None):
         op, unf = bc.ledger_status(bc.tasks(doc))      # 말씀 장부 — 짝 없는 줄 · 안 끝난 할 일(문안 temp/개념정의-말씀장부.md 6번)
         if op or unf:

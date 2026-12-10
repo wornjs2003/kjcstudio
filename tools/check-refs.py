@@ -2,7 +2,13 @@
 # 우리말 이름: 절 가리킴 검사 — 룰 문서 「총칙」 표 · 룰 책이 이 이름으로 부른다(이 줄이 대응의 한 곳 · 2026-12-07)
 """문서가 「…」 로 가리키는 절이 **실재하는지** 센다.
 
-    python tools/check-refs.py     맞으면 0, 깨진 것이 있으면 1 + 어디인지
+    python tools/check-refs.py     맞으면 0, 깨진 것이 있으면 1 + 어디인지 · 못 잼 2
+
+갈래 — 막음(종료 1)과 알림(종료에 안 넣음)을 가른다
+    깨짐(룰 문서)    md 글의 「…」 + 절 · 참조 같은 말이 절 제목에 없음 — 막음
+    이름표           「룰 「<이름표>」」 가 색인 `.claude/룰색인.json` 에 없고 절 제목에도 없음 — 룰 문서는 막음 · 파이썬 글은 알림 · 색인을 못 읽으면 못 잼(종료 2)
+    깨짐(파이썬)     훅 · 도구 파이썬 글(`tools/*.py`)의 「CLAUDE.md 「절」」 · 「룰북 X 「절」」 · 「<파일>.md 「절」」 꼴이 절 제목에 없음 — 알림(인용 · 화면 글 헛걸림을 재 본 뒤 막을지 정함)
+    옮겨짐           가리킨 절이 껍데기(「본문은 … 다」 · 「상세 … 는 룰북 … 다」 한두 줄)뿐이거나 파일 말(CLAUDE.md · 룰북 X)의 파일에 없고 다른 파일에 있음 — 「옮겨짐 — 본문 자리 <파일>」 · 알림
 
 **왜 있나** — 2026-09-22 에 하루 동안 참조가 **다섯 번** 깨졌다. 넷은 절 제목을
 바꾸면서, 하나는 **없는 절을 가리키는 문장을 새로 쓰면서** 났다. 가리키는 곳이
@@ -13,6 +19,7 @@
 """
 import glob
 import io
+import json
 import os
 import re
 import sys
@@ -35,42 +42,126 @@ PATTERNS = ["CLAUDE.md", "*/CLAUDE.md", "*/*/CLAUDE.md",
             ".claude/rules/*.md", ".claude/rule-history.md", ".claude/work/*.md", ".claude/playbook/*.md",
             # 2026-12-08 창구 절차서 — 루트 절을 「…」 로 많이 가리킨다 · 절을 옮기면 그 가리킴이 낡는다(창구 검토 · 하네스 ②)
             ".claude/commands/*.md"]
+# 훅 · 도구 글도 절을 가리킨다 — 절을 옮기면 훅이 낡은 자리를 띄운다(계획 docs/일/룰한벌-이름표색인-계획.md ②)
+PY_PATTERNS = ["tools/*.py"]
+SELF = "tools/check-refs.py"   # 이 파일 머리의 꼴 보기는 가리킴이 아니다
 # 워크트리는 같은 파일의 사본이라 두 번 세어진다.
 SKIP = (".claude/worktrees", "node_modules", "kjcEngine/vendor")
+INDEX = ".claude/룰색인.json"
+HISTORY = ".claude/rule-history.md"   # 기록은 경위 자리 — 본문 자리로 안 셈
 
 
-def targets():
+def _glob(patterns):
     out = []
-    for pat in PATTERNS:
+    for pat in patterns:
         for p in sorted(glob.glob(pat)):
             q = p.replace(os.sep, "/")
-            if any(s in q for s in SKIP):
+            if any(s in q for s in SKIP) or q == SELF:
                 continue
             if q not in out:
                 out.append(q)
     return out
 
 
+def targets():
+    return _glob(PATTERNS)
+
+
 # 「…」 뒤에 이런 말이 오면 **절을 가리키는 것**으로 본다. 그냥 인용한 것과 가른다.
 POINTS = r"(?:절|참조|에 있다|에 적|를 따른다|와 같|그대로다)"
+MD_REF = r"「([^」]{6,40})」\s*" + POINTS   # 룰 문서 쪽은 전 꼴 그대로 — 결과를 바꾸지 않는다
+# 「…」 안에 「…」 가 한 겹 든 것까지 한 덩어리로 — 「이어 갈 카드가 남았으면 「없습니다」 로 끝내지 않는다」
+Q = r"「((?:[^「」\n]|「[^「」\n]*」){4,80})」"
+# 파이썬 글 — 파일 이름 바로 뒤 「…」 · 「룰북 X 「…」」 · 「업무 X 「…」」 · 「화면 룰 「…」」 꼴
+PY_REF = re.compile(r"([\w./-]*CLAUDE\.md|[\w./가-힣-]+\.md|룰북\s+[가-힣]+(?: 방식)?|업무\s+[가-힣]+|(?:화면|서버|코딩) 룰)\s*" + Q)
+# 이름표 — 앞에 낱말이 붙지 않은 「룰 「…」」 (「화면 룰 「…」」 은 파일 가리킴 · 「분리의 룰 「…」」 · 「같은 룰 「…」」 은 인용이라 뺀다)
+TAG_REF = re.compile(r"(?<![가-힣A-Za-z0-9] )(?<![가-힣A-Za-z0-9])룰\s?" + Q)
+# 껍데기 — 본문이 다른 파일에 있다고만 적은 줄
+SHELL_RE = re.compile(r"(?:상세[^\n]{0,20}는 룰북|본문은)[^\n`]{0,30}`([^`]+\.md)`")
+SHELL_MAX = 3   # 껍데기로 보는 본문 줄 수 — 이보다 길면 본문이 있는 절
+SHELL_SKIP = re.compile(r"^\s*(?:-\s*\*\*(?:바라보는 기둥|이름표)\*\*|출처 —|경위\()")
+
+
+def _norm(s):
+    return re.sub(r"\s+", " ", re.sub(r"[*`]", "", s)).strip()
+
+
+def _key(r):
+    return _norm(r).split(" (")[0]
+
+
+def _hint_file(hint, docs):
+    """가리킴 앞 파일 말(CLAUDE.md · 룰북 X · 업무 X) → 문서 경로 | None(못 가림 — 전체에서 찾음)."""
+    h = hint.replace(" ", "")
+    if h.startswith("룰북"):
+        cand = ".claude/playbook/%s.md" % h[2:]
+    elif h.startswith("업무"):
+        cand = ".claude/work/%s.md" % h[2:]
+    else:
+        cand = {"화면룰": ".claude/rules/screen.md", "서버룰": ".claude/rules/server.md",
+                "코딩룰": ".claude/rules/code.md"}.get(h, h)
+    return cand if cand in docs else None
+
+
+def load_sections(docs):
+    """문서마다 절 — ([(파일, 제목(정리), 본문 줄)], {파일: 글})."""
+    secs, texts = [], {}
+    for p in docs:
+        try:
+            lines = rule_map.strip_map(io.open(p, encoding="utf-8").read().split("\n"))[0]
+        except OSError:
+            continue
+        texts[p] = "\n".join(lines)
+        idx = [i for i, l in enumerate(lines) if re.match(r"^#{2,4} ", l)]
+        for n, i in enumerate(idx):
+            end = idx[n + 1] if n + 1 < len(idx) else len(lines)
+            # 굵게·백틱을 뺀 제목. 「**맨 아래**」 처럼 강조가 섞이면 못 찾는다
+            secs.append((p, _norm(lines[i].split(" ", 1)[1]), lines[i + 1:end]))
+    return secs, texts
+
+
+def shell_target(body):
+    """본문이 껍데기면 본문 자리 파일 | None."""
+    real = [l for l in body if l.strip() and not SHELL_SKIP.match(l)]
+    if not real or len(real) > SHELL_MAX:
+        return None
+    for l in real:
+        m = SHELL_RE.search(l)
+        if m:
+            return m.group(1)
+    return None
+
+
+def _read(p):
+    try:
+        return io.open(p, encoding="utf-8").read()
+    except OSError:
+        return None
 
 
 def main():
     docs = targets()
-    heads, texts = [], {}
-    for p in docs:
-        try:
-            t = "\n".join(rule_map.strip_map(io.open(p, encoding="utf-8").read().split("\n"))[0])
-        except OSError:
-            continue
-        texts[p] = t
-        # 굵게·백틱을 뺀 제목. 「**맨 아래**」 처럼 강조가 섞이면 못 찾는다
-        heads += [re.sub(r"\s+", " ", re.sub(r"[*`]", "", h)).strip()
-                  for h in re.findall(r"^#{2,4} (.+)$", t, re.M)]
+    secs, texts = load_sections(docs)
+    heads = [h for _, h, _ in secs]
+    moved = set()
+
+    def check_moved(p, shown, key, only):
+        """가리킨 절이 모두 껍데기면 옮겨짐(알림) — 파일 말이 있으면 그 파일 절부터 본다.
+        파일 말의 파일에 그 절이 없고 다른 파일에 있으면 그 파일이 본문 자리다."""
+        hit = [s for s in secs if key in s[1] and s[0] == only] if only else []
+        if only and not hit:
+            elsewhere = sorted({f for f, h, b in secs if key in h and not shell_target(b) and f != HISTORY})
+            if elsewhere:
+                moved.add("  %s — %s 옮겨짐 — 본문 자리 %s" % (p, shown, " · ".join(elsewhere)))
+                return
+        hit = hit or [s for s in secs if key in s[1]]
+        tg = [shell_target(b) for _, _, b in hit]
+        if hit and all(tg):
+            moved.add("  %s — %s 옮겨짐 — 본문 자리 %s" % (p, shown, " · ".join(sorted(set(tg)))))
 
     bad = refs = 0
     for p, t in texts.items():
-        for r in sorted(set(re.findall(r"「([^」]{6,40})」\s*" + POINTS, t))):
+        for r in sorted(set(re.findall(MD_REF, t))):
             # **양쪽에서 똑같이 뺀다.** 제목에서만 백틱을 빼고 참조에서 안 빼면
             # 「`0` 이 나오면…」 이 영영 안 맞는다 — 2026-09-22 에 만들자마자 그랬다.
             # 날짜 꼬리(「… (2026-09-18 지시)」)도 떼고 견준다.
@@ -78,12 +169,60 @@ def main():
             # 제목은 한 줄이라 그대로 견주면 영영 안 맞는다 — 2026-09-22 에
             # 이 도구가 **자기 버그로 세 번째** 걸렸다.
             refs += 1
-            key = re.sub(r"\s+", " ", re.sub(r"[*`]", "", r)).strip().split(" (")[0]
+            key = _key(r)
             if not any(key in h for h in heads):
                 print("  %s — 「%s」 가 절 제목에 없습니다" % (p, r))
                 bad += 1
+            else:
+                check_moved(p, "「%s」" % r, key, None)
 
-    if bad:
+    # 파이썬 글 — 처음엔 알리기만(헛걸림을 재 본 뒤 막을지 정함)
+    py = _glob(PY_PATTERNS)
+    py_texts = {p: t for p, t in ((p, _read(p)) for p in py) if t is not None}
+    py_bad, py_refs = [], 0
+    for p, t in py_texts.items():
+        for hint, r in sorted(set(PY_REF.findall(t))):
+            py_refs += 1
+            key = _key(r)
+            if not any(key in h for h in heads):
+                py_bad.append("  %s — %s 「%s」 가 절 제목에 없습니다 (알림 · 파이썬)" % (p, hint, r))
+            else:
+                check_moved(p, "%s 「%s」" % (hint, r), key, _hint_file(hint, docs))
+
+    # 이름표 — 색인에 없고 절 제목으로도 안 맞으면 깨짐(막음). 색인을 못 읽으면 못 잼 — 0 으로 안 냄
+    try:
+        index = json.load(io.open(INDEX, encoding="utf-8"))
+        if not isinstance(index, dict) or not index:
+            raise ValueError("빈 색인")
+    except (OSError, ValueError) as e:
+        index = None
+        print("  ⚠️ 이름표 — 색인 %s 를 못 읽었습니다(%s) — 못 잼" % (INDEX, type(e).__name__))
+    # 「룰 「제목」」 으로 부르던 옛 꼴이 있어 절 제목으로 맞으면 통과 · 파이썬 쪽은 파이썬 깨짐처럼 알리기만
+    tag_bad, tag_note, tag_refs, tag_hit = [], [], 0, 0
+    if index is not None:
+        for p, t in list(texts.items()) + list(py_texts.items()):
+            for r in sorted(set(TAG_REF.findall(t))):
+                tag_refs += 1
+                if _norm(r) in index:
+                    tag_hit += 1
+                elif not any(_key(r) in h for h in heads):
+                    line = "  %s — 룰 「%s」 가 색인에도 절 제목에도 없습니다" % (p, r)
+                    if p in py_texts:
+                        tag_note.append(line + " (알림 · 파이썬)")
+                    else:
+                        tag_bad.append(line)
+
+    for line in py_bad + tag_note + [m + " (알림)" for m in sorted(moved)] + tag_bad:
+        print(line)
+
+    na = "못 잼"
+    print()
+    print("  룰 문서 깨짐 %d · 가리킴 %d" % (bad, refs))
+    print("  파이썬 깨짐 %d(알림) · 가리킴 %d · 파일 %d" % (len(py_bad), py_refs, len(py_texts)))
+    print("  옮겨짐 %d(알림)" % len(moved))
+    print("  이름표 깨짐 %s · 파이썬 쪽 %s(알림) · 「룰 「…」」 %s · 색인 맞음 %s"
+          % ((len(tag_bad), len(tag_note), tag_refs, tag_hit) if index is not None else (na, na, na, na)))
+    if bad or tag_bad:
         print()
         print("  제목을 바꿨으면 가리키는 곳도 함께 고친다.")
         print("  가리키는 곳이 **본문 굵은 글씨**면 절로 올린다 — 그래야 찾을 수 있다.")
@@ -92,8 +231,8 @@ def main():
     # 「안 봤다」 다. 본 문서와 센 참조 개수를 함께 낸다.
     print("  가리키는 곳이 전부 실재합니다 — 문서 %d개 · 절 %d개 · 가리킴 %d개."
           % (len(texts), len(heads), refs))
-    if not texts or not refs:
-        print("  ⚠️ 센 것이 없습니다. 범위를 의심하십시오.")
+    if not texts or not refs or not py_refs or index is None:
+        print("  ⚠️ 센 것이 없거나 못 잰 갈래가 있습니다. 범위를 의심하십시오.")
         return 2
     return 0
 

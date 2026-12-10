@@ -28,13 +28,17 @@ import time
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import seat_names  # noqa: E402 — 담당 이름 읽기(자리 → 세션) 한 곳
+
+
 WAKE_MARK = "[자동 깨우기"          # 넣는 줄의 머리 — 확인란 훅 · 빈 창 알림 훅이 이것으로 재권님 말씀과 가른다
 GIVEUP_MIN = 30                     # 이만큼 못 넣으면 그만둔다(분) — 그 사이 재권님이나 다른 세션이 깨웠을 것
 QUIET = ("idle", "done")            # herdr 창 상태 중 「입력을 기다림」 — 턴을 마친 창은 done 으로 뜬다
 NOW_S = 30                          # --now 가 그 세션 줄을 보는 길이(초) — 지나면 1분 주기 작업에 맡긴다
 NOW_STEP = 2                        # --now 가 처음 기다림 · 다시 보는 간격(초)
 TODAY_EVERY_MIN = 15                # 오늘 우선 표가 있으면 이 간격으로 작업우선순위를 깨워 상시 체크(분) — 짐작 값 · 재권님께 다음에 여쭘(룰북 일하는 방식 「오늘 우선」)
-TODAY_WHO = "작업우선순위"
+TODAY_WHO = seat_names.seat_who("총관리", ("작업우선순위",))   # 담당 파일 못 읽으면 옛 이름
 ALIVE_S = 180                       # 마지막으로 돈 뒤 이만큼 안이면 「돌고 있다」(초) — 빈 창 알림 훅이 깨우기 줄을 넘길지 가른다
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOGS = os.environ.get("KJC_WAKE_LOGDIR") or os.path.join(os.path.dirname(HERE), "logs")

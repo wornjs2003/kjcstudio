@@ -27,16 +27,20 @@ import time
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import seat_names  # noqa: E402 — 담당 이름 읽기(자리 → 세션) 한 곳
+
+
 MODE = os.environ.get("KJC_KEEPGO_HOOK", "look")
-SKIP = ("토론", "작업우선순위", "홈페이지_정리", "qa")   # 대화만 하는 창 · 상시 카드로 받는 쪽 · 창구 · qa — 빈 창 알림 훅도 이 목록을 가져다 쓴다
+SKIP = seat_names.seat_all("참모", ("토론",)) + seat_names.seat_all("총관리", ("작업우선순위",)) + seat_names.seat_all("총관리 직속 · 창구", ("홈페이지_정리",)) + seat_names.seat_all("qa팀", ("qa",))   # 담당 파일 못 읽으면 옛 이름 · 대화만 하는 창 · 상시 카드로 받는 쪽 · 창구 · qa — 빈 창 알림 훅도 이 목록을 가져다 쓴다
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOGS = os.environ.get("KJC_KEEPGO_LOGDIR") or os.path.join(os.path.dirname(HERE), "logs")
 LOG = os.path.join(LOGS, "keep-going.log")
-WAIT = re.compile(r"대기|청함|뒤에 진행|홀딩|기다림|기다리|거둠|돌려보냄")
+WAIT = re.compile(r"대기|청함|뒤에 진행|홀딩(?!스)|기다림|기다리|거둠|돌려보냄")   # 「홀딩스」(화면 이름)는 홀딩이 아니다(qa 12-10)
 AFTER = re.compile(r"뒤에 진행:\s*(.+)$")
 ORDER = re.compile(r"재권님[^「\n]{0,20}「")
 ASSIGNED = re.compile(r"^\s*(?:\d\d:\d\d\s+)*배분\(작업우선순위\)\s*—\s*재권님[^\n]*「", re.M)   # 다음 카드 표시 줄 — 줄머리 꼴 + 재권님 말씀(줄 가운데 「배분(작업우선순위) 줄이 없음」 같은 글은 안 셈)
-HOLD = re.compile(r"홀딩|스톱|거둠|멈춰|나중에")
+HOLD = re.compile(r"홀딩(?!스)|스톱|거둠|멈춰|나중에")
 AFTER_STALE_H = 24                               # 카드가 아닌 기다림(「룰 정리 뒤」 꼴)은 이만큼 지나면 다시 센다 — 풀렸는지는 작업우선순위가 봄
 PROMISE = re.compile(r"(그\s*사이|그동안|기다리는\s*동안|기다리며)([^.。\n]{0,80}?)(겠습니다|(?<![가-힣])(?:준비|만들|시작|이어\s*가|이어\s*갑|손대|손을\s*대|고치|고칩)[가-힣]*니다)")   # 한 문장 안에서 앞으로 할 자기 일을 말로 미룬 꼴(qa 시뮬 12-09 — 「겠습니다」 는 움직씨 무엇이든 · 낱말 목록은 「…니다」 로 끝날 때만 · 낱말 앞이 한글이면 안 셈 「재시작」)
 NEG = re.compile(r"않|(?<![가-힣])안\s|(?<![가-힣])못|었|았|했")   # 「동안」 의 「안」 은 안 셈       # 부정 · 지난 일이 그 문장에 있으면 안 셈
@@ -66,7 +70,7 @@ def last_line(t):
     return ((t.get("memo") or "").strip().splitlines() or [""])[-1]
 
 
-STATE = re.compile(r"홀딩|스톱|뒤에 진행|거둠")          # 상태 줄 — 뒤에 정리 줄(업무 칸 · 배분 줄)이 붙어도 살아 있다
+STATE = re.compile(r"홀딩(?!스)|스톱|뒤에 진행|거둠")          # 상태 줄 — 뒤에 정리 줄(업무 칸 · 배분 줄)이 붙어도 살아 있다
 RELEASE = re.compile(r"풀림|홀딩 풀|재개|다시 진행|열 todo → doing")
 
 
@@ -151,6 +155,7 @@ def today_subs(bc, cards, who):
         if s.get("done"):
             continue
         a, b = bc.sub_owner(s)
+        a, b = ((bc.label_of(x) or x) if x else x for x in (a, b))   # 하위 꼬리표가 온 이름(주식페이지_개발2)이어도 라벨로 견줌(qa 12-10)
         worked = bc.WORK_DONE in (s.get("text") or "")
         if a == who and not worked:
             out.append(("오늘 우선 하위 · 작업", bc.sub_body(s)[:50]))
@@ -186,7 +191,30 @@ def left_cards(bc, doc, who):
     out += today_subs(bc, cards, who)
     seen = {x[1] for x in out}
     out += [("다음 카드 · " + c, n) for c, n in next_cards(bc, doc, who, cards) if n not in seen]
+    if not out:
+        out += team_takes(bc, cards, who)
     return sorted(out, key=lambda x: x[0] != "doing")
+
+
+def team_takes(bc, cards, who):
+    """쉬는 세션이 가져갈 팀 몫 카드 — 담당 「<내 자리>의 쉬는 세션」 · 서버 일 카드 뺌 · 내게 걸린 물음이 있으면 없음(루트 「쉬는 세션이 자기 팀 예정 일을 가져간다」 4번).
+    다른 이어 갈 카드가 하나라도 있으면 부르지 않는다(쉬는 세션만)."""
+    if not hasattr(bc, "TEAM_IDLE"):
+        return []
+    if any(bc.who_of(t) == who and t.get("column") != "done" and bc.open_question(t.get("memo") or "") for t in cards):
+        return []
+    teams = bc.my_teams(who, bc.seat_rows()) if hasattr(bc, "my_teams") else set()
+    if not teams:
+        return []
+    out = []
+    for t in cards:
+        m = bc.TEAM_IDLE.match((bc.who_of(t) or "").strip())
+        if not m or t.get("column") not in ("todo", "doing") or m.group(1).strip() not in teams:
+            continue
+        if bc.server_card(t) and m.group(1).strip() != "서버팀":
+            continue
+        out.append(("가져갈 팀 일 — `--take`", t.get("text", "")[:50]))
+    return out
 
 
 def judge(text, cb):
@@ -247,7 +275,7 @@ def main():
     except Exception as e:
         log("이름 못 읽음 %s" % type(e).__name__)
         return 0
-    if me == "작업우선순위":
+    if me == seat_names.seat_who("총관리", ("작업우선순위",)):
         ledger_note(me)                              # 말씀 장부 짝 없는 줄 — 알리기만(문안 temp/개념정의-말씀장부.md · 처음 하루 알리기만)
     if not me or me.startswith("?") or me in SKIP:
         return 0

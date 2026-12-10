@@ -30,8 +30,11 @@ import hook_guard  # noqa: E402 — 엄격 스위치 · 파일 다시 읽기(훅
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
+import seat_names  # noqa: E402 — 담당 이름 읽기(자리 → 세션) 한 곳
+
+
 MODE = os.environ.get("KJC_ASSIGN_HOOK", "look")
-CARRIERS = ("작업우선순위", "홈페이지_정리")
+CARRIERS = seat_names.seat_all("총관리", ("작업우선순위",)) + seat_names.seat_all("총관리 직속 · 창구", ("홈페이지_정리",))   # 담당 파일 못 읽으면 옛 이름
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSIGN = re.compile(r"다음 일|지금 시작|맡아 주십시오|착수해 주십시오|착수하십시오|시작해 주십시오|--doing 으로")
 # 「가로 하고 개발1은 라」 — 후보 글자 뒤 로 · 은 · 는 · 요 · 끝(11-20 15:07 헛걸림 · 작업우선순위 찾음)

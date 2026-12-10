@@ -28,6 +28,10 @@ DIM, OFF, BOLD = "\033[2m", "\033[0m", "\033[1m"
 BLUE, YEL, GRAY, GREEN = "\033[94m", "\033[33m", "\033[90m", "\033[92m"
 BOARD = (os.environ.get("KJC_BOARD_URL") or "http://127.0.0.1:8765").rstrip("/")
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import seat_names  # noqa: E402 — 담당 이름 읽기(자리 → 세션) 한 곳
+
+
 def w(s):
     """보이는 폭. **모호한 폭 글자(「—」 · 「·」 · 「…」 · 「▶」 등 A)도 두 칸으로 센다** (2026-10-02).
     한글 터미널은 그것을 두 칸으로 그리는 일이 많아, 한 칸으로 세면 줄이 폭을 넘어 접혔다
@@ -99,8 +103,9 @@ def 칸폭(기본=40):
 # ⚠️ **복제다.** 세션 이름 목록이 `CLAUDE.md` 「세션 역할 분담」 표에도 있다 — 순서는 그 표와
 # **다르다**(그 표는 홈페이지_정리 · 주식 넷 · 개념정의 · 엔진_개발 · 작업우선순위 · 시황분석 · qa).
 # 세션이 늘거나 이름이 바뀌면 두 곳을 봐야 한다. 여기 없는 이름은 맨 아래로 간다 — 사라지지 않는다.
-세션순서 = ["작업우선순위", "개념정의", "qa", "홈페이지_정리", "주식페이지_개발",
-            "주식페이지_개발1", "주식페이지_개발2", "주식페이지_개발3", "시황분석"]
+세션순서 = list(dict.fromkeys(seat_names.seat_all("총관리", ("작업우선순위",)) + seat_names.seat_all("총관리 직속 · 룰팀", ("개념정의",))
+                           + seat_names.seat_all("qa팀", ("qa",)) + seat_names.seat_all("총관리 직속 · 창구", ("홈페이지_정리",))
+                           + seat_names.seat_all("개발팀", ("주식페이지_개발", "주식페이지_개발1", "주식페이지_개발2", "주식페이지_개발3", "시황분석"))))   # 담당 파일 못 읽으면 옛 이름
 
 def _창이름들():
     """{세션 기록 id: Herdr 창 이름} — `tools/session-addr.py` 의 `labels()` 를 그대로 쓴다.
@@ -149,9 +154,9 @@ def 세션들():
 # ⚠️ **보드 담당 동그라미 색(이름 해시 · projects/index.html 의 whoColor)과 갈린다** — 재권님이 현황판만
 # 두고 정하신 것이라 보드는 그대로다. 묶음에 없는 이름은 회색(멈춤 색)이다.
 색묶음 = [
-    (("작업우선순위", "개념정의", "qa"), "--kh-accent"),          # 파랑 #3182f6
-    (("홈페이지_정리",), "--kh-cat-violet"),                    # 보라 #8b5cf6
-    (("주식페이지_개발", "주식페이지_개발1", "주식페이지_개발2", "주식페이지_개발3"), "--kh-cat-teal"),  # 청록 #0ca678
+    (seat_names.seat_all("총관리", ("작업우선순위",)) + seat_names.seat_all("총관리 직속 · 룰팀", ("개념정의",)) + seat_names.seat_all("qa팀", ("qa",)), "--kh-accent"),   # 파랑 #3182f6 · 담당 파일 못 읽으면 옛 이름
+    (seat_names.seat_all("총관리 직속 · 창구", ("홈페이지_정리",)), "--kh-cat-violet"),                    # 보라 #8b5cf6
+    (tuple(n for n in seat_names.seat_all("개발팀", ("주식페이지_개발", "주식페이지_개발1", "주식페이지_개발2", "주식페이지_개발3")) if n.startswith("주식페이지_")), "--kh-cat-teal"),  # 청록 #0ca678
     (("시황분석",), "--kh-cat-amber"),                          # 호박 #c77700
 ]
 # **이름 색에는 빨강 · 초록 · 노랑을 안 쓴다** (12:5x) — 아래 상태 색과 헷갈리지 않게.
@@ -209,13 +214,14 @@ def 보드():
             태그 = re.findall(r"\[([^\]]*)\]", s[:40])
             # 담당은 칸(`who`)이 먼저 · 없으면 제목 둘째 대괄호 (2026-10-03 — 라벨을 칸으로 옮기는 중)
             담당 = (t.get("who") or "").strip() or (태그[1].strip() if len(태그) > 1 else "")
-            표.setdefault(담당, []).append({
+            표.setdefault(라벨(담당), []).append({        # 담당을 긴 이름(주식페이지_개발1)으로 적은 카드도 한 꼴로 — 다섯 갈래 ④
                 "제목": re.sub(r"^\s*(\[[^\]]*\]\s*){1,2}", "", s).strip(),
                 "열": t.get("column") or "todo",
                 "때": t.get("updatedAt") or t.get("createdAt") or 0,
                 "메모": t.get("memo") or "",
                 "순번": t.get("rank") or 0,
                 "오늘": t.get("today") or "",
+                "물음때": t.get("askedAt") or "",          # 카드 도구 ASKED_KEY — 열린 물음을 낸 날 · 시각
                 "하위": [bool(x.get("done")) for x in (t.get("subs") or [])],
             })
     return 표
@@ -265,6 +271,17 @@ def _대기사정(돌고):
         if 줄들 and "대기" in 줄들[-1]:
             return re.sub(r"^\s*\d{1,2}:\d[\dxX]\s+", "", 줄들[-1]).strip()   # 「13:1x」 처럼 끝이 x 인 시각도 뗀다
     return ""
+
+def 표뒤물음(c, 단때):
+    """카드의 열린 물음이 오늘 우선 표를 단 뒤(단때 「YYYY-MM-DD HH:MM」)에 낸 것인가 — 카드의 물음때 칸으로 견줌.
+    메모 줄은 시각만 들어 날을 못 가른다(전날 늦은 물음이 표 뒤로 읽힘 · qa 재생) — 물음때 칸이 없는 옛 물음은 표 앞으로 봄."""
+    return bool(묻는중(c["메모"])) and bool(c.get("물음때")) and bool(단때) and c["물음때"] >= 단때[:16]
+
+
+def 카드세움(표, 이름):
+    """그 세션 카드 가운데 세운 물음이 있나 — 세운 물음을 답 끝 글로 다시 올리지 않게."""
+    return any(c.get("세움") for c in (표 or {}).get(라벨(이름), []))
+
 
 def 물음들(카드):
     """그 세션이 지금 걸어 둔 물음 전부."""
@@ -398,11 +415,12 @@ def 마지막답(이름):
             pass
         끝 = "\n".join(t.strip().splitlines()[-6:])
         if cb.box_lines(끝):
-            return ("box", 때)
-        # 줄로 감싼 「답 기다림(HH:MM …) — <물음>」(12-08 14:3x · 그 전 「걸린 물음 … 새로 답하실 것은 없습니다」) — 물음은 살아 있다 · 맨 위 「재권님이 하실 것」 에 넣고 세션 색은 「일 없음」 그대로
+            return ("box", 때, cb.box_lines(끝)[-1].replace(cb.ARROW, "", 1).strip())
+        # 줄로 감싼 「답 기다림(HH:MM …) — <물음>」 — 물음은 살아 있다 · 맨 위 「재권님이 하실 것」 에 넣고 세션 줄도 「답 기다림」
         # (2026-12-08 재권님 「가」 · 작업우선순위 창 — 09:26 「원래대로」 되돌림 뒤 그 끝줄 세션 물음이 숨던 구멍)
-        if cb.HELD_RE.search(끝):
-            return ("held", 때)
+        h = cb.HELD_RE.search(끝)
+        if h:
+            return ("held", 때, 끝[h.start():].split("\n", 1)[0].strip())
         if cb.NONE_RE.search(끝):
             return ("none", 때)
         return ("other", 때)
@@ -448,10 +466,10 @@ def 그리기():
     오늘 = 오늘카드(표) if 오늘거르기 else None
     세운 = 0
     if 오늘 is not None:
-        # 오늘 우선 동안 다른 카드의 물음은 세워 둔다 — 지우지 않고 수만 한 줄(룰북 일하는 방식 「오늘 우선」 2번 · 현황판 줄)
+        # 오늘 우선 표를 달기 전에 걸려 있던 물음만 세워 둔다 — 그 뒤 새로 낸 물음은 응답 대기로 보임(룰북 일하는 방식 「오늘 우선」 2번 · 현황판 줄)
         for cs in 표.values():
             for c in cs:
-                if c is not 오늘 and c["열"] in 도는열 + ("todo",) and 묻는중(c["메모"]):
+                if c is not 오늘 and c["열"] in 도는열 + ("todo",) and 묻는중(c["메모"]) and not 표뒤물음(c, 오늘["오늘"]):
                     c["세움"] = True
                     세운 += 1
         끝 = sum(오늘["하위"])
@@ -463,6 +481,9 @@ def 그리기():
             # 물음은 todo 카드에서도 센다 — 착수 승인을 묻는 카드는 룰상 todo 다(2026-10-14 작업우선순위 실측 · 「업무 흐름」)
             카드 = [c for c in 표.get(라벨(s["이름"]), []) if c["열"] in 도는열 + ("todo",) and not c.get("세움")]
             qs = 물음들(카드)
+            e = 끝들.get(s["이름"])
+            if not qs and not 카드세움(표, s["이름"]) and e and e[0] in ("box", "held") and len(e) > 2 and e[2]:
+                qs = [e[2]]                     # 카드 없이 창에서만 낸 물음 — 답 끝 글 그대로(다섯 갈래 ③)
             if qs and not 묵은(s["이름"]):
                 물음.append((s["이름"], qs))
     if 표 is None:
@@ -538,7 +559,7 @@ def 그리기():
             끝 = 끝들.get(s["이름"])
             다음들0 = [c for c in 전부 if c["열"] == "todo"]
             뒤 = 뒤에진행(다음들0)
-            if 끝 and 끝[0] == "box":
+            if 끝 and 끝[0] in ("box", "held"):    # 줄로 감싼 「답 기다림(…)」 끝줄도 응답 대기 — 다섯 갈래 ②
                 글, 색 = "답 기다림" + (" · " + 끝[1] if 끝[1] else ""), 대기색   # 시각 — 다른 창에서 답하신 뒤 낡은 ▶ 가 보이게(창구)
             elif (끝 and 끝[0] == "other") or (끝 is None and 돌고):
                 글, 색 = "멈춤", 멈춤색

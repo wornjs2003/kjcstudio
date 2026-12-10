@@ -35,6 +35,10 @@ import sys
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import seat_names  # noqa: E402 — 담당 이름 읽기(자리 → 세션) 한 곳
+
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 # 검수 대상이 아닌 것 — 「업무 흐름」 5번(룰 문서 · tools/ · .claude/ · .githooks/ · kjcEngine/) + 서비스가 안 내는 자리
@@ -296,15 +300,19 @@ def main(argv):
     def origin(c):
         """옮겨 심은 커밋(cherry-pick -x)의 원래 해시 — 바뀐 줄이 같을 때만(patch-id) · 아니면 None.
         짝 해시에 통과 줄을 또 받던 것(12-03 하루 짝 줄 여덟 번 · 창구)을 없앤다 — 재권님 「응 해」(12-03 룰 기초 바닥 셋)."""
-        m = re.search(r"\(cherry picked from commit ([0-9a-f]{7,40})\)", git("log", "-1", "--format=%B", c))
-        o = full(m.group(1)) if m else None
-        if not o:
-            return None
         def pid(x):
             p = subprocess.run(["git", "-C", ROOT, "show", x], capture_output=True, text=True)
             q = subprocess.run(["git", "-C", ROOT, "patch-id", "--stable"], input=p.stdout, capture_output=True, text=True)
             return (q.stdout.split() or [None])[0]
-        return o if pid(o) and pid(o) == pid(c) else None
+        # 「cherry picked from」 줄이 둘 이상일 수 있다(짝을 또 옮겨 심은 것 — 창구 12-10 c00d0ba) — 뒤 줄부터 patch-id 가 맞는 것
+        mine = None
+        for h in reversed(re.findall(r"\(cherry picked from commit ([0-9a-f]{7,40})\)", git("log", "-1", "--format=%B", c))):
+            o = full(h)
+            if o:
+                mine = mine or pid(c)
+                if mine and pid(o) == mine:
+                    return o
+        return None
 
     # 범위에 옮겨 심긴 원래 해시 — 원래 해시는 세션 가지에만 있어 옮길 끝(tip)의 조상이 아니다. 그 통과 줄을
     # 「묶음이 아직 안 왔다」 로 버리지 않게, 짝이 범위에 있으면 온 것으로 친다(12-03 시험 — 버려져 셋 다 막혔다)
@@ -360,13 +368,19 @@ def main(argv):
             memo = t.get("memo") or ""
             if commit_line(short, memo):
                 return t.get("who")
+        # 잇기 줄이 없으면 커밋 메시지의 「카드: <제목 일부>」 줄 — 직행 도구 커밋은 카드에 줄을 못 남긴다(창구 12-10)
+        for ln in git("log", "-1", "--format=%B", c).splitlines():
+            k = ln.strip()[3:].strip() if ln.strip().startswith("카드:") else ""
+            hits = [t for t in cards if k and k in (t.get("text") or "")] if k else []
+            if len(hits) == 1:
+                return hits[0].get("who")
         return None
 
     bad = []
     for c, hit in need:
         o = orig.get(c)
         who = owner(c) or (owner(o) if o else None)
-        want = [QA] if who == "개념정의" else [QA, DEF]
+        want = [QA] if who == seat_names.seat_who("총관리 직속 · 룰팀", ("개념정의",)).replace("주식페이지_", "") else [QA, DEF]   # 담당 파일 못 읽으면 옛 이름 · 카드 담당은 라벨
         want += [k for k in (QA, DEF) if (c in failed[k] or (o and o in failed[k])) and k not in want]   # 걸었던 검수자는 통과 줄이 다시 와야 한다
         # 짝 c 에 걸림이 있으면 원래 해시 통과로 덮지 않는다(qa 12-03 시뮬 — 원래 통과 뒤 짝에 걸림을 적어도 지나갔다)
         miss = [k for k in want if c not in passed[k] and not (o and o in passed[k] and o not in failed[k] and c not in failed[k])]

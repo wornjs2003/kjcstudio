@@ -4,7 +4,7 @@
 
 재권님 말씀 그대로 — 「메인쪽은 내 허락없이 절대 건들면 안되는곳이야 안정장치를 여러개 만들어줘」.
 
-2026-10-01 17:4x 에 한 세션이 시험 코드에서 `KJC_DB_PATH` 로 **메인 8765 의 market.db 를 쓰기 모드로** 가리켜
+2026-10-01 17:4x 에 한 세션이 시험 코드에서 `KJC_DB_PATH` 로 **개발 서버(8765)의 market.db 를 쓰기 모드로** 가리켜
 journal_mode 가 WAL 로 바뀌었다(-wal · -shm 생김). 그 세션은 개발 폴더에 있지도 않았다 — **경로만 적으면 어디서든
 닿는다.** 그래서 폴더가 아니라 **명령·경로**를 본다.
 
@@ -248,7 +248,7 @@ def check_text(text, cwd, argv_hit=""):
     # 메모 글에 그 낱말이 들어간 것(보드 카드 · 패치 글)은 안 막는다 — 「일은 보드에서 시작한다」 를 막았었다 (qa 6차)
     for mm in re.finditer(DBPATH_TEXT, text):
         if is_main_path(mm.group(1), cwd):
-            return "KJC_DB_PATH 가 메인 8765 의 market.db 를 가리킵니다 — 2026-10-01 에 이것으로 journal_mode 가 바뀌었습니다."
+            return "KJC_DB_PATH 가 개발 서버(8765)의 market.db 를 가리킵니다 — 2026-10-01 에 이것으로 journal_mode 가 바뀌었습니다."
     if argv_hit:
         for line in text.split("\n"):
             if "sys.argv" in line and re.search(r"\bconnect\s*\(", line) and "mode=ro" not in line:
@@ -435,7 +435,7 @@ def check_bash(cmd, cwd, replay=False):
         # KJC_DB_PATH=<메인> 환경변수 접두 · export — 셸에서 실제로 가리키는 꼴만 (글 안의 낱말은 check_text 가 가른다)
         for w in ws[:len(ws) - len(args)] + (args if head == "export" else []):
             if w.startswith("KJC_DB_PATH=") and is_main_path(w.split("=", 1)[1], cur):
-                return "KJC_DB_PATH 가 메인 8765 의 market.db 를 가리킵니다 — 2026-10-01 에 이것으로 journal_mode 가 바뀌었습니다."
+                return "KJC_DB_PATH 가 개발 서버(8765)의 market.db 를 가리킵니다 — 2026-10-01 에 이것으로 journal_mode 가 바뀌었습니다."
         if head == "cd":
             tgt = norm(args[0]).strip("'\"") if args else HOME
             if tgt in ("~", "$HOME", "${HOME}"):          # 맨 「~」 — norm 은 「~/」 만 바꾼다 (qa 2026-10-12)

@@ -35,6 +35,8 @@ TOOLS = [
     ("멈춘 카드", ["tools/board-stale.py"]),
     ("대조 전체", ["tools/check-all.py"]),
     ("문서 검사", ["debugging/check.py", "--auto"]),
+    ("훅 쌍", ["tools/hook-pairs.py"]),        # 막는 훅마다 걸려야 · 안 걸려야 한 쌍 — 「총칙 — 일하는 절차」 훅 날마다 검증
+    ("룰 색인", ["tools/rulebook-extract.py", "--index", "--check"]),   # 이름표 색인 낡음 · 같은 이름표 두 절 — rule-docs 덩어리 절 7번
 ]
 TIMEOUT = 300                       # 도구 하나 한도(초) — check-all 이 23초(12-08 잼)
 CARD_HEAD = "매일 점검 걸림 — "      # 카드 제목 머리 — 같은 도구의 열린 카드를 이 머리로 찾는다

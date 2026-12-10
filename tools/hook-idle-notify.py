@@ -31,8 +31,15 @@ import time
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import seat_names  # noqa: E402 — 담당 이름 읽기(자리 → 세션) 한 곳
+
+
 MODE = os.environ.get("KJC_IDLE_HOOK", "look")
-READER = "작업우선순위"
+READER = seat_names.seat_who("총관리", ("작업우선순위",))   # 담당 파일 못 읽으면 옛 이름
+RELAY_ON = os.environ.get("KJC_SAY_RELAY", "on") == "on"   # 다른 창 답 · 말씀 넣기 — qa 재생 뒤 켬 · 끄려면 KJC_SAY_RELAY=off
+RELAY_DESK = seat_names.seat_who("총관리 직속 · 창구", ("홈페이지_정리",))     # 담당 파일 못 읽으면 옛 이름 · 창구 — 걸러 넣음(카드 도구 RELAY_DESK 와 같은 이름)
+RELAY_MAX = 8                   # 한 번에 넣는 줄 수 — 넘치면 「외 N줄 — 장부 카드」
 CLEAR_MARK = "비워져 새로 시작"   # 시작 훅(tools/hook-session-start.py)의 CLEAR_MARK 와 같은 표시
 SID = re.compile(r"\[세션 ([^\]]+)\]")
 NEXT_MARK = "다음 카드 있음"   # 쓰는 쪽 · 읽는 쪽이 같은 표시로 가른다
@@ -41,6 +48,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LOGS = os.environ.get("KJC_IDLE_LOGDIR") or os.path.join(os.path.dirname(HERE), "logs")   # 시험은 다른 폴더로 — 진짜 기록에 가짜 줄이 안 들어가게
 IDLE_LOG = os.path.join(LOGS, "idle.log")
 DEAD_LOG = os.path.join(LOGS, "hook-dead.log")   # 훅 고장 감싸개(tools/hook_guard.py)가 쓰는 기록
+SWEEP_FAIL_LOG = os.path.join(LOGS, "sweep-notify-fail.log")   # 매일 점검 알림 도구(tools/sweep-notify.py)가 쓰는 보내기 실패 기록
+RELAY_LOG = os.path.join(LOGS, "say-relay.log")   # 말씀 넣기 훅(카드 도구 cmd_say)이 쓰는 다른 창 답 · 말씀 기록
 STATE = os.path.join(LOGS, "idle-state.json")
 READ = os.path.join(LOGS, "idle-read.json")
 
@@ -135,13 +144,14 @@ def writer(data, me):
     jsave(STATE, state)
 
 
-def new_lines(path, key):
-    """기록 파일에서 지난번 읽은 뒤 더해진 오늘 줄(날짜 뗌) — 어디까지 읽었나는 READ 의 key 칸. 파일이 없으면 빈 목록."""
+def new_lines(path, key, read=None):
+    """기록 파일에서 지난번 읽은 뒤 더해진 오늘 줄(날짜 뗌) — 어디까지 읽었나는 read(기본 READ)의 key 칸. 파일이 없으면 빈 목록."""
+    read = read or READ
     try:
         size = os.path.getsize(path)
     except OSError:
         return []
-    mark = jload(READ, {})
+    mark = jload(read, {})
     pos = mark.get(key, 0)
     if pos > size:
         pos = 0                                 # 파일이 새로 생겼다
@@ -151,15 +161,41 @@ def new_lines(path, key):
         f.seek(pos)
         new = f.read().decode("utf-8", "ignore")
     mark[key] = size
-    jsave(READ, mark)
+    jsave(read, mark)
     today = time.strftime("%Y-%m-%d")
     return [l[11:] for l in new.splitlines() if l.startswith(today)]   # 오늘 것만 · 날짜는 떼고
 
 
+def relay_lines(me):
+    """넣을 다른 창 답 · 말씀 줄 — 읽은 자리 열쇠는 세션마다 따로 · 작업우선순위는 제 창 밖 전부 · 창구는 거른 것만."""
+    out = []
+    for l in new_lines(RELAY_LOG, "pos", os.path.join(LOGS, "relay-read-%s.json" % re.sub(r"[^\w-]", "_", me))):   # 세션마다 따로 — 두 읽기가 같은 파일을 덮지 않게
+        hm, _, js = l.partition("\t")
+        try:
+            r = json.loads(js)
+        except ValueError:
+            continue
+        if r.get("win") == me or (me == RELAY_DESK and not r.get("desk")):
+            continue
+        pq = r.get("pairs") or []
+        tail = (" — 닫힌 물음일 수 있음(짐작 · 그 창 물음 없음): " if r.get("guess") else " — 닫힌 물음: ") + " / ".join("%s (카드 %s)" % (p["q"], p["card"]) for p in pq) if pq else (" — 짝 못 찾음" if r.get("kind") == "답" else "")
+        out.append("%s %s 창 %s 「%s」%s" % (hm, r.get("win"), r.get("kind"), r.get("text"), tail))
+    if len(out) > RELAY_MAX:
+        out = out[:RELAY_MAX] + ["외 %d줄 — 장부 카드 `python3 tools/board-card.py \"말씀 장부\" --show`" % (len(out) - RELAY_MAX)]
+    return out
+
+
+def relay_part(lines):
+    return ("[다른 창 답 · 말씀 — tools/hook-say-ledger.py 가 쓰고 이 훅이 넣음] 재권님이 다른 창에서 하신 답 · 말씀입니다. 닫힌 물음은 「답 기다림」 으로 다시 내지 않습니다"
+            "(루트 「재권님께 직접 받은 답도 알린다」).\n  · " + "\n  · ".join(lines))
+
+
 def reader(event):
+    relay = relay_lines(READER) if RELAY_ON else []
     dead = new_lines(DEAD_LOG, "dead_pos")    # 훅 고장으로 멈춘 세션 — 늘 넣는다(재권님께 바로 보고)
+    dead += new_lines(SWEEP_FAIL_LOG, "sweep_pos")   # 매일 점검 알림 보내기 실패 — 알림으로 못 알리는 날(같은 길로 바로 보고)
     lines = new_lines(IDLE_LOG, "pos")
-    if not (lines or dead):
+    if not (lines or dead or relay):
         return
     wk = load("wake_sessions", "wake-sessions.py")
     cleared = [l for l in lines if CLEAR_MARK in l]           # 시작 훅이 남긴 비움 알림 줄 — 늘 넣는다(깨우기와 따로)
@@ -171,11 +207,11 @@ def reader(event):
         wake = []                                             # 세션 밖 주기 작업이 돌고 있으면 그쪽이 깨운다 — 두 번 깨우지 않게
     sids = {m.group(1) for l in wake for m in [SID.search(l)] if m}
     cleared = [l for l in cleared if not (SID.search(l) and SID.search(l).group(1) in sids)]   # 깨우기 줄로 이미 넣는 세션은 한 번만
-    if not (wake or idle or nxt or cleared or dead):
+    if not (wake or idle or nxt or cleared or dead or relay):
         return
-    parts = []
+    parts = [relay_part(relay)] if relay else []
     if dead:
-        parts.append("[훅 고장 — 멈춘 세션 · tools/hook_guard.py] 아래 세션이 막는 훅의 고장으로 그 자리에서 멈췄습니다. 재권님께 바로 보고하고 룰팀(개념정의)에 고침을 청합니다 · "
+        parts.append("[훅 고장 · 알림 실패 — tools/hook_guard.py · tools/sweep-notify.py] 아래 세션이 막는 훅의 고장으로 그 자리에서 멈췄거나 매일 점검 알림 보내기가 실패했습니다. 재권님께 바로 보고하고 룰팀(개념정의)에 고침을 청합니다 · "
                      "고친 뒤 깨우기가 그 세션을 다시 돌립니다(루트 「총칙 — 일하는 절차」 막는 훅 고장 줄).\n  · " + "\n  · ".join(dead))
     if cleared:
         parts.append("[비운 세션 — 알림만 · tools/hook-session-start.py] 아래 세션이 /clear 로 비워져 새로 시작했습니다 — 그 창 상태를 말할 때 이 줄을 먼저 봅니다"
@@ -224,6 +260,11 @@ def main():
                 writer(data, me)
         elif me == READER:
             reader(event)
+        elif me == RELAY_DESK and RELAY_ON:
+            desk = relay_lines(RELAY_DESK)
+            if desk:
+                ev = event if event in ("UserPromptSubmit", "PreToolUse") else "PreToolUse"
+                print(json.dumps({"hookSpecificOutput": {"hookEventName": ev, "additionalContext": relay_part(desk)}}, ensure_ascii=False))
     except Exception as e:
         note("%s %s %s" % (event, me, type(e).__name__))
     return 0
