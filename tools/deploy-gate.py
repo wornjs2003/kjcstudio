@@ -186,7 +186,7 @@ def picture_note():
     if r.returncode == 1:
         print("알림 — " + r.stdout.strip() + "(막지 않음)")
     elif r.returncode == 2:
-        print("알림 — 그림 글 낡음 못 잼")
+        print("알림 — 그림 낡음 못 잼 — " + (r.stdout.strip() or "도구가 글을 안 냄") + "(막지 않음 · 「같음」 아님)")
 
 
 def main(argv):

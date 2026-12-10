@@ -7,7 +7,7 @@
 
     python3 tools/rule-picture.py <그림.json> [--show]     세 수 · --show 면 줄마다
     python3 tools/rule-picture.py --build <이름>           장치 표에서 단계마다 요약 넷(훅 · 스킬 · 도구 · 룰)을 뽑아 .claude/그림/<이름>.글.json 에 씀
-    python3 tools/rule-picture.py --stale                  .claude/그림/*.글.json 중 룰이 바뀌어 낡은 것 수 + docs/그림/<이름>/판.html 지문이 낡은 그린 그림 수(종료 1 · 없으면 0 · 못 읽으면 2 · 판 지문 없음은 「못 잼」 으로 따로)
+    python3 tools/rule-picture.py --stale                  .claude/그림/*.글.json 중 룰이 바뀌어 낡은 것 수 + docs/그림/<이름>/판.html 지문이 낡은 그린 그림 수(종료 1 · 없으면 0 · 못 읽거나 못 잰 그림만 있으면 2 — 판 지문 없음 · 데이터 지문 칸 없음)
     python3 tools/rule-picture.py --new <그림.json> [판]    그 판(기본 HEAD) 뒤 새로 더해진 펼친 줄 — 사람이 원천 절과 뜻을 대 볼 목록(종료 1 · 없으면 0)
     종료 0 다른 줄 0 · 1 다른 줄 있음 · 2 못 잼(그림 · 룰을 못 읽음)
 
@@ -212,7 +212,7 @@ def stale():
         len(old), (" — " + " · ".join(old) + " · `python3 tools/rule-picture.py --build <이름>` 로 다시 뽑아 같은 커밋에") if old else "",
         len(drawn_old), (" — " + " · ".join(drawn_old) + " · 그리는 쪽(디자인팀)이 다시 그림") if drawn_old else "",
         (" · 못 잼 " + " · ".join(unknown)) if unknown else ""))
-    return 1 if old or drawn_old else 0
+    return 1 if old or drawn_old else (2 if unknown else 0)   # 못 잰 것만 있으면 2 — 「같음」(0)과 가름
 
 
 DRAWN_DIR = "docs/그림"                               # 그린 그림 데이터 · 판 자리 — 그리는 쪽 몫(룰 글 자리 PIC_DIR 과 가름)
@@ -230,6 +230,8 @@ def drawn_stale(now):
         except Exception:
             unknown.append(name + "(데이터 못 읽음)")
             continue
+        if not data_fp:
+            unknown.append(name + "(데이터 지문 칸 없음)")
         try:
             m = re.search(r'name="kjc-rule-fingerprint"\s+content="([^"]+)"',
                           open(os.path.join(os.path.dirname(p), name, "판.html"), encoding="utf-8").read())
