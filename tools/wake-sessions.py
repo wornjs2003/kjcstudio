@@ -311,9 +311,12 @@ def run_once(send, only=None):
         return sum(1 for p in keep if (p["sid"] or "").startswith(only[:8]))
     try:
         today_wake(state, panes, send)
-        morning_wake(state, panes, send)
     except Exception as e:
         log("오늘 우선 깨우기 못 셈 %s" % type(e).__name__)
+    try:
+        morning_wake(state, panes, send)
+    except Exception as e:
+        log("아침 되짚기 깨우기 못 셈 %s" % type(e).__name__)
     try:
         limit_wake(state, panes, send)
     except Exception as e:
@@ -367,24 +370,29 @@ def morning_wake(state, panes, send):
     sid = sid_by_name(TODAY_WHO)
     hit = [a for a in panes if sid and (a[0] == sid or a[0].startswith(sid))]
     if not hit:
-        log("아침 되짚기 — %s 창 못 찾음" % TODAY_WHO)
+        if state.get("morning_miss") != day:     # 못 찾음은 그날 한 번만 적는다(매분 쌓지 않게)
+            state["morning_miss"] = day
+            log("아침 되짚기 — %s 창 못 찾음" % TODAY_WHO)
         return
     _, pane, status, focused = hit[0]
     if status not in QUIET or input_empty(pane) is not True:
-        return
+        return                                   # 보고 계신 창이어도 넣는다 — 그날 한 번 드려야 하는 보고라서(입력 칸이 차 있으면 안 넣음)
     path = os.path.join(DIGEST_DIR, "%s.md" % day)
     try:
         done = open(path, encoding="utf-8").read().rstrip().splitlines()[-1].startswith("끝 —")
     except (OSError, IndexError):
         done = False
-    state["morning_day"] = day
     msg = ("%s · %s] 아침 되짚기 — 먼저 룰북 일하는 방식 「아침 되짚기」 절과 `.claude/rules/doc-writing.md` 를 읽기 도구로 열고, 뽑은 판 `%s` 를 세션별로 끊어 읽어 정리 한 장을 드립니다%s"
            "(세션 밖 주기 작업 tools/wake-sessions.py 가 넣은 줄 · 재권님이 치신 말이 아닙니다)"
            % (WAKE_MARK, time.strftime("%H:%M"), path, "" if done else " · 뽑은 판이 없거나 끝 표시가 없습니다 — `python3 tools/day-digest.py` 를 먼저 돌리고 정리 맨 위에 「뽑기 늦음」 을 적습니다"))
     if not send:
+        state["morning_day"] = day
         log("아침 되짚기 — 넣을 것(시험) · 뽑은 판 %s" % ("있음" if done else "없음"))
         return
-    log("아침 되짚기 — %s" % ("넣음" if herdr(["agent", "prompt", pane, msg]) is not None else "넣기 실패(herdr)"))
+    ok = herdr(["agent", "prompt", pane, msg]) is not None
+    if ok:
+        state["morning_day"] = day                # 넣은 뒤에만 적는다 — 실패하면 다음 바퀴에 다시
+    log("아침 되짚기 — %s" % ("넣음" if ok else "넣기 실패(herdr) — 다음 바퀴에 다시"))
 
 
 LIMIT = re.compile(r"hit your .{0,40}limit", re.I)
