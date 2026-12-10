@@ -87,7 +87,7 @@ def stdin_for(base, event, case):
         rows.append({"type": "assistant", "message": {"role": "assistant", "model": "claude", "content": [{"type": "text", "text": case["text"]}]}})
     with open(tr, "w", encoding="utf-8") as f:
         f.write("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n")
-    data = {"session_id": "hook-pairs", "transcript_path": tr, "cwd": base, "hook_event_name": event}
+    data = {"session_id": "hook-pairs-%d" % time.time_ns(), "transcript_path": tr, "cwd": base, "hook_event_name": event}
     if event == "Stop":
         data.update(last_assistant_message=case["text"], stop_hook_active=False)
     else:
@@ -116,7 +116,7 @@ def verdict(proc_out, proc_err, code):
 
 
 def run_one(base, hook, event, case):
-    env = dict(os.environ, KJC_HOOK_PAIRS="1")
+    env = dict(os.environ, KJC_HOOK_PAIRS="1", TMPDIR=os.path.join(base, "logs"))   # 훅의 시스템 임시 기록(세션마다 한 번 셈)도 사본 안에
     env.pop("KJC_HOOK_FAIL", None)
     try:
         p = subprocess.run([sys.executable, os.path.join(base, "tools", hook)], input=stdin_for(base, event, case),
