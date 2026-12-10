@@ -45,6 +45,7 @@ REPEAT_WORDS = ("또 ", "또?", "또.", "몇번", "몇 번", "아직도", "다�
 HOOK_MANY = 3                                    # 훅 막음이 하루 이보다 많으면 후보(룰북 「아침 되짚기」 2번 「같은 훅 하루 세 번 넘게」)
 SPLIT_DIR = "%s.세션별"                           # 세션별로 가른 파일 자리 — <날짜>.세션별/<세션>-<쪽>.md
 SPLIT_BYTES = 180000                             # 세션 파일 한 쪽의 바이트 한도 — 읽기 도구 한 번에 드는 크기(작업우선순위 12-11 「한 파일이 읽기 한도 안에」)
+PAGE_EDGE = 400                                  # 쪽 머리 줄 · 끝 표시 몫 — 한도 안에 들게 미리 뺌(qa 12-11 덧 — 54~79 바이트 넘음)
 BLOCKS_LOG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "logs", "hook-blocks.log")   # 답 끝 훅 막음 — 훅 파일 · 세션 번호가 함께 든 기록(tools/hook_retry.py 가 씀)
 
 
@@ -417,7 +418,7 @@ def main():
         chunks, cur, size = [], [], 0
         for l in one:                                           # 줄 사이에서만 끊음 — 한 줄이 한도보다 크면 그 줄만 한 쪽
             n = len(l.encode("utf-8")) + 1
-            if cur and size + n > SPLIT_BYTES:
+            if cur and size + n > SPLIT_BYTES - PAGE_EDGE:
                 chunks.append(cur)
                 cur, size = [], 0
             cur.append(l)
