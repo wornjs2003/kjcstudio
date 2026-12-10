@@ -418,6 +418,23 @@ def open_note(text, transcript):
             "(CLAUDE.md 「작업 확인 규칙」 · 2026-12-10 재권님 「그세션이 훅으로 확인이 되야 할 사항」 · 앞 턴에만 연 주소는 안 셈).")
 
 
+PAIR_WORDS = re.compile(r"전후|고치기\s*전|고친\s*뒤|바꾸기\s*전|바꾼\s*뒤|지금\s*[/·→]\s*바꾼")   # 답 글이 전후 짝 그림이라는 표시
+PAIR_LINES = (re.compile(r"고친\s*것\s*[—-]"), re.compile(r"저절로\s*바뀐\s*것\s*[—-]"))   # 룰북 보여드리기 「전후 그림은 다른 곳을 먼저 재서 함께 드린다」 2번 두 줄
+PAIR_MODE = os.environ.get("KJC_LINK_PAIR", "look")   # 전후 갈래 — look 알리기만(처음 · qa 재생 뒤 막기 여쭘) · off
+
+
+def pair_missing(text):
+    """전후 짝 그림을 드리는 답(그림 주소 둘 이상 + 전후 낱말)에 「고친 것 —」 · 「저절로 바뀐 것 —」 두 줄 가운데 빠진 것 — 없으면 빈 목록.
+    코드블록 · 「 」 인용 안은 뺀다."""
+    if PAIR_MODE == "off":
+        return []
+    t = re.sub(r"```.*?```", "", text or "", flags=re.S)
+    t = re.sub(r"「[^」]*」", "", t)
+    if len(set(pic_urls(t))) < 2 or not PAIR_WORDS.search(t):
+        return []
+    return [name for name, rx in zip(("고친 것", "저절로 바뀐 것"), PAIR_LINES) if not rx.search(t)]
+
+
 OPEN_MODE = os.environ.get("KJC_LINK_OPEN", "look")   # 주소 확인 갈래 — look 알리기만(처음 · qa 재생 뒤 막기 여쭘) · off
 
 
@@ -491,6 +508,10 @@ def main():
         on = open_note(text, data.get("transcript_path"))
         if on:
             notes.append(on)
+        pm = pair_missing(text)
+        if pm:
+            notes.append("전후 그림을 드렸는데 「" + " · ".join(pm) + " —」 줄이 없습니다 — 드리기 전에 두 그림의 다른 곳을 재서(도구가 없으면 눈으로 견주고 「눈으로 견줌」 이라 밝힘) "
+                         "「고친 것 — …」 · 「저절로 바뀐 것 — …(없으면 「없음」)」 두 줄을 그림 주소 위에 적으십시오(룰북 보여드리기 「전후 그림은 다른 곳을 먼저 재서 함께 드린다」).")
         if notes:
             print(json.dumps({"systemMessage": "\n".join(notes)}, ensure_ascii=False))
         return 0
