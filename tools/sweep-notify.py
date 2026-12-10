@@ -46,6 +46,16 @@ def summary():
         return None
 
 
+def pairs_today():
+    """오늘 훅 쌍 결과(tools/hook-pairs.py 가 쓴 logs/hook-pairs.json) — 오늘 것이 아니거나 못 읽으면 None(「못 잼」)."""
+    try:
+        with open(os.path.join(ROOT, "logs", "hook-pairs.json"), encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return d if str(d.get("at", "")).startswith(time.strftime("%Y-%m-%d")) else None
+
+
 def dead_today():
     """오늘 훅 고장 줄 수 — 훅 고장 감싸개 기록(logs/hook-dead.log) 한 곳. 못 읽으면 0(기록 파일이 없으면 고장 없음)."""
     p = os.path.join(ROOT, "logs", "hook-dead.log")
@@ -71,7 +81,12 @@ def abnormal(line):
         why.append("못 잼 %s" % m.group(1))
     n = dead_today()
     if n:
-        why.append("훅 죽음 %d" % n)
+        why.append("훅 고장 기록 %d" % n)
+    pr = pairs_today()
+    if pr is None:
+        why.append("훅 쌍 못 잼(오늘 결과 없음)")
+    elif pr.get("dead") or pr.get("off"):
+        why.append("훅 %d 가운데 죽음 %d · 어긋남 %d" % (pr.get("hooks", 0), len(pr.get("dead") or []), pr.get("off", 0)))
     if "보드 못 봄" in line:
         why.append("보드 못 봄")
     return why
