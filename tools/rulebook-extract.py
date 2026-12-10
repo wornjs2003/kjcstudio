@@ -462,6 +462,9 @@ def build():
                     sec["parts"].append({"n": day[0], "kind": "그날", "open": day[3],
                                          "text": body + "\n(기록 .claude/rule-history.md 「경위 — " + sec["title"] + "」 에서)"})
                     build.history += 1
+    w7 = attach_pictures(sections)
+    if w7:
+        why["룰 그림"] = w7
     # 순서 카드(12-07 「일 종류별 순서 카드」) — 룰 책 「일 종류」 갈래가 읽는다
     cards, w4 = order_cards(lines)
     if w4:
@@ -493,6 +496,40 @@ def build():
             "const RULEBOOK_DOCS = " + body + ";\n")
     return text, docs, why
 
+
+
+PICTURE_DIR = os.path.join(ROOT, "docs", "그림")
+PICTURE_PAGES = (("모바일", "모바일-보기.html"), ("데스크탑", "보기.html"))   # 그리기 도구가 docs/그림/<이름>/ 에 내는 고정 이름 — 모바일 먼저
+
+
+def attach_pictures(sections):
+    """룰을 그린 그림 — docs/그림/<이름>.json 의 「절」 칸이 가리키는 절에 두 폭 보기 주소를 단다(sections[id].pictures).
+    두 보기 파일이 다 있을 때만 단다 · 못 단 까닭은 글로 돌려준다(없으면 None)."""
+    try:
+        names = sorted(f for f in os.listdir(PICTURE_DIR) if f.endswith(".json"))
+    except OSError as e:
+        return "그림 폴더 못 읽음 — %s" % type(e).__name__
+    miss = []
+    for f in names:
+        try:
+            want = (json.load(open(os.path.join(PICTURE_DIR, f), encoding="utf-8")).get("절") or "").strip()
+        except (OSError, ValueError) as e:
+            miss.append("%s 못 읽음(%s)" % (f, type(e).__name__))
+            continue
+        if not want:
+            continue
+        stem = f[:-5]
+        pages = [(w, p) for w, p in PICTURE_PAGES if os.path.exists(os.path.join(PICTURE_DIR, stem, p))]
+        if len(pages) < len(PICTURE_PAGES):
+            miss.append("%s — 두 폭 보기 파일 없음" % stem)
+            continue
+        hit = [s for s in sections.values() if (s.get("title") or "").startswith(want)]
+        if not hit:
+            miss.append("%s — 절 「%s」 못 찾음" % (stem, want))
+            continue
+        for s in hit:
+            s["pictures"] = [{"폭": w, "주소": "/docs/그림/%s/%s" % (stem, p)} for w, p in pages]
+    return " · ".join(miss) or None
 
 
 REFS = os.path.join(ROOT, "data", "rulebook-refs.json")
