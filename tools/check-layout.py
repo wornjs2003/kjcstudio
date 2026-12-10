@@ -578,14 +578,16 @@ def measure_all(expect=None):
     return None
 
 
-def _cell_diff(a, b):
-    """두 잰 값([폭, 높이, 글])이 다르면 까닭 글 · 같으면 None — 높이는 TOL 넘게 · 글은 글자 그대로."""
+def _cell_diff(a, b, what=("높이", "글")):
+    """두 잰 값([폭, 높이, 글])이 다르면 (갈래, 까닭 글) · 같으면 None — 높이는 TOL 넘게 · 글은 글자 그대로 · what 으로 볼 갈래를 고른다."""
     if b is None:
-        return "칸 없어짐"
-    if abs(a[1] - b[1]) > TOL:
-        return "높이 %d → %d" % (a[1], b[1])
-    if len(a) > 2 and len(b) > 2 and a[2] != b[2]:
-        return "글 「%s」 → 「%s」" % (a[2][:30], b[2][:30])
+        return ("칸", "칸 없어짐")
+    if "높이" in what and abs(a[1] - b[1]) > TOL:
+        return ("높이", "높이 %d → %d" % (a[1], b[1]))
+    if "글" in what and len(a) > 2 and len(b) > 2 and a[2] != b[2]:
+        i = next((k for k, (x, y) in enumerate(zip(a[2], b[2])) if x != y), min(len(a[2]), len(b[2])))
+        cut = max(0, i - 8)                       # 처음 다른 글자 앞뒤를 보인다(앞 30자만 보면 뒤 차이가 안 보임)
+        return ("글", "글 「…%s」 → 「…%s」" % (a[2][cut:cut + 30], b[2][cut:cut + 30]))
     return None
 
 
@@ -609,10 +611,12 @@ def diff_pages(args):
         for key, v in cells.items():
             if key.startswith("("):
                 continue
-            why = _cell_diff(old[key], v) if key in old else "새 칸"
-            if not why:
+            d = _cell_diff(old[key], v) if key in old else ("새 칸", "새 칸")
+            if not d:
                 continue
-            self_why = _cell_diff(v, twice.get(key))
+            kind, why = d
+            # 저절로 바뀌었나는 전후 차이와 같은 갈래만 본다 — 높이를 고친 칸의 시계 글이 바뀌었다고 고침을 숨기지 않게
+            self_why = _cell_diff(v, twice.get(key), (kind,)) if kind in ("높이", "글") else (None if twice.get(key) else "칸 없어짐")
             if self_why:
                 live.append((page, key, why))
             elif key in old and abs(old[key][1] - v[1]) <= TOL and len(v) > 2 and mask(old[key][2]) == mask(v[2]):
@@ -626,13 +630,13 @@ def diff_pages(args):
     print("고친 것 후보 — %s" % ("없음" if not fixed else "%d 칸" % len(fixed)))
     for page, key, why in fixed[:40]:
         print("  %s  %s  %s" % (page, key, why))
-    print("저절로 바뀐 것 — %s" % ("없음" if not live else "%d 칸(후를 3초 사이 두 번 재 바뀐 칸)" % len(live)))
+    print("저절로 바뀐 것 — %s" % ("없음" if not live else "%d 칸(후를 한 바퀴 띄워 두 번 재 바뀐 칸)" % len(live)))
     for page, key, why in live[:40]:
         print("  %s  %s  %s" % (page, key, why))
     print("숫자만 바뀐 것 — %s" % ("없음" if not nums else "%d 칸(높이 같고 숫자 · 시각만 다름 — 잰 사이 바뀐 값으로 짐작 · 고친 값이면 고친 것으로 옮겨 적음)" % len(nums)))
     for page, key, why in nums[:20]:
         print("  %s  %s  %s" % (page, key, why))
-    return 0
+    return 1 if fixed else 0                       # 고친 것 후보가 있으면 1(다른 길과 같은 꼴 · 0 다름 없음 · 2 못 잼)
 
 
 def main():
