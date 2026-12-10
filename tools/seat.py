@@ -10,6 +10,9 @@
     python3 tools/seat.py --seat <세션>                 그 세션이 맡은 자리
     python3 tools/seat.py --set <자리 일부> <세션> "<말씀 · 시각>"
                                                        담당 바꿈 — 작업우선순위만 · 파일 · 플레이북 4장 표를 고치고 그 둘만 커밋 · 푸시
+    python3 tools/seat.py --add-seat "<자리>" "<하는 일>" "<말씀 · 시각>"     자리 만들기(담당 없이) — 작업우선순위만
+    python3 tools/seat.py --remove-seat <자리 일부> "<말씀 · 시각>"           자리 지우기 — 작업우선순위만
+    python3 tools/seat.py --rename <옛 세션> <새 세션> "<말씀 · 시각>"         세션 이름 바꾸기(모든 자리) — 작업우선순위만
     python3 tools/seat.py --table                      플레이북 4장 표를 파일에서 다시 뽑음(작업 트리)
     python3 tools/seat.py --check                      플레이북 4장 표가 파일과 같은가(종료 0 같음 · 1 다름 · 2 못 잼)
 """
@@ -83,12 +86,70 @@ def session_name():
     return bc.session_name()
 
 
-def cmd_set(doc, part, who, why):
+def guard(why):
+    """바꾸는 손 · 근거 확인 — 작업우선순위만 · 근거는 재권님 말씀."""
     me = session_name()
     if me != SETTER:
         sys.exit("담당은 %s 가 바꿉니다(배분 자리 · 재권님 말씀을 받은 자리) — 지금 세션 %s" % (SETTER, me or "모름"))
     if not why.strip().startswith("재권님"):
         sys.exit("근거는 재권님 말씀 — 「재권님 「…」(시각)」 꼴로")
+
+
+def write_commit(doc, msg):
+    """담당 파일 · 플레이북 4장 표를 쓰고 그 둘만 커밋 · 푸시 — 돌려줌: (종료코드, 짧은 해시)."""
+    save(doc)
+    got = playbook_table()
+    if got:
+        lines, i, j = got
+        lines[i:j] = table(doc)
+        open(PLAYBOOK, "w", encoding="utf-8").write("\n".join(lines))
+    rel = [os.path.relpath(DATA, ROOT), os.path.relpath(PLAYBOOK, ROOT)]
+    r = subprocess.run(["git", "-C", ROOT, "commit", *rel, "-q", "-m", msg + "\n\n지도: 플레이북 4장 자리 표 함께 고침"], capture_output=True, text=True)
+    if r.returncode:
+        print("파일은 고쳤으나 커밋 못 함 — %s" % (r.stderr or r.stdout).strip()[-200:])
+        return 1, ""
+    subprocess.run(["git", "-C", ROOT, "push", "-q", "origin", "HEAD"], capture_output=True, text=True)
+    return 0, subprocess.run(["git", "-C", ROOT, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+
+
+def cmd_add(doc, name, work, why):
+    """자리 하나 만들기 — 담당 없이(「지금 세션 없음(자리만)」) · 같은 이름이 있으면 막음."""
+    guard(why)
+    if any(x["자리"] == name for x in doc["자리"]):
+        sys.exit("이미 있는 자리 — %s" % name)
+    doc["자리"].append({"자리": name, "하는 일": work, "세션": [], "늘 하는 업무": "—",
+                       "바뀐 때": "%s — 자리 만듦 · %s" % (time.strftime("%Y-%m-%d %H:%M"), why.strip())})
+    code, h = write_commit(doc, "자리 만듦 — %s\n\n%s" % (name, why.strip()))
+    print("자리 만듦 — %s · 커밋 %s · 담당은 --set" % (name, h)) if not code else None
+    return code
+
+
+def cmd_remove(doc, part, why):
+    """자리 하나 지우기 — 그 자리를 부르는 룰 · 도구는 룰팀이 정리(조직도 7번)."""
+    guard(why)
+    s = find(doc, part)
+    doc["자리"] = [x for x in doc["자리"] if x is not s]
+    code, h = write_commit(doc, "자리 지움 — %s\n\n%s" % (s["자리"], why.strip()))
+    print("자리 지움 — %s · 커밋 %s · 그 자리를 부르는 룰 · 도구 정리는 룰팀 카드로" % (s["자리"], h)) if not code else None
+    return code
+
+
+def cmd_rename(doc, old, new, why):
+    """세션 이름 바꾸기 — 모든 자리의 담당 목록에서 옛 이름을 새 이름으로 · 옛 이름이 없으면 막음."""
+    guard(why)
+    hit = [x for x in doc["자리"] if old in (x.get("세션") or [])]
+    if not hit:
+        sys.exit("담당 파일에 없는 세션 이름 — %s" % old)
+    for x in hit:
+        x["세션"] = [new if n == old else n for n in x["세션"]]
+        x["바뀐 때"] = "%s — 세션 이름 %s → %s · %s" % (time.strftime("%Y-%m-%d %H:%M"), old, new, why.strip())
+    code, h = write_commit(doc, "세션 이름 바꿈 — %s → %s(자리 %d)\n\n%s" % (old, new, len(hit), why.strip()))
+    print("세션 이름 바꿈 — %s → %s · 자리 %d · 커밋 %s · 창 이름 · 보드 담당 라벨은 따로(세션 창 /rename · 작업우선순위)" % (old, new, len(hit), h)) if not code else None
+    return code
+
+
+def cmd_set(doc, part, who, why):
+    guard(why)
     s = find(doc, part)
     known = {x for t in doc["자리"] for x in t.get("세션") or []}
     unknown = [x.strip() for x in who.split(",") if x.strip() and x.strip() not in known]
@@ -99,22 +160,10 @@ def cmd_set(doc, part, who, why):
     s.pop("조건", None)
     s["세션"] = [x.strip() for x in who.split(",") if x.strip()]
     s["바뀐 때"] = "%s — %s → %s · %s" % (time.strftime("%Y-%m-%d %H:%M"), old or "없음", who, why.strip())
-    save(doc)
-    got = playbook_table()
-    if got:
-        lines, i, j = got
-        lines[i:j] = table(doc)
-        open(PLAYBOOK, "w", encoding="utf-8").write("\n".join(lines))
-    rel = [os.path.relpath(DATA, ROOT), os.path.relpath(PLAYBOOK, ROOT)]
-    msg = "담당 바꿈 — %s: %s → %s\n\n%s\n\n지도: 플레이북 4장 자리 표 함께 고침" % (s["자리"], old or "없음", who, why.strip())
-    r = subprocess.run(["git", "-C", ROOT, "commit", *rel, "-q", "-m", msg], capture_output=True, text=True)
-    if r.returncode:
-        print("파일은 고쳤으나 커밋 못 함 — %s" % (r.stderr or r.stdout).strip()[-200:])
-        return 1
-    subprocess.run(["git", "-C", ROOT, "push", "-q", "origin", "HEAD"], capture_output=True, text=True)
-    print("담당 바꿈 — %s: %s → %s · 커밋 %s · 업무 파일 정리는 룰팀 카드로(조직도 7번)" % (
-        s["자리"], old or "없음", who, subprocess.run(["git", "-C", ROOT, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()))
-    return 0
+    code, h = write_commit(doc, "담당 바꿈 — %s: %s → %s\n\n%s" % (s["자리"], old or "없음", who, why.strip()))
+    if not code:
+        print("담당 바꿈 — %s: %s → %s · 커밋 %s · 업무 파일 정리는 룰팀 카드로(조직도 7번)" % (s["자리"], old or "없음", who, h))
+    return code
 
 
 def main(argv):
@@ -133,6 +182,12 @@ def main(argv):
         return 0
     if argv[:1] == ["--set"] and len(argv) > 3:
         return cmd_set(doc, argv[1], argv[2], argv[3])
+    if argv[:1] == ["--add-seat"] and len(argv) > 3:
+        return cmd_add(doc, argv[1], argv[2], argv[3])
+    if argv[:1] == ["--remove-seat"] and len(argv) > 2:
+        return cmd_remove(doc, argv[1], argv[2])
+    if argv[:1] == ["--rename"] and len(argv) > 3:
+        return cmd_rename(doc, argv[1], argv[2], argv[3])
     if argv[:1] in (["--table"], ["--check"]):
         got = playbook_table()
         if not got:
