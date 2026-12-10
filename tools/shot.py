@@ -13,7 +13,7 @@
 
     python3 tools/shot.py <주소> <저장할 png>                       재권님 창 크기로
     python3 tools/shot.py <주소> <저장할 png> --phone               좁은 폭(390×844) · 배율은 재권님 창 높이로 센다
-    python3 tools/shot.py <주소> <저장할 png> --both                두 폭 — 모바일과 재권님 창 크기를 찍어 <이름>-두폭.html 한 페이지에(재권님께 드리는 그림은 늘 이것 · 2026-12-10)
+    python3 tools/shot.py <주소> <저장할 png> --both                두 폭 — 모바일과 재권님 창 크기를 찍어 <이름>-모바일-보기.html · <이름>-보기.html 주소 둘로(재권님께 드리는 그림은 늘 이것 · 2026-12-10)
     python3 tools/shot.py <주소> <저장할 png> --phone --tall 2100   폰 화면을 세로로 길게
     python3 tools/shot.py <주소> <저장할 png> --full                재권님 창 폭 그대로 · 페이지 끝까지(창 높이는 안 바꾼다)
     python3 tools/shot.py <주소> <저장할 png> --tall 2400           재권님 창 폭 그대로 · 창 높이만 늘려서
@@ -142,33 +142,23 @@ def viewer(out, tall, phone=False, url="", at=""):
         print("보기: %s   ← temp/ 밖이라 http 주소가 없다 — 재권님께 드릴 그림은 temp/ 에 찍는다" % page)
 
 
-BOTH_SUFFIX = "-두폭.html"   # 두 폭 한 페이지의 이름 꼴 — 주소 꼴 훅이 이 꼴로 센다(기준 한 곳 · 룰북 보여드리기 「시안은 모바일부터 두 폭으로 드린다」 5번)
+MOBILE_TAG = "-모바일"   # 모바일 그림 이름 꼬리 — 주소 꼴 훅이 이 꼬리로 데스크탑 짝을 찾는다(기준 한 곳 · 룰북 보여드리기 「시안은 모바일부터 두 폭으로 드린다」 5번)
 
 
 def both(url, out, rest):
-    """같은 주소를 좁은 폭(모바일)과 재권님 창 크기로 찍어 보기 페이지 하나(<이름>-두폭.html)에 모바일 먼저 나란히 둔다 (2026-12-10 재권님 「응」 · 모바일 보강)."""
+    """같은 주소를 좁은 폭(모바일)과 재권님 창 크기로 찍어 보기 페이지 둘(<이름>-모바일-보기.html · <이름>-보기.html)을 낸다 — 한 페이지에 넣지 않는다."""
     stem, ext = os.path.splitext(out)
-    mob = stem + "-모바일" + (ext or ".png")
+    mob = stem + MOBILE_TAG + (ext or ".png")
     rc1 = main([url, mob, "--phone"] + rest)
     rc2 = main([url, out] + rest)
     if rc1 or rc2:
-        print("✗ 두 폭 중 하나를 못 찍음 — 두 폭 페이지를 안 만든다(한쪽뿐인 그림은 덜 된 것)")
+        print("✗ 두 폭 중 하나를 못 찍음 — 한쪽뿐인 그림은 덜 된 것")
         return rc1 or rc2
-    page = stem + BOTH_SUFFIX
-    t = int(time.time())
-    html = ("<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>%s 두 폭</title>"
-            "<meta name=\"kjc-shot-url\" content=\"%s\"><meta name=\"kjc-both\" content=\"1\">"
-            "<style>html,body{margin:0;background:#f6f7f9}main{display:flex;gap:16px;align-items:flex-start;padding:12px;height:100vh;box-sizing:border-box}"
-            "figure{margin:0;display:flex;flex-direction:column;gap:6px;height:100%%}figcaption{font:13px sans-serif;color:#4e5968}"
-            "img{display:block;max-height:calc(100vh - 48px);width:auto;max-width:100%%}.m{flex:0 0 auto}.d{flex:1 1 auto;min-width:0}"
-            "@media (max-width:700px){main{flex-direction:column;height:auto}img{max-height:none}}</style>"
-            "<main><figure class=\"m\"><figcaption>모바일(좁은 폭)</figcaption><img src=\"%s?t=%d\" alt=\"모바일\"></figure>"
-            "<figure class=\"d\"><figcaption>데스크탑(재권님 창 크기)</figcaption><img src=\"%s?t=%d\" alt=\"데스크탑\"></figure></main>\n") % (
-        os.path.basename(stem), html_attr(url), os.path.basename(mob), t, os.path.basename(out), t)
-    open(page, "w", encoding="utf-8").write(html)
-    parts = page.replace("\\", "/").split("/")
+    parts = stem.replace("\\", "/").split("/")
     rel = "/".join(parts[parts.index("temp"):]) if "temp" in parts else None
-    print("두 폭: http://localhost:<내 서버 포트>/%s   ← 재권님께는 이 한 주소" % rel if rel else "두 폭: %s" % page)
+    for name, s in (("모바일", stem + MOBILE_TAG), ("데스크탑", stem)):   # 모바일 먼저 · 한 페이지에 넣지 않고 주소 둘(룰북 보여드리기 5번 · 2026-12-10)
+        print("%s: http://localhost:<내 서버 포트>/%s-보기.html" % (name, rel[:-len(os.path.basename(stem))] + os.path.basename(s)) if rel else "%s: %s-보기.html" % (name, s))
+    print("  ↑ 재권님께는 이 두 주소를 따로(모바일 먼저)")
     return 0
 
 

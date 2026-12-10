@@ -154,7 +154,8 @@ def bare(text):
 PIC_URL = re.compile(r"https?://[^\s`]*/temp/[^\s`]+?(?:-보기\.html|-%EB%B3%B4%EA%B8%B0\.html|\.png)", re.I)
 
 
-BOTH_PAGE = re.compile(r"-두폭\.html|-%EB%91%90%ED%8F%AD\.html", re.I)   # 두 폭 한 페이지 이름 꼴 — 찍기 도구 BOTH_SUFFIX 와 같은 기준(한 곳 · 「-두폭.html」)
+BOTH_PAGE = re.compile(r"-두폭\.html|-%EB%91%90%ED%8F%AD\.html", re.I)   # 옛 두 폭 한 페이지 꼴 — 12-10 15:2x 부터 한 페이지에 안 넣음(주소 둘)
+MOBILE_TAG = "-모바일"   # 모바일 그림 이름 꼬리 — 찍기 도구 MOBILE_TAG 와 같은 기준(데스크탑 짝은 이 꼬리를 뗀 이름)
 BOTH_MODE = os.environ.get("KJC_BOTH_MODE", "block")   # block 막음 · notify 알림만 — 재권님 「응」 (가) qa 재생 헛걸림 0 이면 처음부터 막기(12-10)
 
 
@@ -200,12 +201,28 @@ def pic_urls(t):
 
 
 def one_width(text):
-    """그림 주소(보기 페이지 · png · 손으로 만든 그림 페이지)를 드렸는데 두 폭 한 페이지 주소가 하나도 없으면 그 주소들 — 코드블록 · 「 」 인용 안은 뺀다."""
+    """그림 주소(보기 페이지 · png · 손으로 만든 그림 페이지) 가운데 모바일 · 데스크탑 짝이 없는 것 — 코드블록 · 「 」 인용 안은 뺀다.
+    짝은 이름 꼬리로 — 「X-모바일-보기.html」 ↔ 「X-보기.html」 · 「X-모바일.png」 ↔ 「X.png」. 옛 두 폭 한 페이지(-두폭.html)는 그 자체로 걸림(한 페이지에 안 넣음)."""
+    from urllib.parse import unquote
     t = re.sub(r"```.*?```", "", text or "", flags=re.S)
     t = re.sub(r"「[^」]*」", "", t)
-    if BOTH_PAGE.search(t):
-        return []
-    return pic_urls(t)
+    urls = pic_urls(t) + [u for u in re.findall(r"https?://\S+", t) if BOTH_PAGE.search(u)]
+    def key(u):
+        name = unquote(u.split("?")[0].rstrip("`"))
+        for tail in ("-보기.html", ".png", ".html"):
+            if name.endswith(tail):
+                name = name[:-len(tail)]
+                break
+        mob = name.endswith(MOBILE_TAG)
+        return (name[:-len(MOBILE_TAG)] if mob else name), mob
+    have = {}
+    for u in urls:
+        if BOTH_PAGE.search(u):
+            continue
+        k, mob = key(u)
+        have.setdefault(k, set()).add(mob)
+    lone = [u for u in urls if BOTH_PAGE.search(u) or len(have.get(key(u)[0], ())) < 2]
+    return list(dict.fromkeys(lone))
 
 
 def no_answer_cell(text):
@@ -307,14 +324,14 @@ def main():
             notes.append("주소 바로 뒤에 글자가 붙어 있습니다 — " + " · ".join((gbox + gbody)[:3]) + ". 한 칸 띄우거나 주소를 줄 끝에 두십시오.")
         one = one_width(text)
         if one and BOTH_MODE == "block":
-            reason = ("그림 주소를 한 폭만 드렸습니다 — 재권님께 드리는 그림은 설명 그림도 늘 모바일과 데스크탑을 한 주소에 드립니다"
-                      "(룰북 보여드리기 「시안은 모바일부터 두 폭으로 드린다 — 한 보기 페이지에 모바일과 데스크탑」 5번 · 2026-12-10). "
-                      "`python3 tools/shot.py <주소> <png> --both` 로 찍어 나온 「-두폭.html」 주소로 그 줄만 고쳐 주십시오.\n"
+            reason = ("그림 주소의 모바일 · 데스크탑 짝이 없습니다 — 재권님께 드리는 그림은 설명 그림도 늘 둘 다 · 주소는 따로 둘(모바일 먼저)이고 한 페이지에 넣지 않습니다"
+                      "(룰북 보여드리기 「시안은 모바일부터 두 폭으로 드린다 — 모바일 주소와 데스크탑 주소를 따로」 5번 · 2026-12-10). "
+                      "`python3 tools/shot.py <주소> <png> --both` 가 내는 두 주소(「-모바일-보기.html」 · 「-보기.html」)로 그 줄만 고쳐 주십시오.\n"
                       + "\n".join("  · " + u for u in one[:3]))
             print(json.dumps({"decision": "block", "reason": _retry.add(reason) if _retry else reason}, ensure_ascii=False))
             return 0
         if one:
-            notes.append("그림 주소를 한 폭만 드렸습니다 — 두 폭 한 주소(`shot.py --both` 의 「-두폭.html」)로 드립니다: " + " · ".join(one[:2]))
+            notes.append("그림 주소의 모바일 · 데스크탑 짝이 없습니다 — 주소 둘(`shot.py --both` 의 「-모바일-보기.html」 · 「-보기.html」)로 따로 드립니다: " + " · ".join(one[:2]))
         pic = no_answer_cell(text)
         if pic:
             notes.append("그림 주소를 드렸는데 「물음 · 답 칸 · 보이나」 세 줄이 없습니다 — 물음에 그림으로 답했으면 세 줄을 적으십시오(화면 고친 그림이면 지나가도 됩니다 · "

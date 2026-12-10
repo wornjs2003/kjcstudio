@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+# 우리말 이름: 담당 지정 도구 — 룰 문서 · 룰 책이 이 이름으로 부른다(이 줄이 대응의 한 곳)
+"""자리마다 담당 세션 — 원천은 docs/자리.json 한 곳 · 플레이북 4장 자리 표는 여기서 뽑는다.
+
+재권님 「세션의 이름이나 담당이 바뀔수도 있으니 담당을 지정하는 파일이 따로 있고 담당자 누구야 라고 말하면 거기에 들어가고
+여기 들어가 있는 담당을 가져오는 방향이 있어야해」(2026-12-10 15:01) → 문안에 「응 만들어」(개념정의 창) · 문안 temp/개념정의-담당파일.md
+
+    python3 tools/seat.py                              자리 · 담당 목록
+    python3 tools/seat.py --who <자리 일부>             그 자리 담당(「누구야」 에 답할 때)
+    python3 tools/seat.py --seat <세션>                 그 세션이 맡은 자리
+    python3 tools/seat.py --set <자리 일부> <세션> "<말씀 · 시각>"
+                                                       담당 바꿈 — 작업우선순위만 · 파일 · 플레이북 4장 표를 고치고 그 둘만 커밋 · 푸시
+    python3 tools/seat.py --table                      플레이북 4장 표를 파일에서 다시 뽑음(작업 트리)
+    python3 tools/seat.py --check                      플레이북 4장 표가 파일과 같은가(종료 0 같음 · 1 다름 · 2 못 잼)
+"""
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import time
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA = os.path.join(ROOT, "docs", "자리.json")
+PLAYBOOK = os.path.join(ROOT, "docs", "플레이북.md")
+TABLE_HEAD = "| 자리 | 하는 일 | 세션 | 늘 하는 업무 |"
+SETTER = "작업우선순위"           # 담당을 바꾸는 손 — 문안 2절 (가) · 「작업우선순위는 저장소 파일을 고치지 않는다」 의 한 줄 예외
+
+
+def load():
+    """자리 목록 — 못 읽으면 None."""
+    try:
+        return json.load(open(DATA, encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def save(doc):
+    tmp = DATA + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(doc, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    os.replace(tmp, DATA)
+
+
+def row(s):
+    """자리 한 줄 → 플레이북 4장 표 줄."""
+    who = s.get("조건") or " · ".join("`%s`" % x for x in s.get("세션") or []) or "지금 세션 없음(자리만)"
+    return "| %s | %s | %s | %s |" % (s["자리"], s["하는 일"], who, s.get("늘 하는 업무") or "—")
+
+
+def table(doc):
+    return [TABLE_HEAD, "|---|---|---|---|"] + [row(s) for s in doc["자리"]]
+
+
+def playbook_table():
+    """(줄 목록, 처음 줄 번호, 끝 줄 번호) — 4장 표를 못 찾으면 None."""
+    lines = open(PLAYBOOK, encoding="utf-8").read().split("\n")
+    try:
+        i = lines.index(TABLE_HEAD)
+    except ValueError:
+        return None
+    j = i
+    while j < len(lines) and lines[j].startswith("|"):
+        j += 1
+    return lines, i, j
+
+
+def find(doc, part):
+    hits = [s for s in doc["자리"] if s["자리"] == part] or [s for s in doc["자리"] if part in s["자리"]]   # 글자 그대로 같은 자리 먼저(「총관리」 가 직속 둘과 함께 걸림 · 작업우선순위 15:2x)
+    if len(hits) != 1:
+        sys.exit("자리 %d개 걸림 — 더 좁혀서: %s(자리: %s)" % (len(hits), part, " · ".join(s["자리"] for s in doc["자리"])))
+    return hits[0]
+
+
+def session_name():
+    spec = importlib.util.spec_from_file_location("bc", os.path.join(ROOT, "tools", "board-card.py"))
+    bc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bc)
+    return bc.session_name()
+
+
+def cmd_set(doc, part, who, why):
+    me = session_name()
+    if me != SETTER:
+        sys.exit("담당은 %s 가 바꿉니다(배분 자리 · 재권님 말씀을 받은 자리) — 지금 세션 %s" % (SETTER, me or "모름"))
+    if not why.strip().startswith("재권님"):
+        sys.exit("근거는 재권님 말씀 — 「재권님 「…」(시각)」 꼴로")
+    s = find(doc, part)
+    known = {x for t in doc["자리"] for x in t.get("세션") or []}
+    unknown = [x.strip() for x in who.split(",") if x.strip() and x.strip() not in known]
+    if unknown:
+        sys.exit("담당 파일에 없는 세션 이름 — %s · 새 세션이면 그 이름을 「무엇이 어디에 있나」 표에 먼저 올리고 룰팀에 청합니다(알려진 이름: %s)" % (
+            " · ".join(unknown), " · ".join(sorted(known))))
+    old = s.get("조건") or " · ".join(s.get("세션") or [])
+    s.pop("조건", None)
+    s["세션"] = [x.strip() for x in who.split(",") if x.strip()]
+    s["바뀐 때"] = "%s — %s → %s · %s" % (time.strftime("%Y-%m-%d %H:%M"), old or "없음", who, why.strip())
+    save(doc)
+    got = playbook_table()
+    if got:
+        lines, i, j = got
+        lines[i:j] = table(doc)
+        open(PLAYBOOK, "w", encoding="utf-8").write("\n".join(lines))
+    rel = [os.path.relpath(DATA, ROOT), os.path.relpath(PLAYBOOK, ROOT)]
+    msg = "담당 바꿈 — %s: %s → %s\n\n%s\n\n지도: 플레이북 4장 자리 표 함께 고침" % (s["자리"], old or "없음", who, why.strip())
+    r = subprocess.run(["git", "-C", ROOT, "commit", *rel, "-q", "-m", msg], capture_output=True, text=True)
+    if r.returncode:
+        print("파일은 고쳤으나 커밋 못 함 — %s" % (r.stderr or r.stdout).strip()[-200:])
+        return 1
+    subprocess.run(["git", "-C", ROOT, "push", "-q", "origin", "HEAD"], capture_output=True, text=True)
+    print("담당 바꿈 — %s: %s → %s · 커밋 %s · 업무 파일 정리는 룰팀 카드로(조직도 7번)" % (
+        s["자리"], old or "없음", who, subprocess.run(["git", "-C", ROOT, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()))
+    return 0
+
+
+def main(argv):
+    doc = load()
+    if doc is None:
+        print("못 잼 — 담당 파일을 못 읽음(%s)" % os.path.relpath(DATA, ROOT))
+        return 2
+    if argv[:1] == ["--who"] and len(argv) > 1:
+        s = find(doc, argv[1])
+        print("%s — %s" % (s["자리"], s.get("조건") or " · ".join(s.get("세션") or []) or "지금 세션 없음"))
+        return 0
+    if argv[:1] == ["--seat"] and len(argv) > 1:
+        name = argv[1]
+        hits = [s["자리"] for s in doc["자리"] if name in (s.get("세션") or [])]
+        print("%s — %s" % (name, " · ".join(hits) if hits else "적힌 자리 없음(조건으로 정해지는 자리는 카드로 · 개발팀은 누구나)"))
+        return 0
+    if argv[:1] == ["--set"] and len(argv) > 3:
+        return cmd_set(doc, argv[1], argv[2], argv[3])
+    if argv[:1] in (["--table"], ["--check"]):
+        got = playbook_table()
+        if not got:
+            print("못 잼 — 플레이북 4장 자리 표 머리를 못 찾음")
+            return 2
+        lines, i, j = got
+        want = table(doc)
+        if argv[0] == "--check":
+            same = lines[i:j] == want
+            print("같음" if same else "다름 — python3 tools/seat.py --table 로 다시 뽑으십시오")
+            return 0 if same else 1
+        lines[i:j] = want
+        open(PLAYBOOK, "w", encoding="utf-8").write("\n".join(lines))
+        print("뽑음 — 플레이북 4장 자리 표 %d줄" % (len(want) - 2))
+        return 0
+    if argv:
+        print(__doc__.split("\n\n")[2])
+        return 2
+    for s in doc["자리"]:
+        print("%s — %s" % (s["자리"], s.get("조건") or " · ".join(s.get("세션") or []) or "지금 세션 없음"))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

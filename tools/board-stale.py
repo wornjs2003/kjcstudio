@@ -228,7 +228,7 @@ def main(argv):
         repro = {h for h, _ in REPRO.findall(memo)}
         for x in _lines(memo):
             m = JAM.search(x)
-            if not m:
+            if not m or re.search(r"검수 통과|확인\(", x[:m.start()]):   # 통과 · 대조 줄 안에 인용된 걸림은 안 셈(qa 시뮬 12-10)
                 continue
             if first_jam or x.strip() in jam_base or m.group(1) in repro:
                 continue
