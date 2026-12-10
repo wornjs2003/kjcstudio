@@ -434,6 +434,9 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
                 # (주식페이지_개발 지적). 안 끝난 하위가 있으면 되묻는다.
                 sys.exit("하위 항목 %d개가 안 끝났는데 열을 %s 으로? 하위 닫기는 --done \"<하위 일부>\" · 정말 옮기려면 --force"
                          % (len(left), column))
+        if column == "doing" and t.get("column") != "doing" and not t.get("work") and not work \
+                and NO_WORK_LINE not in (t.get("memo") or ""):
+            need_work(None, "진행으로 옮기는 카드(--doing)")   # 업무 칸이 비면 그 업무 룰이 안 실린다(판 30-4 6장 · qa 12-09 진행 여덟 중 하나)
         if assign is not None:
             new_label = assign.strip() or label_of(session_name())
             if not new_label:
