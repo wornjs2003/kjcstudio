@@ -45,6 +45,7 @@
 **칸을 못 찾으면 종료 2** — 맨 위로 대신 찍지 않는다. 찍은 칸은 보기 페이지 `<meta name="kjc-shot-at">` 에 남긴다(CLAUDE.md 「그림은 부르신 자리가 다 보이게 찍는다」).
 """
 import base64
+import glob
 import importlib.util
 import json
 import math
@@ -186,20 +187,47 @@ def arg(argv, name, default=None):
     return argv[argv.index(name) + 1] if name in argv and argv.index(name) + 1 < len(argv) else default
 
 
-SMALL_EDGE = 1568     # 읽기용 사본의 긴 쪽 픽셀 — 그림을 읽는 쪽이 이보다 크게 받아도 줄여 보므로 기록만 커진다
+SMALL_EDGE = 1568     # 읽기용 사본 한 장의 가장 긴 쪽 픽셀 — 그림을 읽는 쪽이 이보다 크게 받아도 줄여 보므로 기록만 커진다
+SMALL_PHONE_W = 780   # 좁은 폭 사본의 폭 — 긴 쪽 하나로 줄이면 세로로 긴 폰 그림의 폭이 무너진다(183 폭)
 
 
-def small(out):
-    """찍은 그림 옆에 읽기용 작은 사본(<이름>-작게.jpg)을 만든다 · 세션이 그림을 볼 때는 이것을 읽는다(기록 · 문맥이 덜 참).
-    재권님께 드리는 보기 주소는 원본 그대로다. 못 만들면 「못 만듦」 한 줄만(찍기는 성공)."""
-    dst = os.path.splitext(out)[0] + "-작게.jpg"
+def _sips(*a):
+    r = subprocess.run(["sips"] + [str(x) for x in a], capture_output=True, timeout=60)
+    if r.returncode != 0:
+        raise OSError(r.stderr.decode("utf-8", "replace")[:120])
+
+
+def small(out, phone=False):
+    """찍은 그림 옆에 읽기용 작은 사본(<이름>-작게.jpg · 세로가 길면 -작게-1.jpg …)을 만든다.
+    폭을 먼저 정하고(넓은 폭 SMALL_EDGE · 좁은 폭 SMALL_PHONE_W) 세로가 SMALL_EDGE 를 넘으면 잘라 여러 장으로 낸다.
+    세션이 그림을 볼 때는 이것을 읽는다 · 재권님께 드리는 보기 주소는 원본 그대로다. 못 만들면 「못 만듦」 한 줄만."""
+    stem = os.path.splitext(out)[0] + "-작게"
     try:
-        r = subprocess.run(["sips", "-Z", str(SMALL_EDGE), "-s", "format", "jpeg", "-s", "formatOptions", "80", out, "--out", dst],
-                           capture_output=True, timeout=30)
-        if r.returncode != 0 or not os.path.exists(dst):
-            raise OSError(r.stderr.decode("utf-8", "replace")[:120])
-        print("읽기용: %s · %d KB (원본 %d KB) ← 세션이 그림을 볼 때는 이 파일을 읽습니다"
-              % (dst, os.path.getsize(dst) // 1024, os.path.getsize(out) // 1024))
+        w, h = png_size(out)
+        tw = min(w, SMALL_PHONE_W if phone else SMALL_EDGE)
+        th = int(round(h * tw / float(w)))
+        tmp = stem + "-tmp.png"
+        _sips("--resampleWidth", tw, out, "--out", tmp)
+        n = max(1, -(-th // SMALL_EDGE))
+        for old in [stem + ".jpg"] + glob.glob(glob.escape(stem) + "-[0-9]*.jpg"):
+            if os.path.exists(old):
+                os.remove(old)   # 같은 이름으로 다시 찍으면 앞 사본 조각이 섞이지 않게
+        dsts = []
+        for i in range(n):
+            ch = min(SMALL_EDGE, th - i * SMALL_EDGE)
+            y = i * SMALL_EDGE
+            if y + ch >= th and n > 1:
+                y -= 1           # sips 는 아래 끝에 닿는 자르기를 무시해 통째로 낸다 — 한 줄 위에서 자른다
+            dst = stem + (".jpg" if n == 1 else "-%d.jpg" % (i + 1))
+            _sips("-c", ch, tw, "--cropOffset", y, 0, "-s", "format", "jpeg",
+                  "-s", "formatOptions", 80, tmp, "--out", dst)
+            dsts.append(dst)
+        os.remove(tmp)
+        kb = sum(os.path.getsize(d) for d in dsts) // 1024
+        more = (" 외 %d장(-작게-1 … -%d)" % (n - 1, n)) if n > 1 else ""
+        print("읽기용: %s%s · %d × %d · %d KB (원본 %d KB) ← 세션이 그림을 볼 때는 이 파일을 읽습니다"
+              % (dsts[0], more, tw, th, kb, os.path.getsize(out) // 1024))
+        print("  작은 칸 글자까지 봐야 하면 --at <칸> 으로 그 칸만 찍습니다")
     except Exception as e:
         print("읽기용 사본 못 만듦 — %s · 원본을 읽으면 기록이 커집니다" % type(e).__name__)
 
@@ -328,7 +356,7 @@ def main(argv):
                   % (os.path.basename(before[0]), before[1][0], before[1][1], now[0], now[1]))
             print("  폭을 바꿨으면 재권님께 먼저 말씀드립니다. 긴 페이지는 --full 이 폭을 안 바꿉니다(「찍는 창 크기도 창 크기다」).")
         viewer(out, "--tall" in argv or full, phone, url, at)
-        small(out)
+        small(out, phone)
         return 0
     except urllib.error.URLError:
         print("✗ 못 찍음 — 서버가 없다")
