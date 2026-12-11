@@ -1956,6 +1956,10 @@ def reader_upstream():
     return None if marketdb.writable() else upstream_base()
 
 
+#: 시황분석 탭이 읽는 자동 받기 파일(company-setup/data/<이름>-live.json) — 받는 도구가 개발 폴더에 쓰고, 읽기 전용 서버는 8765 에 넘겨 같은 한 벌을 낸다
+LIVE_FILE_RE = re.compile(r"^/company-setup/data/[A-Za-z0-9_-]+-live\.json$")
+
+
 def board_upstream_base():
     """보드를 넘길 상류."""
     return _resolve_upstream(BOARD_UPSTREAM_RAW)
@@ -9056,6 +9060,9 @@ class Handler(SimpleHTTPRequestHandler):
         super().do_HEAD()
 
     def do_GET(self):
+        if LIVE_FILE_RE.match(urllib.parse.urlparse(self.path or "").path) and reader_upstream():
+            self._relay_upstream("시황 값 파일은 8765 자리 한 벌만 냅니다", "market-live")
+            return
         if (self.path or "").startswith("/api/kis/"):
             _mark_ui_call(self.path)   # 양보 + **어느 종목인지** 적는다
             # ⓒ 스레드는 요청마다 새로 서지만 표시는 매번 덮어써 둔다
