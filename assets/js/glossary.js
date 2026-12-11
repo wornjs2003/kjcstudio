@@ -18,7 +18,7 @@ const SKIP = new Set(['CODE', 'PRE', 'A', 'SCRIPT', 'STYLE', 'H1', 'H2', 'H3', '
 const JOSA = '에이가은는을를의도로와과만다든';   // 낱말 뒤에 붙어도 같은 낱말로 치는 조사
 
 /* 설명 풍선이 뜨는 때 — 한 곳 (CLAUDE.md 「설명 풍선은 그 단추 · 종목 · 낱말 위에 마우스를 1초 올려 두면 뜬다」 · 2026-11-07 재권님 「1초이상」).
-   다른 풍선 코드(holdings/js/components/company-tip.js 등)는 이것을 import 해 쓴다 — 화면 코드에 숫자를 두지 않는다 */
+   다른 풍선 코드(assets/js/company-tip.js 등)는 이것을 import 해 쓴다 — 화면 코드에 숫자를 두지 않는다 */
 export const HOVER_DELAY_MS = 1000;   // 마우스를 올려 두고 이만큼 머무르면 뜬다 — 그 전에 벗어나면 안 뜬다
 export const LONG_MS = 450;           // 터치 — 이만큼 길게 누르면 뜬다(회사 풍선 company-tip.js 에서 옮긴 값 그대로) · 짧게 누르기는 그 자리 본래 일
 const ANCHOR = '[data-term],[data-tip],[data-tip-ref]';   // 풍선을 다는 자리 — 용어(data-term) · 그 자리 설명 글(data-tip · data-tip-ref)

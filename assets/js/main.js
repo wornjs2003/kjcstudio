@@ -217,4 +217,9 @@
   } else {
     init();
   }
+
+  /* 회사 설명 풍선 — 종목 이름(data-co)이 있는 모든 화면에 여기서 한 번 건다(화면 룰 「설명 풍선」 5번 · 켜는 부름은 이 한 곳) */
+  import("/assets/js/company-tip.js")
+    .then((m) => m.mountCompanyTip())
+    .catch((e) => console.warn("회사 설명 풍선을 못 걸었습니다", e));
 })();
