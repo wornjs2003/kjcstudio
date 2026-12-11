@@ -146,7 +146,7 @@ export function mountStockView(root, stock, { onBack, view } = {}) {
     paintIcon($('#kh-ic'), stock);
     setText('#kh-name', stock.name);
     const nm = $('#kh-name');
-    if (nm) nm.dataset.co = stock.code;          // 종목 풍선(company-tip.js · 홈이 건다)
+    if (nm) nm.dataset.co = stock.code;          // 종목 풍선(assets/js/company-tip.js · 공용 메뉴 코드가 건다)
     setText('#kh-code', stock.code);
 
     const price = $('#kh-price');
