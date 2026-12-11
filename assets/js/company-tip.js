@@ -88,7 +88,7 @@ function place() {
 
 async function show(el) {
   const code = el.dataset.co;
-  if (!/^\d{6}$/.test(code || '')) return;
+  if (!/^(?:[0-9A-Z]{6}|Q\d{6})$/.test(code || '')) return;   // 종목 코드 꼴 — 영문 섞인 6자리 · ETN(Q+6자리)도(서버 회사 개요 주소와 같은 꼴)
   hide();
   anchor = el;
   tip = document.createElement('div');
