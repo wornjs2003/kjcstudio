@@ -91,22 +91,7 @@ body {
 .kh-main { padding: var(--space-4) var(--grid-inset); min-width: 0; }   /* 좌우는 theme.css --grid-inset */
 
 /* ── 탭 (홈·종목 공용) ─────────────────────── */
-.kh-tabs { display: flex; align-items: center; gap: var(--space-1); }
-.kh-tab {
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-2);
-  font-size: var(--fs-3);
-  color: var(--btn-text-ink);
-  cursor: pointer;
-  background: var(--btn-text-bg);
-  border: 0;
-  font-family: inherit;
-}
-.kh-tab.is-active {   /* 고른 탭은 바탕 없이 굵은 글자 — 공용 부품 탭(ui-tab)과 같게 */
-  background: none;
-  color: var(--text-primary);
-  font-weight: 700;
-}
+.kh-tabs { display: flex; align-items: center; gap: var(--space-1); }   /* 탭 모양은 공용 부품 ui-tab(assets/css/parts.css) */
 
 /* ── 아직 연결하지 않은 자리 ─────────────────
    예시 데이터를 채우는 대신 무엇이 비어 있는지 적어 둔다. */
