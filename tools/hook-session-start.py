@@ -152,7 +152,7 @@ def my_seat(root, text):
     if not name or head is None or not rows:
         print("[자리] 못 잼 — 플레이북 4장 「자리」 표에서 이 세션 줄을 못 찾음(세션 %s) · `git show main:%s` 4장을 여십시오" % (name or "이름 못 얻음", PLAYBOOK))
         return
-    print("[자리 · %s] 플레이북 4장 「자리」 표의 이 세션 줄 — 자리 밖 일은 되묻는다(루트 「내 레인 밖의 일을 시키시면 — 하지 않고 되묻는다」)" % name)
+    print("[자리 · %s] 플레이북 4장 「자리」 표의 이 세션 줄 — 자리 밖 일은 되묻는다(룰북 착수 「내 레인 밖의 일을 시키시면 — 하지 않고 되묻는다」)" % name)
     print(head)
     print("\n".join(rows))
 

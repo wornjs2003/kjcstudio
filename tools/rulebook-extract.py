@@ -325,6 +325,14 @@ def order_cards(lines):
     """「일 종류별 순서 카드」 절의 첫 표 「카드(스킬)」 칸에서 백틱 스킬 이름을 읽어 그 SKILL.md 를 [{n, skill, name, description, when, body}] 로.
     카드 이름을 도구에 박지 않는다 — 카드가 늘면 그 표에 한 줄. 못 읽은 카드는 body 없이 why."""
     body = section(lines, CARD_SECTION)
+    if body is None:                                         # 루트에 없으면 룰북에서 — 몸이 룰북 같은 제목 절로 옮겨 감
+        book = os.path.join(ROOT, ".claude", "playbook")
+        for name in sorted(os.listdir(book)) if os.path.isdir(book) else []:
+            if name.endswith(".md"):
+                with open(os.path.join(book, name), encoding="utf-8") as f:
+                    body = section(f.read().splitlines(), CARD_SECTION)
+                if body is not None:
+                    break
     if body is None:
         return None, "룰 문서에 순서 카드 절이 없음"
     out = []
