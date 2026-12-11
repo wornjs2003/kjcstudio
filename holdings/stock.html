@@ -20,6 +20,7 @@
   <link rel="stylesheet" href="./css/stock.css" />
   <link rel="stylesheet" href="./css/flow-foot.css" />
   <link rel="stylesheet" href="./css/depth.css" />
+  <link rel="stylesheet" href="../assets/css/parts.css" />   <!-- 공용 부품 — 구역 CSS 뒤에 걸어 부품 모양이 이긴다 -->
 </head>
 <body data-nav="holdings" data-site-root="../">
 
@@ -28,7 +29,7 @@
 <div class="kh-app">
   <main class="kh-main">
     <!-- 종목 헤더 -->
-    <header class="kh-card kh-head">
+    <header class="ui-card kh-card kh-head">
       <div class="kh-head-top">
         <a href="./index.html" class="kh-chip-btn" style="margin-right:2px">← 목록</a>
         <span class="kh-ic" id="kh-ic"></span>
@@ -57,11 +58,11 @@
       </div>
 
       <div class="kh-tabs">
-        <button class="kh-tab is-active">차트 · 호가</button>
-        <button class="kh-tab">종목정보</button>
-        <button class="kh-tab">뉴스 · 공시</button>
-        <button class="kh-tab">거래현황</button>
-        <button class="kh-tab">내 메모</button>
+        <button class="ui-tab kh-tab is-active">차트 · 호가</button>
+        <button class="ui-tab kh-tab">종목정보</button>
+        <button class="ui-tab kh-tab">뉴스 · 공시</button>
+        <button class="ui-tab kh-tab">거래현황</button>
+        <button class="ui-tab kh-tab">내 메모</button>
         <span class="kh-edit">⚙ 패널 편집</span>
       </div>
     </header>
