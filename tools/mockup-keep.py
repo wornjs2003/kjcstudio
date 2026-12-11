@@ -57,7 +57,7 @@ def find_card(key):
     """(카드, 카드 도구 모듈) — 제목에 key 가 든 카드가 꼭 하나여야 · 아니면 종료."""
     bc = _board()
     doc = bc.read()[0]
-    hits = [t for t in bc.tasks(doc) if key in (t.get("text") or "")]
+    hits = [t for t in bc.tasks(doc) if bc.card_hit(t, key)]
     if len(hits) != 1:
         sys.exit("카드 %d개 걸림 — 더 좁혀서: %s" % (len(hits), key))
     return hits[0], bc
