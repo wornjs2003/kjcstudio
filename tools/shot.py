@@ -20,6 +20,7 @@
     python3 tools/shot.py <주소> <저장할 png> --webgl               3D · 지구본처럼 WebGL 로 그리는 화면
     python3 tools/shot.py <주소> <저장할 png> --wait 8              다 그려지기를 더 기다린다(초 · 기본 3)
     python3 tools/shot.py <주소> <저장할 png> --at "#dt-box"        그 칸으로 내려가 찍는다(창 크기는 그대로 · 못 찾으면 종료 2)
+    python3 tools/shot.py <주소> <저장할 png> --mark "#dt-box" "칸 높이"   그 칸에 테두리 · 이름표를 그려 찍는다(고친 자리 표시 · 여러 번 · 못 찾으면 종료 2)
     python3 tools/shot.py --size                                    지금 기준 크기만 보기
 
 **찍으면 그림 옆에 `<이름>-보기.html` 을 함께 만든다** — 재권님께는 그 주소를 드린다(그림 그대로는 배율만큼 크게 보인다 ·
@@ -255,6 +256,16 @@ def small(out, phone=False):
         print("읽기용 사본 못 만듦 — %s · 원본을 읽으면 기록이 커집니다" % type(e).__name__)
 
 
+def marks(argv):
+    """--mark "<선택자>" "<이름표>" 짝 목록 — 여러 번 줄 수 있다 · 이름표가 빠지면 「고친 자리」."""
+    out = []
+    for i, a in enumerate(argv):
+        if a == "--mark" and i + 1 < len(argv):
+            tag = argv[i + 2] if i + 2 < len(argv) and not argv[i + 2].startswith("--") else "고친 자리"
+            out.append((argv[i + 1], tag))
+    return out
+
+
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
         print(__doc__)
@@ -359,6 +370,18 @@ def main(argv):
             time.sleep(0.5)
             if got > size[1]:
                 print("알림: 칸(%dpx)이 창(%dpx)보다 커서 칸 머리부터 창 한 장만 찍었다 — 칸 전체가 필요하면 --tall" % (got, size[1]))
+        for sel, tag in marks(argv):
+            # 고친 자리 표시 — 그 칸에 테두리 · 짧은 이름표(「그림으로 드릴 때는 고친 자리를 그림 위에 표시한다」) · 빨강은 미정 표시라 강조 색(--accent)
+            got = js("(()=>{let e;try{e=document.querySelector(%s)}catch(x){return 'bad'}if(!e)return null;const r=e.getBoundingClientRect();"
+                     "const c=getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()||'#3182f6';"
+                     "const b=document.createElement('div');b.style.cssText='position:absolute;pointer-events:none;z-index:2147483647;box-sizing:border-box;'"
+                     "+'border:3px solid '+c+';border-radius:6px;left:'+Math.max(0,r.left+scrollX-4)+'px;top:'+Math.max(0,r.top+scrollY-4)+'px;width:'+(r.width+8)+'px;height:'+(r.height+8)+'px';"
+                     "const t=document.createElement('div');t.textContent=%s;t.style.cssText='position:absolute;left:-3px;top:'+(r.top<30?'100%%':'-26px')+';padding:2px 8px;border-radius:4px;'"
+                     "+'font:600 13px sans-serif;color:#fff;white-space:nowrap;background:'+c;b.appendChild(t);document.body.appendChild(b);return 1})()"
+                     % (json.dumps(sel), json.dumps(tag)))
+            if got != 1:
+                print("✗ 못 찍음 — 고친 자리 칸을 못 찾았다(--mark %s) · 표시 없이 대신 찍지 않는다" % sel)
+                return 2
         shot = {"format": "png"}
         h = size[1]
         if full:
