@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# 어디서: 개발 폴더 판 — 세션이 tools/ 로 불러도 도구 전 훅이 개발 폴더 판으로 부름(tools/tool_main.py)
 """보드 카드 — 「일은 보드에서 시작한다」(2026-10-01 지시) 의 손발.
 
     python3 tools/board-card.py "<카드 제목 일부>" "<붙일 줄>" [--sub "<하위>"] [--done "<하위 일부>"]
@@ -462,7 +463,7 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
     moved = {}
 
     def change(doc):
-        hits = [t for t in tasks(doc) if key in t.get("text", "")]
+        hits = [t for t in tasks(doc) if card_hit(t, key)]
         if len(hits) != 1:
             sys.exit("카드 %d개 걸림 — 더 좁혀서: %s" % (len(hits), key))
         t = hits[0]
@@ -627,7 +628,7 @@ def last_commit_blocks(memo, line):
     """「마지막 커밋 <해시>」 줄이 있는 해시의 통과 줄이 덜 찼으면(전체 N 중 M 채움 · M<N 또는 못 잼 1 이상) 걸림 줄을 낸다.
     새 줄이 통과 줄이면 그 줄만 · 새 줄이 「마지막 커밋」 줄이면 그 해시의 앞 통과 줄을 다시 센다(룰북 디자인일흐름 「검수 보완」 7번).
     중간 커밋(마지막 커밋 줄 없음)은 덜 참만으로 걸지 않는다. 이미 같은 해시 걸림 줄이 그 뒤에 있으면 다시 안 적는다."""
-    lasts = set(LAST_COMMIT.findall(memo))
+    lasts = set(LAST_COMMIT.findall(memo + "\n" + line))   # 새 줄이 「마지막 커밋」 줄이어도 센다
     if not lasts:
         return []
     same = lambda a, b: a.startswith(b) or b.startswith(a)
@@ -724,6 +725,10 @@ def cmd_new(text, line, todo, work=None):
         branch_two({"memo": line or ""})        # 새 카드를 곧장 진행으로 만들 때도 갈림 ②(qa 시뮬 — --new 길이 셈을 안 탔음)
 
     def change(doc):
+        same = [t for t in tasks(doc) if t.get("text") == rest and t.get("column") != "done"]
+        if same and not FORCE:         # 제목이 글자까지 같은 열린 카드가 있으면 안 만든다 — 두 장이면 제목으로 못 고름(구멍 26)
+            sys.exit("같은 제목의 열린 카드가 있습니다 — 그 카드를 쓰십시오: %s(번호 %s · %s · %s) · 정말 따로면 제목을 바꾸거나 --force"
+                     % (rest, same[0].get("id"), same[0].get("who"), same[0].get("column")))
         ms = int(time.time() * 1000)
         tasks(doc).append({"id": "t%dr" % ms, "text": rest, "column": "todo" if todo else "doing",
                            "subs": [], "links": [], "due": "", "priority": "normal", "createdAt": ms,
@@ -939,8 +944,8 @@ def cmd_commit(dry):
 # 마지막 「커밋 …」 줄 뒤에 이 꼴이 아닌 메모(「남은 것: …」)가 붙었으면 일이 이어지는 카드다 — 쓸지 않는다
 # (qa 12-03 시뮬 — 쓸기 148 중 넷이 그 꼴 · board-stale (ㄷ) 과 같은 거르기) · qa 시뮬 맞음 줄은 룰 · 도구 직행 카드의 검수 줄(「검수해」 정의 표 셋째 줄)
 REVIEW_TAIL = re.compile(r"검수 (통과|걸림)|확인\(작업우선순위\)|열 \w+ → \w+|^\s*(\d{1,2}:\d{2}\s+)?답:|qa (다시 )?시뮬[^\n]*맞음")
-PASS_LINE = re.compile(r"검수 통과|qa (다시 )?시뮬[^\n]*맞음")
-FAIL_LINE = re.compile(r"검수 걸림")
+SWEEP_PASS = re.compile(r"검수 통과|qa (다시 )?시뮬[^\n]*맞음")
+SWEEP_FAIL = re.compile(r"검수 걸림")
 
 
 def own_commits(memo):
@@ -990,8 +995,8 @@ def cmd_sweep(dry):
                 continue
             if not all(REVIEW_TAIL.search(x) for x in tail):
                 continue
-            verdict = [x for x in tail if PASS_LINE.search(x) or FAIL_LINE.search(x)]
-            if not verdict or not PASS_LINE.search(verdict[-1]):
+            verdict = [x for x in tail if SWEEP_PASS.search(x) or SWEEP_FAIL.search(x)]
+            if not verdict or not SWEEP_PASS.search(verdict[-1]):
                 continue
             if not all(has(h, "main") for h in own):
                 continue
@@ -1110,6 +1115,11 @@ def pointed(line):
     return any(any(n in t for t in titles) for n in names)
 
 
+
+def card_hit(t, key):
+    """카드 고르기 셈 한 곳 — 카드 번호(t…r)와 같거나 제목에 key 가 들면 맞음(제목이 글자까지 같은 카드 둘을 번호로 가름 · 구멍 26)."""
+    return key == t.get("id") or key in t.get("text", "")
+
 def design_parent(doc, t):
     """디자인 일(만드는 카드)이면 그 카드가 가리키는 그림 카드를, 아니면 None.
     디자인 일 = 메모 첫 줄이 「그림 카드」 낱말과 업무 칸 「디자인」 인 끝나지 않은 다른 카드의 제목(담당 대괄호 뺀 앞 20자 · 6자 이상)을 담은 카드 — 업무 칸으로 가르지 않는다
@@ -1120,13 +1130,16 @@ def design_parent(doc, t):
     first = lines[0]
     if "그림 카드" not in first:
         return None                    # 첫 줄이 「그림 카드 「<제목>」 …」 꼴일 때만(낱말만 겹친 첫 줄이 맞던 것 — qa 시뮬 12-10)
+    done = None
     for o in tasks(doc):
-        if o is t or o.get("work") != "디자인" or o.get("column") == "done":
-            continue                   # 끝난 그림 카드는 안 셈(같은 앞 글자의 옛 그림이 맞던 것)
+        if o is t or o.get("work") != "디자인":
+            continue
         key = re.sub(r"^(\[[^\]]+\]\s*)+", "", o.get("text") or "")[:20]
         if len(key) >= 6 and key in first:
-            return o
-    return None
+            if o.get("column") != "done":
+                return o               # 열린 그림 카드가 먼저(같은 앞 글자의 옛 그림이 맞던 것 — qa 시뮬 12-10)
+            done = done or o           # 「응」 뒤 닫힌 그림 카드도 가리킴으로 셈(작업우선순위 12-11 — 단추 값 카드가 「디자인 일 아님」 으로 나옴)
+    return done
 
 
 KNOWN_FLAGS = {"--force", "--label", "--help", "--mine", "--gate", "--measuring-list", "--commit", "--merged", "--sweep", "--dry", "--new",
@@ -1215,7 +1228,7 @@ def main(argv):
     if len(argv) >= 2 and argv[1] == "--show":
         # 카드 한 장 읽기 — 제목 · 담당 · 열 · 업무 칸 · 메모 · 하위(qa 재생 12-09 · 안 하던 세션이 카드 메모를 읽을 길이 없어 멈춤)
         doc, _ = read()
-        hits = [t for t in tasks(doc) if argv[0] in t.get("text", "")]
+        hits = [t for t in tasks(doc) if card_hit(t, argv[0])]
         if len(hits) != 1:
             sys.exit("카드 %d개 걸림 — 더 좁혀서: %s" % (len(hits), argv[0]))
         t = hits[0]
@@ -1227,7 +1240,7 @@ def main(argv):
     if len(argv) >= 2 and argv[1] == "--design":
         # 이 카드가 디자인 일인가 — 셈 한 곳(룰북 디자인일흐름 「검수 보완」 2번 · 창구 기계 검사도 이것을 부른다)
         doc, _ = read()
-        hits = [t for t in tasks(doc) if argv[0] in t.get("text", "")]
+        hits = [t for t in tasks(doc) if card_hit(t, argv[0])]
         if len(hits) != 1:
             sys.exit("카드 %d개 걸림 — 더 좁혀서: %s" % (len(hits), argv[0]))
         pic = design_parent(doc, hits[0])
@@ -1385,7 +1398,7 @@ WAYS = {"1": "그림 듦 — 갈림 ① 예", "2": "그림 없음 — 갈림 ①
 def cmd_way(key, way):
     """업무 종류 칸(way) — 1 · 2 · 3 (2026-12-10 재권님 「만들어」 · 룰북 일하는방식 「업무 종류 셋」)."""
     def change(doc):
-        hits = [t for t in tasks(doc) if key in t.get("text", "")]
+        hits = [t for t in tasks(doc) if card_hit(t, key)]
         if len(hits) != 1:
             sys.exit("카드 %d개 걸림 — 더 좁혀서: %s" % (len(hits), key))
         t = hits[0]
@@ -1415,7 +1428,7 @@ def cmd_today(key):
 
     def change(doc):
         ts = tasks(doc)
-        hits = [t for t in ts if key in t.get("text", "")]
+        hits = [t for t in ts if card_hit(t, key)]
         if len(hits) != 1:
             sys.exit("카드 %d개 걸림 — 더 좁혀서: %s" % (len(hits), key))
         t = hits[0]
@@ -2165,7 +2178,7 @@ def sub_count_check(key, line):
         doc, _ = read()
     except Unseen:
         return                                   # 못 보면 막지 않는다
-    hits = [t for t in tasks(doc) if key in t.get("text", "")]
+    hits = [t for t in tasks(doc) if card_hit(t, key)]
     if len(hits) != 1 or not hits[0].get("subs"):
         return
     subs = hits[0]["subs"]
