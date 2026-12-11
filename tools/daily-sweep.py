@@ -63,7 +63,7 @@ def stale_dirty():
         if d.startswith(("/private/", "/tmp/")) or not os.path.isdir(d):
             continue
         try:
-            st = subprocess.run(["git", "status", "--porcelain"], cwd=d, capture_output=True, text=True, timeout=30).stdout
+            st = subprocess.run(["git", "-c", "core.quotepath=false", "status", "--porcelain"], cwd=d, capture_output=True, text=True, timeout=30).stdout
         except (OSError, subprocess.SubprocessError):
             out.append("%s 못 셈" % os.path.basename(d))
             continue
