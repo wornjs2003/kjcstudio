@@ -63,7 +63,7 @@ def norm(line):
 
 
 def core_lines():
-    """루트 「<!-- 핵심 줄: <파일> -->」 덩어리 줄 — 원본 파일에 글자 그대로 있어야 하는 자리(12-11 루트에서 다 닫힘 · 그 대조 검사는 걷음 — 다시 생기면 이 거름이 받음)라 지우지 않는다."""
+    """루트 「<!-- 핵심 줄: <파일> -->」 덩어리 줄 — 원본 파일에 글자 그대로 있어야 하는 자리(루트에서 다 닫혀 그 대조 검사는 걷음 — 다시 생기면 이 거름이 받음)라 지우지 않는다."""
     out, src = set(), None
     for l in open(os.path.join(ROOT, "CLAUDE.md"), encoding="utf-8").read().splitlines():
         m = re.match(r"<!-- 핵심 줄: (\S+) ", l)   # 표지 꼴은 규칙 검사 _CORE 와 같게
@@ -119,7 +119,7 @@ def main(argv):
             if f not in text:
                 text[f] = open(os.path.join(ROOT, f), encoding="utf-8").read().split("\n")
             if (f, text[f][i]) in core:
-                continue                         # 루트 핵심 줄 덩어리의 원본 — 지우지 않는다(12-11 덩어리 다 닫힘)
+                continue                         # 루트 핵심 줄 덩어리의 원본 — 지우지 않는다(덩어리는 다 닫혔으나 다시 생기면 원본을 지키게)
             if rank(f) > top and f.startswith(STRIP_DIRS):   # 같은 칸끼리(룰북 ↔ 룰북)는 어느 쪽을 지울지 사람이 가름 — 세기만
                 drop.setdefault(f, set()).add(i)
                 keeper.setdefault(f, {})[i] = keep
