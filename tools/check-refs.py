@@ -143,6 +143,26 @@ def _read(p):
         return None
 
 
+DUP_MIN = 30    # 겹침으로 셀 가장 짧은 줄(공백 접음) — 짧은 줄은 「무엇이 검사하나」 같은 머리 글이 흔히 같다
+
+
+def root_dup_lines():
+    """루트 설명서와 룰북(.claude/playbook)에 글 그대로 같은 줄 [(룰북 파일, 줄)] — 표 · 제목 · 이름표 줄은 뺌 · 루트를 못 읽으면 None."""
+    norm = lambda s: re.sub(r"\s+", " ", s.strip())
+    skip = lambda s: s.startswith(("|", "#", "```")) or "**이름표**" in s
+    try:
+        root = {norm(l) for l in open("CLAUDE.md", encoding="utf-8") if len(norm(l)) >= DUP_MIN and not skip(norm(l))}
+    except OSError:
+        return None
+    out = []
+    for f in sorted(glob.glob(".claude/playbook/*.md")):
+        for l in open(f, encoding="utf-8"):
+            n = norm(l)
+            if len(n) >= DUP_MIN and not skip(n) and n in root:
+                out.append((f, n))
+    return out
+
+
 def main():
     docs = targets()
     secs, texts = load_sections(docs)
@@ -241,6 +261,10 @@ def main():
     print("  파이썬 깨짐 %d(알림) · 가리킴 %d · 파일 %d" % (len(py_bad), py_refs, len(py_texts)))
     print("  룰 책 원천 깨짐 %d(알림) · 가리킴 %d" % (len(book_bad), book_refs))
     print("  옮겨짐 %d(알림)" % len(moved))
+    dup = root_dup_lines()
+    print("  루트와 룰북에 같은 줄 %s(알림 · 30자 넘는 줄 · 룰 한 벌 — 룰북 쪽을 「루트 「<이름표>」 그대로」 로)" % ("못 잼" if dup is None else len(dup)))
+    for f, ln in (dup or [])[:5]:
+        print("    %s — %s" % (f, ln[:60]))
     print("  이름표 깨짐 %s · 파이썬 쪽 %s(알림) · 「룰 「…」」 %s · 색인 맞음 %s"
           % ((len(tag_bad), len(tag_note), tag_refs, tag_hit) if index is not None else (na, na, na, na)))
     if bad or tag_bad:
