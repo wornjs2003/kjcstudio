@@ -104,6 +104,27 @@
   --motion-short:  0.15s;   /* 누름 · 마우스 올림 반응 */
   --motion-normal: 0.25s;   /* 열기 · 접기 · 칸 나타남 · 옮겨 감 */
 
+  /* ── 글자 크기 다섯 · 간격 일곱 · 모서리 다섯 — 네 구역 공통 단계 ── */
+  --fs-1: 11px;
+  --fs-2: 12.5px;
+  --fs-3: 14px;
+  --fs-4: 16px;
+  --fs-5: 22px;
+
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 8px;
+  --space-4: 12px;
+  --space-5: 16px;
+  --space-6: 24px;
+  --space-7: 32px;
+
+  --radius-sm:   4px;
+  --radius-md:   8px;
+  --radius-lg:   12px;
+  --radius-xl:   20px;
+  --radius-pill: 999px;   /* 끝까지 둥글게 */
+
   /* ── 단추 값 — 종류 다섯(주 · 보조 · 고른 칩과 탭 · 글자만 · 위험) × 바탕 · 글자 · 누름 + 꺼짐 한 벌
      단추 부품이 거는 이름이다. 값은 이미 있는 홀딩스 변수를 가리키고, 새 색은 위험 누름 하나다. ── */
   --btn-main-bg:      var(--kh-accent);
