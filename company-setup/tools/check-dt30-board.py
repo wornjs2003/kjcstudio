@@ -8,6 +8,10 @@
     python3 company-setup/tools/check-dt30-board.py                 8771(이 폴더 서버) · 화면이 고른 날
     python3 company-setup/tools/check-dt30-board.py --port 8767     중간서버(검수) · --day 20261208 그 날 판
     python3 company-setup/tools/check-dt30-board.py --out <폴더>    결과를 남길 곳(기본 temp/)
+    python3 company-setup/tools/check-dt30-board.py --port 8767 --limit-min 180   밤 한 번(재권님 「단타검증은 밤에 한번에」 12-11 12:3x · 「가 로 해」 13:1x)
+
+맥미니 부하 — 단추는 한 번에 하나씩 · 단추 사이 쉼(--pause-ms) · 단추마다 결과를 바로 써서 멈추거나 시간 끝을 넘겨도 간 자리까지 남긴다
+(12-11 낮 재생이 8771 처리기 96% 로 31분 넘게 돌고 멈췄을 때 몇 단추까지 갔는지 못 잼 — 결과를 끝에 한 번에 써서).
 
 돌리는 길 — 에고 브라우저(`ego-browser nodejs`)에 화면을 열고 그 안에서 잰다. 쓰기(PUT · POST)는 화면의 fetch · XHR 를 막아 저장하지 않는다
 (막은 수를 결과에 적는다 · 저장 안 한 고침은 새로고침하면 사라진다 — 12-08 화면 동작).
@@ -44,16 +48,21 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 SETTLE_MS = 800          # 화면이 이만큼 안 바뀌면 다 그린 것으로 본다(그리기 박자 · 서버 주기 아님)
 STEP_WAIT_MS = 20000     # 한 단추 뒤 기다리는 끝
-RUN_LIMIT_S = 5400      # 다 누르는 데 드는 끝(되돌릴 때마다 새로고침)
+RUN_LIMIT_MIN = 90       # 다 누르는 데 드는 끝(분 · 되돌릴 때마다 새로고침) — 밤 한 번은 --limit-min 으로 늘림
+PAUSE_MS = 1500          # 단추 사이 쉼 — 서버 · 맥미니 처리기를 쉬게(12-11 부하 · 작업우선순위 청)
 FIND_WAIT_MS = 8000      # 되돌린 화면에서 그 단추가 다시 그려지기까지(없는 단추면 이만큼 버림)
 OPEN_WAIT_MS = 90000     # 처음 판 줄이 그려지기까지(판이 커서 수십 초)
 
 JS = r"""
 const P = __ARGS__;
-const task = await taskSpace("단타 판 검증 " + new Date().toISOString().slice(11, 19));
+const task = await taskSpace(P.space);
 const page = task.page("p1");
 const out = { port: P.port, day: P.day, at: new Date().toISOString(), open: null, writesBlocked: 0, base: null, steps: [], domCheck: null };
 // 화면 열기 — 쓰기 막기 · 엿보기 · 판 줄 · (날을 주면) 그 날까지. 셈 칸을 바꾼 단추 뒤에도 이것으로 저장값 화면으로 되돌린다(저장 안 한 고침은 새로고침하면 사라짐)
+const fs = await import("node:fs/promises");
+// 단추마다 지금까지를 바로 쓴다 — 멈추거나 시간 끝을 넘겨도 간 자리가 남게(done 이 false 면 덜 감)
+const save = async () => { try { out.writesBlocked = (typeof blocked === "number" ? blocked : 0) + (await page.evaluate(() => window.__dt30blocked || 0).catch(() => 0)); } catch (e) {} await fs.writeFile(P.resultPath, JSON.stringify(out)); };
+out.done = false;
 let LS = null;   // 처음 연 때 이 브라우저 저장값(보는 달 · 펼침 등) — 단추가 바꿔 남긴 것을 되돌릴 때 씀
 const boot = async () => {
   // 같은 주소(#dt)로 다시 가면 새로고침이 안 된다 — 빈 페이지를 거쳐야 저장 안 한 고침이 사라진다
@@ -131,7 +140,9 @@ try {
   if (!n) out.open = out.open + " · 셈 칸 줄(#dt-pnl)을 못 찾음";
   const baseSet = JSON.stringify(out.base && out.base.set);
   const lim = P.max > 0 ? Math.min(n, P.max) : n;
+  await save();
   for (let i = 0; i < lim; i++) {
+    if (i) { await save(); await new Promise((r) => setTimeout(r, P.pause)); }   // 한 번에 하나 · 단추 사이 쉼
     // 조합 표 체크 칸처럼 나중에 받아 그리는 칸이 있어, 되돌린 화면에서는 그 표지가 나올 때까지 기다린다
     await page.waitForFunction((key) => !!window.__dt30find(key), KEYS[i], { timeout: P.findWait }).catch(() => null);
     const before = await page.evaluate(() => JSON.stringify(window.__dt30probe.state().set));
@@ -182,8 +193,8 @@ try {
   }
   out.writesBlocked = blocked + await page.evaluate(() => window.__dt30blocked || 0);
   out.reloads = reloads;
+  out.done = true;
 } catch (e) { if (!out.open) out.open = "못 엶 — " + String(e.message || e).slice(0, 120); }
-const fs = await import("node:fs/promises");
 await fs.writeFile(P.resultPath, JSON.stringify(out));
 console.log("RESULT-FILE:" + P.resultPath);
 await task.finish({ keep: [] });
@@ -206,32 +217,73 @@ def verdict_base(b):
                                               len(s.get("full") or []), " ".join((s.get("full") or [])[:5]))
 
 
+def close_space(name):
+    """끊긴 재생의 에고 공간을 닫는다 — 안 닫으면 그 탭이 서버를 계속 부른다(12-11 시험: 끊은 뒤 8771 처리기 85% · 닫자 0%)."""
+    js = ("const s = (await listTaskSpaces()).filter((x) => x.ownership === 'agent' && (x.name || x.title || '') === %s);"
+          "for (const x of s) { const t = await taskSpace(x.id); await t.finish({ keep: [] }); } console.log('닫음 ' + s.length);") % json.dumps(name)
+    try:
+        subprocess.run(["ego-browser", "nodejs"], input=js, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
+def summary_line(R, count, bv, bw):
+    """끝 한 줄 — 밤 한 번 감싸개가 카드에 그대로 옮긴다(통과 · 걸림 · 못 잼 · 꺼짐 · 덜 감)."""
+    if R is None:
+        return "단타 판 검증 한 줄 — 못 잼 · %s" % bw
+    head = "통과 %d · 걸림 %d · 못 잼 %d · 꺼짐 %d" % tuple(count.get(k, 0) for k in ("통과", "걸림", "못 잼", "꺼짐"))
+    return "단타 판 검증 한 줄 — 포트 %s · 날 %s · 바탕 %s · 단추 %s 중 %d 잼 · %s%s" % (
+        R.get("port"), (R.get("base") or {}).get("day") or "화면이 고른 날", bv, R.get("controls"),
+        len(R.get("steps") or []), head, " · " + R["stopped"] if R.get("stopped") else "")
+
+
 def main():
     ap = argparse.ArgumentParser(description="단타 판 검증 — 단추를 다 눌러 화면 차례를 셈 한 벌 · 서버 판과 대 본다")
     ap.add_argument("--port", type=int, default=8771)
     ap.add_argument("--day", default="")
     ap.add_argument("--out", default=os.path.join(ROOT, "temp"))
     ap.add_argument("--max", type=int, default=0, help="앞에서 몇 개만 누름(시험용 · 0 = 다)")
+    ap.add_argument("--pause-ms", type=int, default=PAUSE_MS, help="단추 사이 쉼(밀리초)")
+    ap.add_argument("--limit-min", type=int, default=RUN_LIMIT_MIN, help="다 누르는 데 드는 끝(분) — 넘으면 간 자리까지 결과로 냄")
     a = ap.parse_args()
     if os.path.splitext(a.out)[1]:   # qa 덧 — 파일 이름을 주면 폴더로 만들던 것
         print("못 잼 — --out 은 폴더입니다(받은 것: %s)" % a.out)
         return 2
+    gate = os.path.join(ROOT, "tools", "load_gate.py")   # 무거운 일 머리의 부하 셈(룰북 자리와서버 「맥미니 부하 기준」 6번)
+    if os.path.exists(gate):
+        g = subprocess.run([sys.executable, gate], capture_output=True, text=True)
+        if g.returncode == 2:
+            print("부하 넘음 — 기다림 · 안 돌림: " + g.stdout.strip()[:200])
+            print(summary_line(None, {}, "못 잼", "부하 넘음 — 안 돌림"))
+            return 2
+        if g.returncode == 1:
+            print("부하 주의 — 알리기만: " + g.stdout.strip()[:200])
     os.makedirs(a.out, exist_ok=True)
     rpath = os.path.abspath(os.path.join(a.out, ".dt30검증-%d.raw.json" % os.getpid()))
-    args = {"port": a.port, "day": a.day, "settle": SETTLE_MS, "stepWait": STEP_WAIT_MS, "openWait": OPEN_WAIT_MS, "findWait": FIND_WAIT_MS, "resultPath": rpath, "max": a.max}
+    args = {"port": a.port, "day": a.day, "settle": SETTLE_MS, "stepWait": STEP_WAIT_MS, "openWait": OPEN_WAIT_MS, "findWait": FIND_WAIT_MS, "resultPath": rpath, "max": a.max, "pause": a.pause_ms,
+            "space": "단타 판 검증 %s · %d" % (datetime.datetime.now().strftime("%H:%M:%S"), os.getpid())}
     script = JS.replace("__ARGS__", json.dumps(args))
+    tail = ""
     try:
-        p = subprocess.run(["ego-browser", "nodejs"], input=script, capture_output=True, text=True, timeout=RUN_LIMIT_S)
-    except (OSError, subprocess.TimeoutExpired) as e:
+        p = subprocess.run(["ego-browser", "nodejs"], input=script, capture_output=True, text=True, timeout=a.limit_min * 60)
+        tail = (p.stdout + p.stderr)[-800:]
+    except OSError as e:
         print("못 잼 — 에고 브라우저를 못 돌림: %s" % type(e).__name__)
+        print(summary_line(None, {}, "못 잼", "에고 브라우저를 못 돌림"))
         return 2
+    except subprocess.TimeoutExpired:
+        tail = "시간 끝 %d분을 넘김 — 간 자리까지 냄" % a.limit_min   # 단추마다 쓴 결과가 남아 있음
+        close_space(args["space"])
     try:
         with open(rpath, encoding="utf-8") as f:
             R = json.load(f)
         os.remove(rpath)
     except (OSError, ValueError):
-        print("못 잼 — 결과 파일 없음 · 에고 출력 끝:\n" + (p.stdout + p.stderr)[-800:])
+        print("못 잼 — 결과 파일 없음 · 에고 출력 끝:\n" + tail)
+        print(summary_line(None, {}, "못 잼", "결과 파일 없음(에고가 안 떠 있거나 화면을 못 엶)"))
         return 2
+    if not R.get("done"):
+        R["stopped"] = "덜 감 — 누를 것 %s 개 가운데 %d 개까지 · %s" % (R.get("controls"), len(R.get("steps") or []), tail[-120:] or "에고가 중간에 멈춤")
     bv, bw = verdict_base(R.get("base"))
     R["baseVerdict"] = {"verdict": bv, "why": bw}
     steps = R.get("steps") or []
@@ -246,7 +298,8 @@ def main():
         json.dump(R, f, ensure_ascii=False, indent=1)
     os.replace(jp + ".tmp", jp)
     lines = ["# 단타 판 검증 — %s · 포트 %s · 날 %s" % (R.get("at", "")[:16], R.get("port"), (R.get("base") or {}).get("day") or a.day or "화면이 고른 날"), "",
-             "화면 — %s · 쓰기 막음 %s 번 · 누를 것 %s 개 · 되돌린 번 %s" % (R.get("open"), R.get("writesBlocked"), R.get("controls"), R.get("reloads")), "",
+             "화면 — %s · 쓰기 막음 %s 번 · 누를 것 %s 개 · 되돌린 번 %s" % (R.get("open"), R.get("writesBlocked"), R.get("controls"), R.get("reloads"))
+             + (" · **%s**" % R["stopped"] if R.get("stopped") else ""), "",
              "**바탕(저장값) — %s** · %s" % (bv, bw), "",
              "**단추마다** — " + " · ".join("%s %d" % (k, v) for k, v in sorted(count.items())), "",
              "| 차례 | 무엇 | 이름 · 표지 | 판정 | 까닭 |", "|---|---|---|---|---|"]
@@ -279,11 +332,16 @@ def main():
         f.write("\n".join(parts) + "</body></html>\n")
     os.replace(hp + ".tmp", hp)
     print("\n".join(lines[:7]))
+    print(summary_line(R, count, bv, bw))
     print("결과 — %s" % mp)
     rel = os.path.relpath(os.path.abspath(hp), ROOT)
     if not rel.startswith(".."):
         print("결과 보기 — http://localhost:%d/%s" % (a.port, urllib.parse.quote(rel)))
     if not R.get("open", "").startswith("열림"):
+        return 2
+    if bv == "걸림" or count.get("걸림"):
+        return 1
+    if R.get("stopped"):   # 덜 감 — 다 통과로 읽지 않는다
         return 2
     if bv == "걸림" or count.get("걸림"):
         return 1
