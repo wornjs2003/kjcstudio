@@ -1349,11 +1349,31 @@ def cmd_today(key):
         print("  옛 표 거둠 — %s" % g)
 
 
+def stand_since(tt):
+    """세움이 사는 표 단 때(「YYYY-MM-DD HH:MM」) — 표가 없거나 단 날이 오늘이 아니면 빈 글(세움 없음 · 구멍 목록 4번).
+    현황판 세움 셈(기한안)과 같은 셈."""
+    since = (tt or {}).get(TODAY_KEY) or ""
+    return since if since[:10] == time.strftime("%Y-%m-%d") else ""
+
+
+def stood_questions(ts, tt):
+    """표 단 때 전에 걸려 있던 열린 물음 [(담당, 카드 제목, 물음)] — 표를 거두면 다시 올라갈 것."""
+    since = (tt or {}).get(TODAY_KEY) or ""
+    if not since:
+        return []
+    return [(who_of(x), LABELS.sub("", x.get("text", "")).strip()[:40], open_question(x.get("memo") or ""))
+            for x in ts if x is not tt and x.get("column") != "done" and open_question(x.get("memo") or "")
+            and str(x.get(ASKED_KEY) or "") < since[:16]]
+
+
 def cmd_today_off():
-    """오늘 우선 표를 거둔다 — 끝의 정의가 다 찼거나 재권님이 거두실 때(5번)."""
+    """오늘 우선 표를 거둔다 — 끝의 정의가 다 찼거나 재권님이 거두실 때(5번). 거두며 다시 올라가는 세운 물음 목록을 낸다(구멍 목록 4번)."""
     if not is_taskpriority():
         sys.exit("오늘 우선 표는 작업우선순위가 거둡니다")
     gone = []
+    doc0, _ = read()
+    ts0 = tasks(doc0)
+    up = stood_questions(ts0, today_of(ts0))
 
     def change(doc):
         for o in tasks(doc):
@@ -1364,6 +1384,10 @@ def cmd_today_off():
                 gone.append(o.get("text", "")[:50])
     apply(change)
     print("거둠 — %s" % (" · ".join(gone) if gone else "달린 표 없음"))
+    if gone:
+        print("다시 올라가는 세운 물음 %d%s" % (len(up), " — 재권님께 다시 여쭐지 그 세션이 정함:" if up else ""))
+        for who, title, q in up:
+            print("  · %s · %s — %s" % (who or "담당 없음", title, q[:60]))
 
 
 # 하위 항목의 두 칸 — 작업(만든 쪽 끝) · 검증(만든 쪽 아닌 세션이 다시 잰 끝). 표시는 하위 글 안 꼬리표라 보드 화면은 그대로 그린다.
@@ -1744,7 +1768,7 @@ def cmd_take(key):
         if holding_now(cards, me, kg):
             sys.exit("나(%s)는 지금 하는 일이 있어 쉬는 세션이 아닙니다" % me)
         tt = today_of(cards) if "today_of" in globals() else None
-        since = (tt or {}).get(TODAY_KEY) or ""
+        since = stand_since(tt)
         def live_q(x):                  # 오늘 우선 동안 세운 물음(표 단 때 전 · 물음 때 칸 없음)은 쉼을 안 막음 — 현황판 세움 셈과 같은 칸
             return bool(open_question(x.get("memo") or "")) and (not since or str(x.get(ASKED_KEY) or "") >= since[:16])
         if any(who_of(x) == me and x.get("column") != "done" and live_q(x) for x in cards):
@@ -1769,6 +1793,7 @@ def short_item(text):
 
 
 MAIN_BRANCH = "service"     # 메인 자리 가지 — 루트 「무엇이 어디에 있나」 표
+PICKED_RE = re.compile(r"\(cherry picked from commit ([0-9a-f]{7,40})\)")
 
 
 def main_moved(memo):
@@ -1778,9 +1803,11 @@ def main_moved(memo):
     try:
         if git("rev-parse", "--verify", "-q", MAIN_BRANCH).returncode:
             return "메인 옮김 못 셈 — 이 폴더에 %s 가지 없음" % MAIN_BRANCH
-        gap = git("rev-list", "--count", "%s..main" % MAIN_BRANCH).stdout.strip() or "못 셈"
         hs = list(dict.fromkeys(re.findall(r"커밋 ([0-9a-f]{7,40})", memo or "")))
-        out = [h for h in hs if git("merge-base", "--is-ancestor", h, MAIN_BRANCH).returncode]
+        # 메인은 창구가 옮겨 심어(cherry-pick -x) 해시가 바뀐다 — 조상 셈에 더해 메인 가지 본문의 원래 해시 줄로도 센다(cmd_merged 와 같은 셈 · qa 시뮬 7495a5b 걸림)
+        picked = {m[:7] for m in PICKED_RE.findall(git("log", "-n", "3000", "--format=%B", MAIN_BRANCH).stdout)}
+        gap = len([h for h in git("rev-list", "%s..main" % MAIN_BRANCH).stdout.split() if h[:7] not in picked])
+        out = [h for h in hs if h[:7] not in picked and git("merge-base", "--is-ancestor", h, MAIN_BRANCH).returncode]
     except (OSError, subprocess.SubprocessError) as e:
         return "메인 옮김 못 셈 — %s" % type(e).__name__
     return ("메인 옮김 — 이 카드 커밋 %d 중 %d 메인에 듦%s · 개발 서버에만 있는 커밋 %s(하위 줄마다는 커밋이 안 적혀 못 셈)"
