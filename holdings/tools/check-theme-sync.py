@@ -117,7 +117,18 @@ def main():
             return 2
 
     css, js = read(CSS), read(JS)
-    cssv = css_vars(css, "kh")
+    allv = {k: v.strip() for k, v in re.findall(r"(--[a-z0-9-]+)\s*:\s*([^;]+);", css)}
+
+    def resolve(v):
+        """var(--이름) 한 겹짜리 값은 가리키는 값으로 편다 — 구역 값이 공용 값을 가리켜도 대조가 안 깨지게(화면 값 묶음 1) · 못 풀면 그대로."""
+        for _ in range(5):
+            m = re.fullmatch(r"var\(\s*(--[a-z0-9-]+)\s*\)", v.strip())
+            if not m or m.group(1) not in allv:
+                return v
+            v = allv[m.group(1)]
+        return v
+
+    cssv = {k: resolve(v) for k, v in css_vars(css, "kh").items()}
     rgb_table = {k[:-4]: v for k, v in cssv.items() if k.endswith("-rgb")}
 
     problems = []
