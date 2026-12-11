@@ -276,6 +276,9 @@ def idle_line(root, bc, n, how, sid):
         try:
             env = dict(os.environ, KJC_WAKE="send")
             env.pop("KJC_HOOK_MAIN", None)
+            if os.environ.get("KJC_IDLE_LOGDIR"):     # 시험 손잡이 — 깨우기도 그 폴더 기록 · 잠금으로만 돌고 창에 안 넣음(qa 덧 09:10)
+                env["KJC_WAKE_LOGDIR"] = os.environ["KJC_IDLE_LOGDIR"]
+                env.pop("KJC_WAKE", None)
             subprocess.Popen([sys.executable, os.path.join(logs_root, "tools", "wake-sessions.py"), "--now", sid],
                              cwd=logs_root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, start_new_session=True)
