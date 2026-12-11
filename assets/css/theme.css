@@ -148,7 +148,7 @@
   --kh-text-on-fill:   #ffffff;   /* [추출] 색이 깔린 위에 얹는 글자 */
 
   /* ── 강조 (토스 블루) ─────────────────────── */
-  --kh-accent:       #3182f6;   /* [추출] */
+  --kh-accent:       var(--accent);   /* [추출] */
   --kh-accent-hover: var(--accent-hover);   /* [추출] 눌렀을 때 */
   --kh-accent-dim:   rgb(var(--kh-accent-rgb) / 10%);
 
