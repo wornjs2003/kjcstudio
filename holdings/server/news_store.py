@@ -32,8 +32,9 @@
 
 무엇이 「중요」한가는 이 파일이 정하지 않는다
 --------------------------------------------
-`data/news-alerts.json` 이 정한다. 재권님이 데일리분석 화면에서 낱말을
-넣고 빼는 자리이고, 여기는 그 파일을 읽어 판정만 한다.
+`holdings/.news-alerts.json`(git 밖 · 8765 한 곳)이 정한다. 재권님이 데일리분석 화면에서 낱말을
+넣고 빼는 자리이고, 여기는 그 파일을 읽어 판정만 한다. 읽기 전용 서버(8764 · 세션)는 읽기 · 고치기를 8765 에 넘긴다(kis_proxy).
+그 파일이 아직 없으면 옛 자리(저장소 안 `data/news-alerts.json`)를 읽고, 쓰는 서버가 뜰 때 옛 것을 옮겨 둔다(seed_alerts).
 """
 
 import io
@@ -45,6 +46,7 @@ import threading
 
 import marketdb
 import time
+from docstore import write_json_atomic
 from datetime import datetime, timezone, timedelta
 
 KST = timezone(timedelta(hours=9))
@@ -53,7 +55,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOLDINGS_DIR = os.path.dirname(HERE)
 # 자리·journal_mode·쓰기 가능 여부는 **`marketdb` 한 곳**이 정한다 (2026-10-01).
 DB_PATH = marketdb.DB_PATH
-ALERTS_PATH = os.path.join(HOLDINGS_DIR, "data", "news-alerts.json")
+ALERTS_PATH = os.path.join(HOLDINGS_DIR, ".news-alerts.json")
+OLD_ALERTS_PATH = os.path.join(HOLDINGS_DIR, "data", "news-alerts.json")   # 저장소 안 옛 자리 — 저장소에서 뺄 때까지 읽기만
 
 # 얼마나 자주 받아 쌓나. news.py 의 캐시(180초)보다 길면 캐시가 소용없고,
 # 짧으면 같은 것을 되풀이해 받는다. **주말·밤에도 돈다** (2026-09-21 지시).
@@ -177,7 +180,7 @@ def load_alerts():
     if _alerts_cache["value"] is not None and (now - _alerts_cache["at"]) < 30:
         return _alerts_cache["value"]
     try:
-        with io.open(ALERTS_PATH, encoding="utf-8") as f:
+        with io.open(ALERTS_PATH if os.path.exists(ALERTS_PATH) else OLD_ALERTS_PATH, encoding="utf-8") as f:
             value = json.load(f)
     except Exception:
         value = {"즉시알림": []}
@@ -186,13 +189,22 @@ def load_alerts():
 
 
 def save_alerts(value):
-    """화면에서 고친 규칙을 파일에 쓴다. 쓰고 나서 캐시를 버린다."""
-    os.makedirs(os.path.dirname(ALERTS_PATH), exist_ok=True)
-    with io.open(ALERTS_PATH, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(value, f, ensure_ascii=False, indent=2)
-        f.write("\n")
+    """화면에서 고친 규칙을 파일에 쓴다(임시 파일에 쓰고 바꿔 넣음). 쓰고 나서 캐시를 버린다."""
+    ok = write_json_atomic(ALERTS_PATH, value)
     _alerts_cache.update(at=0, value=None)
-    return True
+    return ok
+
+
+def seed_alerts():
+    """쓰는 서버가 뜰 때 — 새 자리에 파일이 없고 옛 자리에 있으면 옛 것을 그대로 옮겨 둔다(옛 파일은 안 지움) → 옮겼나."""
+    if os.path.exists(ALERTS_PATH) or not os.path.exists(OLD_ALERTS_PATH):
+        return False
+    try:
+        with io.open(OLD_ALERTS_PATH, encoding="utf-8") as f:
+            value = json.load(f)
+    except (OSError, ValueError):
+        return False
+    return bool(write_json_atomic(ALERTS_PATH, value))
 
 
 def match_alert(title, key="즉시알림"):

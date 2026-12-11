@@ -50,6 +50,9 @@ secrets.json*
 # 종목 풍선 — 섹터 · 주요 매출원을 받아 둔 것 (2026-10-26 · server/company_profile.py STORE_PATH · 서버마다 제 것)
 .company-profile.json
 
+# 뉴스 알림 낱말 — 데일리분석 화면에서 고치는 규칙 (server/news_store.py ALERTS_PATH · 8765 한 곳 · 읽기 전용 서버는 8765 에 넘김)
+.news-alerts.json
+
 # 파이썬 캐시
 __pycache__/
 *.py[cod]

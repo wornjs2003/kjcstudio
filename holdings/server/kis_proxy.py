@@ -1951,6 +1951,11 @@ def upstream_base():
     return _resolve_upstream(KIS_UPSTREAM_RAW)
 
 
+def reader_upstream():
+    """읽기 전용 서버(8764 · 세션)면 상류(8765) 주소 — 서버마다 따로 받던 파일(장외 사진 · 기업 개요 · 뉴스 알림 낱말)을 여기서 넘겨받는다. 쓰는 서버면 None."""
+    return None if marketdb.writable() else upstream_base()
+
+
 def board_upstream_base():
     """보드를 넘길 상류."""
     return _resolve_upstream(BOARD_UPSTREAM_RAW)
@@ -3928,7 +3933,25 @@ AFTER_SNAP_AT = (20, 1)
 NXT_PRE_OPEN = (8, 0)           # 넥스트레이드 프리마켓 시작 — 이때부터는 20:00 값이 아니다
 AFTER_SNAP_RETRY_SEC = 600      # 못 받았으면(0종목 · 오류) 10분 뒤 다시 — 그 사이 KIS 를 두드리지 않는다
 AFTER_SNAP_PATH = os.path.join(HOLDINGS_DIR, ".after-snap.json")
+AFTER_SNAP_PULL_SEC = 300       # 읽기 전용 서버가 8765 의 장외 사진을 다시 받는 간격
 _after_snap = {"day": None, "at": None, "rows": {}}
+_after_pull = {"at": None, "error": None}
+
+
+def pull_after_snap(base):
+    """읽기 전용 서버 — 8765 가 쥔 장외 사진을 받아 메모리에(파일 안 씀) → 받은 종목 수 | None(못 받음 · 앞 것 그대로 · 까닭은 _after_pull)."""
+    try:
+        with urllib.request.urlopen(base + "/api/kis/after-snap", timeout=10) as r:
+            j = json.loads(r.read().decode("utf-8"))
+        d = j.get("data") if j.get("ok") else None
+        if not isinstance(d, dict) or not isinstance(d.get("rows"), dict):
+            raise ValueError(j.get("error") or "받은 모양이 다름")
+        _after_snap.update(day=d.get("day"), at=d.get("at"), rows=d["rows"])
+        _after_pull.update(at=datetime.now(KST).isoformat(timespec="seconds"), error=None)
+        return len(d["rows"])
+    except Exception as e:
+        _after_pull["error"] = "상류(8765)에서 못 받음: %s" % safe_message(e, 120)
+        return None
 
 
 def _load_after_snap():
@@ -3965,8 +3988,10 @@ def take_after_snap(cfg):
 
 
 def start_after_snap(cfg):
-    """애프터 마감 뒤 한 번 장외 값을 받는다(회차마다 한 번). 키가 없으면 안 돈다."""
-    _load_after_snap()
+    """애프터 마감 뒤 한 번 장외 값을 받는다(회차마다 한 번). 키가 없으면 안 돈다.
+    읽기 전용 서버(8764 · 세션)는 제 파일 대신 8765 가 쥔 것을 AFTER_SNAP_PULL_SEC 마다 받는다(받는 곳은 하나)."""
+    if not reader_upstream():
+        _load_after_snap()
     if not cfg:
         return False
 
@@ -3989,7 +4014,12 @@ def start_after_snap(cfg):
             # 그 회차 저녁 20:01~24:00 에만 받는다. 자정이 지나면 KIS 통합 시세가 20:00 마감 값이 아니다
             # (2026-10-28 07:5x 실측 — 아래 `overnight_row`). 전에는 08:00 전 · 주말에도 늦게 받았는데 그때 받으면 틀린 값을 쥔다
             quiet = today == now.date().isoformat() and hm >= AFTER_SNAP_AT
-            if (quiet and today and _after_snap.get("day") != today
+            base = reader_upstream()
+            if base:
+                if time.time() - tried >= AFTER_SNAP_PULL_SEC:
+                    tried = time.time()
+                    pull_after_snap(base)
+            elif (quiet and today and _after_snap.get("day") != today
                     and time.time() - tried >= AFTER_SNAP_RETRY_SEC):
                 tried = time.time()
                 try:
@@ -9951,15 +9981,17 @@ class Handler(SimpleHTTPRequestHandler):
         # 날짜별 값이 원래 없는 지표(`absent` · 나라별 기준금리 등)는 고장이 아니다 — 502 로 내면 F12 에 서버가 터진 것처럼 보였다(qa 10-14)
         self._send_json(r, 200 if (r.get("ok") or r.get("absent")) else 502)
 
-    def _relay_upstream(self, why, source):
-        """이 요청을 그대로 상류(`KJC_KIS_UPSTREAM`)에 넘기고 받은 것을 내려보낸다. 상류가 없으면 503."""
+    def _relay_upstream(self, why, source, body=None):
+        """이 요청을 그대로 상류(`KJC_KIS_UPSTREAM`)에 넘기고 받은 것을 내려보낸다. 상류가 없으면 503. body 가 있으면 같은 방식(PUT 등)으로 몸까지 넘긴다."""
         base = upstream_base()
         if not base:
             self._send_json({"ok": False, "error": why + " — 이 서버에는 넘길 상류(KJC_KIS_UPSTREAM)가 없습니다",
                              "source": source}, 503)
             return
+        req = urllib.request.Request(base + self.path, data=body, method=self.command if body is not None else None,
+                                     headers={"Content-Type": "application/json; charset=utf-8"} if body is not None else {})
         try:
-            with urllib.request.urlopen(base + self.path, timeout=UPSTREAM_TIMEOUT) as resp:
+            with urllib.request.urlopen(req, timeout=UPSTREAM_TIMEOUT) as resp:
                 status, body = resp.status, resp.read()
         except urllib.error.HTTPError as e:
             status, body = e.code, e.read()
@@ -10159,6 +10191,11 @@ class Handler(SimpleHTTPRequestHandler):
 
             # 무엇을 「중요」로 볼지. 화면에서 고치는 자리다
             if route == "alerts":
+                if reader_upstream():                       # 낱말 파일은 8765 한 곳 — 읽기 · 고치기 다 넘긴다
+                    n = int(self.headers.get("Content-Length") or 0) if self.command == "PUT" else 0
+                    self._relay_upstream("뉴스 알림 낱말은 8765 에서만 읽고 고칩니다", "news-alerts",
+                                         self.rfile.read(n) if self.command == "PUT" else None)
+                    return
                 if self.command == "PUT":
                     n = int(self.headers.get("Content-Length") or 0)
                     body = json.loads(self.rfile.read(n).decode("utf-8")) if n else None
@@ -10212,8 +10249,19 @@ class Handler(SimpleHTTPRequestHandler):
                 if not re.fullmatch(r"\d{6}", code):
                     self._send_json({"ok": False, "error": "code 는 6자리 숫자여야 합니다."}, 400)
                     return
+                if reader_upstream():                       # 처음 보는 종목도 8765 가 받는다 — 받는 곳은 하나
+                    self._relay_upstream("기업 개요는 8765 에서만 받습니다", "profile")
+                    return
                 rec = company_profile.profile(code)
                 self._send_json({"ok": True, "data": company_profile.public(code, rec)})
+                return
+
+            # 쥔 기업 개요 통째 — 읽기 전용 서버(8764 · 세션)가 제 파일 대신 받아 간다(company_profile.use_upstream)
+            if route == "profile-store":
+                if reader_upstream():
+                    self._relay_upstream("기업 개요는 8765 에서만 쥡니다", "profile-store")
+                    return
+                self._send_json({"ok": True, "data": company_profile.store()})
                 return
 
             # 지배구조 — 쌓인 것을 읽기만 한다(받기는 dart_gov 바퀴 · 8765). 키가 없어도 낸다
@@ -11385,6 +11433,14 @@ class Handler(SimpleHTTPRequestHandler):
             # 증권사 매매 상위 5 (2026-10-27 · `fetch_investor_member`)
             # 순위표 섹터 — 종목 → WICS 이름 · 쥔 것만 · 뒤에서 채운다 (2026-11-04 · company_profile.py)
             # 「sectors」 는 업종 지수 주소라 이름을 갈랐다
+            # 장외 사진 — 읽기 전용 서버가 제 파일 대신 받아 간다(start_after_snap)
+            if route == "after-snap":
+                if reader_upstream():
+                    self._relay_upstream("장외 값은 8765 에서만 받습니다", "after-snap")
+                    return
+                self._send_json({"ok": True, "data": dict(_after_snap), "meta": {"at": AFTER_SNAP_AT}})
+                return
+
             if route == "stock-sectors":
                 self._send_json({"ok": True, "data": company_profile.sectors(),
                                  "meta": {"source": "네이버(FnGuide) WICS", "fill": company_profile.fill_status(),
@@ -11819,6 +11875,8 @@ def main():
         start_investor_board_refresh(cfg)
 
     # 순위표 섹터 — 순위 목록의 WICS 를 뒤에서 한 종목씩 채운다 · 네이버만 · --slow 는 더 느리게 (2026-11-04)
+    if not marketdb.writable():
+        company_profile.use_upstream(upstream_base)     # 읽기 전용 서버 — 쥔 기업 개요를 8765 에서 받음 · 채우기 안 돎
     company_profile.start_sector_fill(lambda: [r["stock_code"] for r in dart.universe_rows(None)], slow=SLOW)
 
     # 미국 종목 목록(나스닥100 · 거래소 코드) — 하루 한 번 · KIS 호출 없음 (2026-10-07)
@@ -11868,6 +11926,8 @@ def main():
     _news_send = (dart.telegram_send
                   if (dart.telegram_config() and is_sender(args.port))
                   else None)
+    if marketdb.writable() and news_store.seed_alerts():
+        print("  뉴스 알림 낱말 : 옛 자리(data/news-alerts.json)를 git 밖 새 자리(.news-alerts.json)로 옮겨 둠")
     if not SLOW and not marketdb.writable():
         print("  뉴스 수집 : 꺼짐 (읽기 전용 DB — 쌓는 것은 메인(%d))" % MAIN_PORT)
     elif not SLOW and news_store.start_collector(send=_news_send):

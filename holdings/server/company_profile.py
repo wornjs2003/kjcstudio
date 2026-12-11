@@ -46,9 +46,45 @@ _store = None
 _lock = threading.Lock()
 _busy = {}                     # code -> threading.Lock — 같은 종목을 둘이 동시에 받지 않게
 
+STORE_PULL_SEC = 300           # 읽기 전용 서버가 상류(8765)에서 쥔 것을 다시 받는 간격
+STORE_PULL_FAIL_SEC = 60       # 못 받았으면 이만큼 뒤 다시
+_up = {"base": None, "at": 0.0, "pulledAt": None, "error": None}
+
+
+def use_upstream(get_base):
+    """읽기 전용 서버 — 쥔 것을 제 파일 대신 상류(8765)의 /api/dart/profile-store 에서 받는다.
+    get_base() → 상류 주소 | None. 상류가 있으면 파일을 안 쓰고 · 네이버 · DART 를 안 부르고 · 채우기를 안 돈다(받는 곳은 8765 하나)."""
+    _up["base"] = get_base
+
+
+def _upstream():
+    f = _up["base"]
+    return f() if f else None
+
+
+def _pull(base):
+    """상류가 쥔 것 통째를 받아 _store 로 — 못 받으면 앞에 받은 것을 그대로 두고 까닭을 _up.error 에(처음이면 빈 것)."""
+    global _store
+    try:
+        with urllib.request.urlopen(base + "/api/dart/profile-store", timeout=10) as r:
+            j = json.loads(r.read().decode("utf-8"))
+        if not j.get("ok") or not isinstance(j.get("data"), dict):
+            raise ValueError(j.get("error") or "받은 모양이 다름")
+        _store = j["data"]
+        _up.update(at=time.time(), pulledAt=_now(), error=None)
+    except Exception as e:
+        _up.update(at=time.time() - STORE_PULL_SEC + STORE_PULL_FAIL_SEC, error="상류(8765)에서 못 받음: %s" % safe_message(e, 120))
+        if _store is None:
+            _store = {}
+
 
 def _load():
     global _store
+    base = _upstream()
+    if base:
+        if _store is None or time.time() - _up["at"] >= STORE_PULL_SEC:
+            _pull(base)
+        return _store
     if _store is None:
         try:
             with open(STORE_PATH, encoding="utf-8") as f:
@@ -59,6 +95,8 @@ def _load():
 
 
 def _save():
+    if _upstream():
+        return                                     # 읽기 전용 서버는 제 파일을 안 쓴다
     try:
         write_json_atomic(STORE_PATH, _store, indent=None)
     except Exception as e:
@@ -209,11 +247,11 @@ def _refresh_naver(code, rec):
 
 
 def profile(code, refresh=True):
-    """{naver, dart} — 쥔 것이 낡았으면 그 자리에서 다시 받는다(refresh=False 면 쥔 것만)."""
+    """{naver, dart} — 쥔 것이 낡았으면 그 자리에서 다시 받는다(refresh=False 면 쥔 것만 · 읽기 전용 서버는 늘 쥔 것만)."""
     with _lock:
         rec = dict(_load().get(code) or {})
         lk = _busy.setdefault(code, threading.Lock())
-    if not refresh:
+    if not refresh or _upstream():
         return rec
     with lk:
         with _lock:
@@ -310,12 +348,20 @@ def naver_floats():
 
 
 def fill_status():
+    if _upstream():
+        return dict(_fill, upstream={"pulledAt": _up["pulledAt"], "error": _up["error"]})
     return dict(_fill)
 
 
+def store():
+    """쥔 것 통째(사본) — 상류 주소 /api/dart/profile-store 가 내고 읽기 전용 서버가 받는다."""
+    with _lock:
+        return dict(_load())
+
+
 def start_sector_fill(get_codes, slow=False):
-    """뒤에서 순위 목록의 섹터를 채운다. get_codes() → 종목 코드 목록(순위 목록 · 부를 때마다 새로)."""
-    if _fill["started"]:
+    """뒤에서 순위 목록의 섹터를 채운다. get_codes() → 종목 코드 목록(순위 목록 · 부를 때마다 새로). 읽기 전용 서버는 안 돈다."""
+    if _fill["started"] or _upstream():
         return False
     _fill["started"] = True
     gap = SECTOR_FILL_SEC * (SECTOR_SLOW_X if slow else 1)
@@ -356,7 +402,9 @@ _want = {"q": [], "busy": False}
 
 def want_sectors(codes):
     """순위 목록 밖 종목의 섹터를 뒤에서 받는다(단타 목록에 든 VI · 급등 종목 등 — 위 채우기는 순위 목록만 본다 · 11-19 「응 해줘」).
-    네이버 몫이 낡은 것만 · SECTOR_FILL_SEC 간격 · 부르는 쪽은 기다리지 않는다(다음 sectors() 부터 보임)."""
+    네이버 몫이 낡은 것만 · SECTOR_FILL_SEC 간격 · 부르는 쪽은 기다리지 않는다(다음 sectors() 부터 보임). 읽기 전용 서버는 안 받는다."""
+    if _upstream():
+        return 0
     with _lock:
         st = _load()
         new = [c for c in codes if re.fullmatch(r"\d{6}", c or "") and c not in _want["q"]
