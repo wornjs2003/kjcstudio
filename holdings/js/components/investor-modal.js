@@ -273,7 +273,7 @@ export function openInvestorModal({ code } = {}) {
       <div class="kh-ivm-cap"><div>← ${nm} 매도</div><div class="kh-ivm-mid">종목 · 거래대금 · 순매수</div><div>${nm} 매수 →</div></div>
       ${rows.map((r, i) => `<div class="kh-ivm-row${r.code === st.target ? ' is-on' : ''}" data-code="${r.code}">
           ${grossSide(r.s ? r.s.sell : null, max, true)}
-          <div class="kh-ivm-mid"><b>${i + 1}. ${esc(r.name)}</b><br>
+          <div class="kh-ivm-mid"><b>${i + 1}. <span data-co="${esc(r.code)}">${esc(r.name)}</span></b><br>
             <small>대금 ${wonEok(r.value)} · <span class="${signClass(r.s ? r.s.net : null)}">${eokS(r.s ? r.s.net : null)}</span></small></div>
           ${grossSide(r.s ? r.s.buy : null, max, false)}</div>`).join('')}
       <div class="kh-ivm-tot">${totals.map(({ n: n2, t }) => `<div class="kh-ivm-tot-c">
@@ -493,7 +493,7 @@ export function openInvestorModal({ code } = {}) {
         ${chips('period', INDEX[st.target] ? PERIODS : AMT_PERIODS, st.period)}
         <span class="kh-chips"><button class="ui-chip kh-chip kh-ivm-pickbtn${st.picking ? ' is-active' : ''}" type="button">▭ 구간 고르기</button>
           <button class="ui-chip kh-chip kh-ivm-clear" type="button">구간 지우기</button></span>
-        <span class="kh-ivm-name">${esc(nameOf(st.target))}</span></div>
+        <span class="kh-ivm-name" data-co="${esc(st.target || '')}">${esc(nameOf(st.target))}</span></div>
       <div class="kh-ivm-chart${st.picking ? ' is-picking' : ''}"><div class="kh-ivm-box" style="display:none"></div><div class="kh-ivm-pick"></div></div>
       <div class="kh-ivm-sides"><span class="kh-ivm-mut">불러오는 중</span></div>`;
     if (!INDEX[st.target]) st.lastStock = st.target;
@@ -625,7 +625,7 @@ export function openInvestorModal({ code } = {}) {
   const WAIT = '<span class="kh-ivm-mut">불러오는 중</span>';
   const card = (cls, head, slot) => `<section class="kh-ivt-card ${cls}"><div class="kh-ivt-h">${head}</div><div data-slot="${slot}">${WAIT}</div></section>`;
   function todayShell(code) {
-    const nm = `<span data-nm>${esc(nameOf(code || '') || code || '')}</span>`;
+    const nm = `<span data-nm data-co="${esc(code || '')}">${esc(nameOf(code || '') || code || '')}</span>`;
     return `
       <div class="kh-ivt-col">
         ${card('', `코스피 — 투자자별 순매수 <small>오늘 누계 · <span data-slot="at"></span></small>`, 'total')}
@@ -849,7 +849,7 @@ export function openInvestorModal({ code } = {}) {
     const head = acts.map(([k, n]) => `<th class="${sub.has(k) && !lead.has(k) ? 'kh-ivd-sub' : ''}${lead.has(k) ? ' kh-ivr-lead' : ''}">${esc(n)}</th>`).join('');
     const cell = (v) => (v == null ? '<td>—</td>' : `<td class="${signClass(v)}${v > 0 ? ' kh-ivr-buy' : ''}">${trEok(v)}</td>`);
     const tags = (x) => (x.top ? '<span class="kh-ivr-tag">기관 · 외국인 · 프로그램 매수</span>' : '') + (x.fund ? '<span class="kh-ivr-tag is-both">연기금 매수</span>' : '');
-    const line = (x) => `<tr data-code="${esc(x.code)}" class="${x.top ? 'is-top' : ''}"><td><b>${esc(x.name)}</b>${tags(x)}</td>
+    const line = (x) => `<tr data-code="${esc(x.code)}" class="${x.top ? 'is-top' : ''}"><td><b data-co="${esc(x.code)}">${esc(x.name)}</b>${tags(x)}</td>
       <td class="kh-ivr-n"><b>${x.buyers}</b><small>/${x.counted}</small></td>${acts.map(([k]) => cell((x.net || {})[k])).join('')}</tr>`;
     const day = b.day ? fdDate(`${b.day.slice(0, 4)}-${b.day.slice(4, 6)}-${b.day.slice(6)}`) : '—';
     box.innerHTML = `<div class="kh-ivt-tb kh-ivr-tb"><table><thead><tr><th>종목</th><th>매수 우위</th>${head}</tr></thead>
@@ -887,7 +887,7 @@ export function openInvestorModal({ code } = {}) {
     const line = (x) => {
       const tags = [x.flip ? '<span class="kh-ivr-tag">전환</span>' : '', x.both ? `<span class="kh-ivr-tag is-both">${other}도 순매수</span>` : ''].join('');
       const prev = trEok(x.prevNet);
-      return `<tr data-code="${esc(x.code)}"><td><b>${esc(x.name || x.code)}</b> <small>${x.market === 'KOSDAQ' ? '코스닥' : '코스피'} · 순매수 ${x.rank}위</small>${tags}</td>
+      return `<tr data-code="${esc(x.code)}"><td><b data-co="${esc(x.code)}">${esc(x.name || x.code)}</b> <small>${x.market === 'KOSDAQ' ? '코스닥' : '코스피'} · 순매수 ${x.rank}위</small>${tags}</td>
         <td class="${signClass(x.net)}">${trEok(x.net)}</td><td class="${signClass(x.prevNet)}">${prev}</td>
         <td>${x.power == null ? '—' : `${x.power.toFixed(1)}%`}</td><td class="${signClass(x.pct)}">${trPct(x.pct)}</td></tr>`;
     };
