@@ -617,7 +617,9 @@ def seen_notes(text, path, again=False):
     turn = turn_records(path) if path else None
     block, note = [], []
     miss, nomark, pics = ask_missing(text, turn)
-    soft = again or bool(WAIT_LINE.search(text or ""))
+    # 물음에 답하는 그림만 막는다 — 그 턴에 재권님 말씀이 있거나 답에 ▶ 가 있을 때 · 세션 메시지 턴의 보고 그림은 알리기만(qa 재생 12-11 · 헛걸림 32/82)
+    asked = bool(turn and turn[0]) or any(CONFIRM.match(l) for l in (text or "").splitlines())
+    soft = again or bool(WAIT_LINE.search(text or "")) or not asked
     if ASK_MODE != "off" and (miss or nomark):
         msg = []
         if miss:
