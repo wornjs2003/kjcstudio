@@ -21,6 +21,8 @@ WARN_PER_CORE = 1.0     # 주의 — 5분 부하가 코어 수 × 이 값 이상
 WARN_MIN = 5            # 이 분 수만큼 이어져야
 OVER_PER_CORE = 1.4     # 넘음 — 5분 부하가 코어 수 × 이 값 이상
 OVER_MIN = 3
+HOG_PCT = 90.0          # 한 프로세스가 처리기를 쥔 것으로 보는 % — 룰북 그 절 1번
+HOG_MIN = 10            # 그 % 가 이 분 수 내내 이어져야
 STALE_MIN = 5           # 기록기 끝 줄이 이보다 오래면 못 잼
 LINE = re.compile(r"^(\d{2}):(\d{2})\t부하 [\d.]+ ([\d.]+) ")
 SWAP = re.compile(r"스왑 ([\d.]+M)")
@@ -91,6 +93,9 @@ def state():
         return "넘음", last, "5분 부하 %.1f — %d분째 %.1f 이상%s" % (last, OVER_MIN, over, tail)
     if len(rows) >= WARN_MIN and all(r[1] >= warn for r in rows[-WARN_MIN:]):
         return "주의", last, "5분 부하 %.1f — %d분째 %.1f 이상%s" % (last, WARN_MIN, warn, tail)
+    held = hog()
+    if held:
+        return "주의", last, "한 프로세스가 %d분 내내 처리기 %.0f%% 넘음 — %s · 5분 부하 %.1f%s" % (HOG_MIN, HOG_PCT, ", ".join(held), last, tail)
     return "보통", last, "5분 부하 %.1f%s" % (last, tail)
 
 
@@ -98,6 +103,22 @@ def heavy():
     """기록 끝 줄의 처리기를 많이 쓰는 셋(기록기가 적은 글 그대로) · 못 읽으면 「모름」."""
     rows = recent(1)
     return rows[-1][3].split("\t")[-1] if rows else "모름"
+
+
+HOG = re.compile(r"(.+?) ([\d.]+)% \d+MB")
+
+
+def hog():
+    """기록 끝 HOG_MIN 줄 내내 처리기 HOG_PCT% 넘은 프로세스 이름 목록 · 줄이 모자라면 빈 목록(못 셈은 부르는 쪽이 줄 수로)."""
+    rows = recent(HOG_MIN)
+    if len(rows) < HOG_MIN or rows[-1][0] - rows[0][0] > HOG_MIN + STALE_MIN:
+        return []
+    seen = None
+    for r in rows:
+        names = {m.group(1).strip() for part in r[3].split("\t")[-1].split(" · ")
+                 for m in [HOG.match(part.strip())] if m and float(m.group(2)) >= HOG_PCT}
+        seen = names if seen is None else seen & names
+    return sorted(seen or [])
 
 
 def main():
