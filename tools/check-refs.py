@@ -143,6 +143,48 @@ def _read(p):
         return None
 
 
+DUP_MIN = 30    # 겹침으로 셀 가장 짧은 줄(공백 접음) — 짧은 줄은 「무엇이 검사하나」 같은 머리 글이 흔히 같다
+
+
+def unknown_seat_keys(texts):
+    """룰 문서 글 속 이름 열쇠 가운데 담당 파일에 없는 것 [(파일, 「{갈래:열쇠}」)] — 담당 이름 읽기를 못 부르면 None(못 잼)."""
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import seat_names
+    except ImportError:
+        return None
+    out = []
+    for p, t in texts.items():
+        got = seat_names.unknown_keys(t or "")
+        if got is None:
+            return None
+        out += [(p, "{%s:%s}" % kv) for kv in got]
+    return out
+
+
+def root_dup_lines():
+    """루트 설명서와 룰북(.claude/playbook)에 글 그대로 같은 줄 [(룰북 파일, 줄)] — 표 · 제목 · 이름표 줄은 뺌 · 루트를 못 읽으면 None."""
+    norm = lambda s: re.sub(r"\s+", " ", s.strip())
+    skip = lambda s: s.startswith(("|", "#", "```")) or "**이름표**" in s
+    root, core = set(), False
+    try:
+        for l in open("CLAUDE.md", encoding="utf-8"):
+            if l.startswith(("<!-- 핵심 줄:", "<!-- /핵심 줄")):
+                core = l.startswith("<!-- 핵심 줄:")
+                continue
+            if not core and len(norm(l)) >= DUP_MIN and not skip(norm(l)):
+                root.add(norm(l))                 # 핵심 줄 덩어리는 일부러 둔 복제라 뺌(check-rules 「루트 핵심 줄이 원본과 갈림」 이 지킴)
+    except OSError:
+        return None
+    out = []
+    for f in sorted(glob.glob(".claude/playbook/*.md")):
+        for l in open(f, encoding="utf-8"):
+            n = norm(l)
+            if len(n) >= DUP_MIN and not skip(n) and n in root:
+                out.append((f, n))
+    return out
+
+
 def main():
     docs = targets()
     secs, texts = load_sections(docs)
@@ -186,6 +228,8 @@ def main():
     py_bad, py_refs = [], 0
     for p, t in py_texts.items():
         for hint, r in sorted(set(PY_REF.findall(t))):
+            if re.search(r"[\"']\s*\+|\+\s*[\"']", r):
+                continue                    # 코드가 글을 이어 붙여 짓는 자리(「경위 — " + 제목 + "」) — 가리킴이 아니다
             py_refs += 1
             key = _key(r)
             if not any(key in h for h in heads):
@@ -239,9 +283,17 @@ def main():
     print("  파이썬 깨짐 %d(알림) · 가리킴 %d · 파일 %d" % (len(py_bad), py_refs, len(py_texts)))
     print("  룰 책 원천 깨짐 %d(알림) · 가리킴 %d" % (len(book_bad), book_refs))
     print("  옮겨짐 %d(알림)" % len(moved))
+    dup = root_dup_lines()
+    print("  루트와 룰북에 같은 줄 %s(알림 · 30자 넘는 줄 · 룰 한 벌 — 룰북 쪽을 「루트 「<이름표>」 그대로」 로)" % ("못 잼" if dup is None else len(dup)))
+    for f, ln in (dup or [])[:5]:
+        print("    %s — %s" % (f, ln[:60]))
     print("  이름표 깨짐 %s · 파이썬 쪽 %s(알림) · 「룰 「…」」 %s · 색인 맞음 %s"
           % ((len(tag_bad), len(tag_note), tag_refs, tag_hit) if index is not None else (na, na, na, na)))
-    if bad or tag_bad:
+    key_bad = unknown_seat_keys(texts)
+    print("  이름 열쇠 깨짐 %s(룰 문서의 「{세션:<열쇠>}」 · 「{팀:<열쇠>}」 가운데 담당 파일에 없는 것)" % ("못 잼" if key_bad is None else len(key_bad)))
+    for f, k in (key_bad or [])[:5]:
+        print("    %s — %s" % (f, k))
+    if bad or tag_bad or key_bad:
         print()
         print("  제목을 바꿨으면 가리키는 곳도 함께 고친다.")
         print("  가리키는 곳이 **본문 굵은 글씨**면 절로 올린다 — 그래야 찾을 수 있다.")

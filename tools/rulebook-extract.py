@@ -720,11 +720,21 @@ def main_index():
     return 0
 
 
+def _fill(t):
+    """룰 글 속 「{세션:<열쇠>}」 「{팀:<열쇠>}」 를 지금 이름으로(담당 이름 읽기 fill) — 못 부르면 글 그대로."""
+    try:
+        import seat_names
+        return seat_names.fill(t)
+    except Exception:          # 안내 글 재료라 막지 않음
+        return t
+
+
 def main():
     if "--index" in sys.argv:
         return main_index()
     try:
         text, docs, why = build()
+        text = _fill(text)
     except Exception as e:
         print("못 셈 — %s" % e)
         return 2

@@ -7,6 +7,7 @@
           herdr 로 WAKE_MARK 로 시작하는 한 줄을 넣는다
 남기는 것 logs/wake.log 에 넣음 · 기다림 · 그만둠과 그 까닭 · logs/wake-state.json 에 읽은 자리 · 기다리는 줄 · 마지막으로 돈 시각
 덧 일(KJC_WAKE=send 일 때만) — 1분마다 기록기 한 줄(logs/load/<날짜>.log · 부하 · 스왑 · 처리 장치 큰 셋) · 07:10 뒤 그날 한 번 매일 점검 → 점검 알림을 띄움
+          · 04:30 뒤 그날 한 번 새벽 정리(tools/headless-sweep.py — 주인 없이 남은 헤드리스 크롬 닫기)
           (새 주기 작업 등록 없이 이 바퀴에 얹음)
 
 세션 안에서 돌지 않는 까닭 — 깨울 쪽이 세션이면 그 세션이 멈췄을 때 아무도 안 깨운다(작업우선순위 자기 /clear).
@@ -335,6 +336,10 @@ def run_once(send, only=None):
             sweep_daily(state)
         except Exception as e:
             log("매일 점검 못 부름 %s" % type(e).__name__)
+        try:
+            sweep_dawn(state)
+        except Exception as e:
+            log("새벽 정리 못 부름 %s" % type(e).__name__)
     state["ran"] = time.time()
     jsave(STATE, state)
     return 0
@@ -413,21 +418,34 @@ SWEEP_AT = (7, 10)                  # 매일 점검을 부르는 시각 — 이 
 LOAD_DIR = os.path.join(LOGS, "load")   # 기록기 — 날짜마다 한 파일 · 1분 한 줄
 
 
-def sweep_daily(state):
-    """07:10 이 지나면 그날 한 번 매일 점검(tools/daily-sweep.py · 훅 매일 쌍이 그 안)을 따로 띄우고 끝나면 점검 알림(tools/sweep-notify.py · 스위치가 켜져야 보냄)을 잇는다 —
-    기다리지 않음(1분 바퀴가 밀리지 않게) · 출력은 logs/daily-sweep.out."""
+DAWN_AT = (4, 30)                   # 새벽 정리를 부르는 시각 — 옛 예약(launchd/kr.kjcstudio.headless-sweep.plist)과 같은 시각 · 이 뒤 첫 바퀴에 그날 한 번
+
+
+def once_after(state, key, at, tools, out_name, name):
+    """at(시 · 분)이 지나면 그날 한 번 tools(파이썬 파일들)를 차례로 따로 띄운다 — 기다리지 않음(1분 바퀴가 밀리지 않게) ·
+    그날 띄웠는지는 state[key] 한 곳(겹쳐 돌지 않게) · 출력은 logs/<out_name>. 띄웠으면 True."""
     import subprocess
     now = time.localtime()
     day = time.strftime("%Y-%m-%d", now)
-    if state.get("sweep_day") == day or (now.tm_hour, now.tm_min) < SWEEP_AT:
-        return
-    root = os.path.dirname(HERE)
-    with open(os.path.join(LOGS, "daily-sweep.out"), "a", encoding="utf-8") as out:
-        chain = "import subprocess, sys\nfor t in %r:\n    subprocess.run([sys.executable, '-u', t])" % ([os.path.join(HERE, "daily-sweep.py"), os.path.join(HERE, "sweep-notify.py")],)
-        subprocess.Popen([sys.executable, "-c", chain], cwd=root, stdout=out, stderr=out,
+    if state.get(key) == day or (now.tm_hour, now.tm_min) < at:
+        return False
+    with open(os.path.join(LOGS, out_name), "a", encoding="utf-8") as out:
+        chain = "import subprocess, sys\nfor t in %r:\n    subprocess.run([sys.executable, '-u', t])" % ([os.path.join(HERE, t) for t in tools],)
+        subprocess.Popen([sys.executable, "-c", chain], cwd=os.path.dirname(HERE), stdout=out, stderr=out,
                          stdin=subprocess.DEVNULL, start_new_session=True)
-    state["sweep_day"] = day
-    log("매일 점검 — 띄움")
+    state[key] = day
+    log("%s — 띄움" % name)
+    return True
+
+
+def sweep_daily(state):
+    """07:10 이 지나면 그날 한 번 매일 점검(tools/daily-sweep.py · 훅 매일 쌍이 그 안) → 점검 알림(tools/sweep-notify.py · 스위치가 켜져야 보냄)."""
+    return once_after(state, "sweep_day", SWEEP_AT, ["daily-sweep.py", "sweep-notify.py"], "daily-sweep.out", "매일 점검")
+
+
+def sweep_dawn(state):
+    """04:30 이 지나면 그날 한 번 새벽 정리(tools/headless-sweep.py — 주인 없이 남은 헤드리스 크롬만 닫음 · 개발 · 메인 자리 데이터는 안 건드림)."""
+    return once_after(state, "dawn_day", DAWN_AT, ["headless-sweep.py"], "headless-sweep.out", "새벽 정리")
 
 
 def _run(cmd):

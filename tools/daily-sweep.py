@@ -47,6 +47,40 @@ def now():
     return datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
 
 
+STALE_DIRTY_H = 24      # 미커밋 하루 넘음 — 고친 뒤 이만큼(시간) 커밋 안 된 추적 파일
+
+
+def stale_dirty():
+    """작업 폴더(git worktree)마다 커밋 안 된 추적 파일 가운데 STALE_DIRTY_H 넘게 묵은 수 — 「<폴더> N」 목록 · 못 읽으면 None.
+    새 파일(??)은 뺀다(temp · 기록 파일이 대부분) · 저장소 밖 임시 폴더(/private · /tmp)의 작업 폴더도 뺀다(하위 작업자 격리 폴더)."""
+    try:
+        wl = subprocess.run(["git", "worktree", "list", "--porcelain"], cwd=ROOT, capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    cut = datetime.datetime.now().timestamp() - STALE_DIRTY_H * 3600
+    out = []
+    for d in [l[9:] for l in wl.splitlines() if l.startswith("worktree ")]:
+        if d.startswith(("/private/", "/tmp/")) or not os.path.isdir(d):
+            continue
+        try:
+            st = subprocess.run(["git", "-c", "core.quotepath=false", "status", "--porcelain"], cwd=d, capture_output=True, text=True, timeout=30).stdout
+        except (OSError, subprocess.SubprocessError):
+            out.append("%s 못 셈" % os.path.basename(d))
+            continue
+        n = 0
+        for l in st.splitlines():
+            if l.startswith("??"):
+                continue
+            p = os.path.join(d, l[3:].split(" -> ")[-1].strip('"'))
+            try:
+                n += os.path.getmtime(p) < cut
+            except OSError:              # 지운 파일 — 묵은 때를 못 잼 · 안 셈
+                pass
+        if n:
+            out.append("%s %d" % (os.path.basename(d), n))
+    return out
+
+
 def board():
     spec = importlib.util.spec_from_file_location("board_card", os.path.join(ROOT, "tools", "board-card.py"))
     m = importlib.util.module_from_spec(spec)
@@ -154,6 +188,8 @@ def main(argv):
         dirty_txt = "개발 폴더 미커밋 룰 문서 %d%s" % (rule_dirty, " · debugging/latest.json 바뀜" if latest else "")
     except Exception:
         dirty_txt = "미커밋 못 셈"
+    sd = stale_dirty()                      # 세션 폴더 미커밋 하루 넘음(구멍 목록 7번) — 알리기만 · 카드 안 씀
+    dirty_txt += " · 미커밋 하루 넘음 " + ("못 셈" if sd is None else (" · ".join(sd) if sd else "0"))
     bl = blocks_today()
     bl_txt = "훅 막음 기록 없음(파일 없음)" if bl is None else ("훅 막음 하루 " + (" · ".join("%s %d" % kv for kv in sorted(bl.items())) or "0"))
     s = ("[시험]" if dry else "[요약]") + " %s 매일 점검 — 도구 %d · 걸림 %d · 못 잼 %d · %s · %s · %s%s" % (

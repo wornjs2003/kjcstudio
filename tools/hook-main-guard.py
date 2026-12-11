@@ -85,7 +85,7 @@ KILL_NAMES = r"kis_proxy|holdings/server|kr\.kjcstudio|python3?$|^python3?$|Pyth
 def _deny(reason):
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse", "permissionDecision": "deny",
-        "permissionDecisionReason": "개발 · 메인 자리입니다 — 재권님 허락 없이 건드리지 않습니다 (CLAUDE.md 「개발 · 메인 자리는 재권님 허락 없이 건드리지 않는다」). "
+        "permissionDecisionReason": "개발 · 메인 자리입니다 — 재권님 허락 없이 건드리지 않습니다 (룰 「개발 · 메인 자리는 재권님 허락 없이 건드리지 않는다」). "
         + reason + " 허락을 받았으면 명령 앞에 KJC_MAIN_OK=1 을 붙이십시오 — 그 사용은 logs/main-ok.log 에 남습니다."}}, ensure_ascii=False))
 
 
@@ -471,7 +471,7 @@ RESTART_HINT = ("install.command", "service-deploy", "launchctl", "프로세스�
 
 def measuring_note(cmd, cwd):
     """허락받은(KJC_MAIN_OK=1) 8765 · 8764 재시작 · 옮기기면 보드의 열린 측정을 세어 한 줄 — 알리기만 (2026-11-23 재권님 「응」 ·
-    CLAUDE.md 「8765 · 8764 를 재시작하기 전에 보드의 「측정 중」 카드를 센다」). 재시작이 아니면 · 보드를 못 보면 빈 글자."""
+    룰 「재시작은 둘만 묻는다」). 재시작이 아니면 · 보드를 못 보면 빈 글자."""
     if "KJC_MAIN_OK=1" not in cmd:
         return ""
     r = check_bash(re.sub(r"(?:export\s+)?KJC_MAIN_OK=1\s*;?", " ", cmd), cwd, True)
@@ -489,7 +489,7 @@ def measuring_note(cmd, cwd):
         return ""
     rows = " / ".join("%s · 포트 %s · 끝 %s" % (w, " · ".join(p) or "모름", e or "모름") for w, _, p, e in got)
     return ("8765 · 8764 를 재는 세션이 있습니다 — %s. 그 세션에 먼저 알리고, 기다리거나 재시작 시각을 그 카드에 메모 한 줄로 적으십시오"
-            "(CLAUDE.md 「8765 · 8764 를 재시작하기 전에 보드의 「측정 중」 카드를 센다」 · 막지 않음)." % rows)
+            "(룰 「재시작은 둘만 묻는다」 · 막지 않음)." % rows)
 
 
 def main():

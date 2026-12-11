@@ -177,7 +177,7 @@ def main():
         return 0                                  # 안 돌렸어도 글이 깨끗하면 막지 않는다 — 막으면 같은 답이 두 번 나간다
     log(path, len(last.strip()), "걸림 %d" % len(hits))
     listed = " / ".join("%s — %s" % (lab, x) for lab, x in (hits or [])[:4])
-    reason = ("초안 검사 없이 낸 답에 걸린 줄이 있습니다 — CLAUDE.md 「재권님께 여쭙는 글은 읽기 쉽게」 6번(내기 전에 초안을 잰다)" +
+    reason = ("초안 검사 없이 낸 답에 걸린 줄이 있습니다 — 룰 「재권님께 여쭙는 글은 읽기 쉽게」 6번(내기 전에 초안을 잰다)" +
               (" · 걸린 것: " + listed if listed else "") + ". "
               "방금 글을 통째로 다시 쓰지 말고 걸린 줄만 고쳐 끝줄과 함께 냅니다. "
               "다음 답부터는 내기 전에 `python3 tools/answer-check.py` 로 먼저 잽니다.")

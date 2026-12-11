@@ -20,6 +20,7 @@
     python3 tools/shot.py <주소> <저장할 png> --webgl               3D · 지구본처럼 WebGL 로 그리는 화면
     python3 tools/shot.py <주소> <저장할 png> --wait 8              다 그려지기를 더 기다린다(초 · 기본 3)
     python3 tools/shot.py <주소> <저장할 png> --at "#dt-box"        그 칸으로 내려가 찍는다(창 크기는 그대로 · 못 찾으면 종료 2)
+    python3 tools/shot.py <주소> <저장할 png> --mark "#dt-box" "칸 높이"   그 칸에 테두리 · 이름표를 그려 찍는다(고친 자리 표시 · 여러 번 · 못 찾으면 종료 2)
     python3 tools/shot.py --size                                    지금 기준 크기만 보기
 
 **찍으면 그림 옆에 `<이름>-보기.html` 을 함께 만든다** — 재권님께는 그 주소를 드린다(그림 그대로는 배율만큼 크게 보인다 ·
@@ -43,7 +44,7 @@
 **`--at "<선택자>"` — 그 칸이 창 맨 위(고정 메뉴 줄 바로 밑)에 오게 내려가 찍는다 (2026-11-20 재권님 「단타 창이 보이게 그리라고 몇번 말한거같은데 왜이러지?
 재발 방지안되게 개념정의한테 룰 만들어 달라고 해」 → 「커밋해」).** 그 전에는 주소 맨 위부터만 찍어 긴 화면(투자전략)에서 단타 판이 아래로 잘렸다.
 스크롤만 하고 창 크기는 안 바꾼다 — 칸이 창보다 크면 칸 머리부터 창 한 장(칸 전체가 꼭 필요하면 `--tall` 을 함께). `--full` 과는 함께 안 쓴다.
-**칸을 못 찾으면 종료 2** — 맨 위로 대신 찍지 않는다. 찍은 칸은 보기 페이지 `<meta name="kjc-shot-at">` 에 남긴다(CLAUDE.md 「그림은 부르신 자리가 다 보이게 찍는다」).
+**칸을 못 찾으면 종료 2** — 맨 위로 대신 찍지 않는다. 찍은 칸은 보기 페이지 `<meta name="kjc-shot-at">` 에 남긴다(룰 「고친 그 화면을 띄운다」).
 """
 import base64
 import glob
@@ -106,14 +107,14 @@ def phone_dpr():
 
 def viewer(out, tall, phone=False, url="", at=""):
     """찍은 그림 옆에 「창에 맞춰 보기」 페이지를 만든다 (2026-10-14 재권님 「화면보다 크게 해서 보여주는 이유가 뭐야?」 ·
-    「한눈에 안들어오잖아」 → 룰 「찍은 그림은 창에 맞춰 한눈에 보이게 드린다」).
+    「한눈에 안들어오잖아」 → 룰 「재권님이 확인하실 것은 맨 아래에 둔다」).
 
     그림은 배율만큼 픽셀이 많아(재권님 창 1.5) 그대로 열면 화면보다 크게 보인다. 창 크기 그림은 **줄이기만 한다** — 가로 · 세로 다 들어오게,
     `--tall` · `--full` 은 가로만 맞추고 세로 스크롤. **좁은 폭 그림은 창 높이에 맞춘 폭**(창 높이 × 390/844 · 창 폭보다 넓으면 창 폭)으로
     보인다 — `--tall` 이어도 같은 폭이고 세로만 스크롤한다(2026-11-04 재권님 「폰보기 화면이 너무 작아」).
     그림은 `?t=<찍은 시각>` 으로 불러 같은 이름으로 다시 찍어도 옛 그림이 안 보인다. 이름은 그림 이름 뒤에 `-보기` 만 붙인다.
     찍은 주소를 `<meta name="kjc-shot-url">` 에 남긴다 — 종목 화면(holdings/stock.html)이면 머리에 한 줄을 적고 훅(hook-link-path)이 그것을 센다
-    (2026-11-06 재권님 「스케일 맘대로 바꾸는거 계속 반복되는데」 → CLAUDE.md 「홀딩스 작업은 홈 첫 화면으로 보여 드린다」)."""
+    (2026-11-06 재권님 「스케일 맘대로 바꾸는거 계속 반복되는데」 → 룰 「고친 그 화면을 띄운다」)."""
     base, name = os.path.dirname(out), os.path.basename(out)
     stem = os.path.splitext(name)[0]
     page = os.path.join(base, stem + "-보기.html")
@@ -133,7 +134,7 @@ def viewer(out, tall, phone=False, url="", at=""):
     open(page, "w", encoding="utf-8").write(html)
     if stock:
         print("알림: 종목 화면(holdings/stock.html)을 찍었습니다 — 홀딩스 일은 홈 큰 차트(/holdings/) · 모달(/holdings/?code=<종목>) 그림으로 드립니다. "
-              "종목 화면 자체를 고친 때만 이 그림을 드립니다(CLAUDE.md 「홀딩스 작업은 홈 첫 화면으로 보여 드린다」)")
+              "종목 화면 자체를 고친 때만 이 그림을 드립니다(룰 「고친 그 화면을 띄운다」)")
     parts = page.replace("\\", "/").split("/")
     rel = "/".join(parts[parts.index("temp"):]) if "temp" in parts else None
     if rel:
@@ -255,6 +256,16 @@ def small(out, phone=False):
         print("읽기용 사본 못 만듦 — %s · 원본을 읽으면 기록이 커집니다" % type(e).__name__)
 
 
+def marks(argv):
+    """--mark "<선택자>" "<이름표>" 짝 목록 — 여러 번 줄 수 있다 · 이름표가 빠지면 「고친 자리」."""
+    out = []
+    for i, a in enumerate(argv):
+        if a == "--mark" and i + 1 < len(argv):
+            tag = argv[i + 2] if i + 2 < len(argv) and not argv[i + 2].startswith("--") else "고친 자리"
+            out.append((argv[i + 1], tag))
+    return out
+
+
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
         print(__doc__)
@@ -359,6 +370,18 @@ def main(argv):
             time.sleep(0.5)
             if got > size[1]:
                 print("알림: 칸(%dpx)이 창(%dpx)보다 커서 칸 머리부터 창 한 장만 찍었다 — 칸 전체가 필요하면 --tall" % (got, size[1]))
+        for sel, tag in marks(argv):
+            # 고친 자리 표시 — 그 칸에 테두리 · 짧은 이름표(「그림으로 드릴 때는 고친 자리를 그림 위에 표시한다」) · 빨강은 미정 표시라 강조 색(--accent)
+            got = js("(()=>{let e;try{e=document.querySelector(%s)}catch(x){return 'bad'}if(!e)return null;const r=e.getBoundingClientRect();"
+                     "const c=getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()||'#3182f6';"
+                     "const b=document.createElement('div');b.style.cssText='position:absolute;pointer-events:none;z-index:2147483647;box-sizing:border-box;'"
+                     "+'border:3px solid '+c+';border-radius:6px;left:'+Math.max(0,r.left+scrollX-4)+'px;top:'+Math.max(0,r.top+scrollY-4)+'px;width:'+(r.width+8)+'px;height:'+(r.height+8)+'px';"
+                     "const t=document.createElement('div');t.textContent=%s;t.style.cssText='position:absolute;left:-3px;top:'+(r.top<30?'100%%':'-26px')+';padding:2px 8px;border-radius:4px;'"
+                     "+'font:600 13px sans-serif;color:#fff;white-space:nowrap;background:'+c;b.appendChild(t);document.body.appendChild(b);return 1})()"
+                     % (json.dumps(sel), json.dumps(tag)))
+            if got != 1:
+                print("✗ 못 찍음 — 고친 자리 칸을 못 찾았다(--mark %s) · 표시 없이 대신 찍지 않는다" % sel)
+                return 2
         shot = {"format": "png"}
         h = size[1]
         if full:

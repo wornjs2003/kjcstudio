@@ -43,7 +43,7 @@
     모르는 인자(--로 시작)는 막는다 — 전에는 말없이 버렸다(2026-12-07 --done-when 이 그렇게 사라짐)
     python3 tools/board-card.py "<카드 제목 일부>" --measured                       재기 끝 — 「HH:MM 측정 끝」
     python3 tools/board-card.py --measuring-list [<포트> …]                         열린 측정 (0 없음 · 1 있음 · 2 못 봄) — 8765 · 8764 재시작 전에 센다
-                                                                           (CLAUDE.md 「8765 · 8764 를 재시작하기 전에 보드의 「측정 중」 카드를 센다」)
+                                                                           (룰 「재시작은 둘만 묻는다」)
     어느 명령이든 --label <담당>                                            세션 이름을 못 얻을 때 손으로 (= KJC_BOARD_LABEL)
 
 **메모 줄은 홑따옴표로 넘긴다.** 큰따옴표 안의 백틱(`…`)은 셸이 명령으로 실행해 **그 부분이 조용히 사라진다**
@@ -1349,11 +1349,37 @@ def cmd_today(key):
         print("  옛 표 거둠 — %s" % g)
 
 
+def stand_since(tt):
+    """세움이 사는 표 단 때(「YYYY-MM-DD HH:MM」) — 표가 없거나 단 날이 오늘이 아니면 빈 글(세움 없음 · 구멍 목록 4번).
+    현황판 세움 셈(기한안)과 같은 셈."""
+    since = (tt or {}).get(TODAY_KEY) or ""
+    return since if since[:10] == time.strftime("%Y-%m-%d") else ""
+
+
+def is_stood(x, tt):
+    """이 카드의 열린 물음이 지금 세워져 있나 — 오늘 우선 표를 단 그날 · 표 단 때 전에 낸 물음일 때만(현황판 · 시작 훅 · --take 가 이 한 곳을 씀)."""
+    since = stand_since(tt)
+    return bool(since) and x is not tt and bool(open_question(x.get("memo") or "")) and str(x.get(ASKED_KEY) or "") < since[:16]
+
+
+def stood_questions(ts, tt):
+    """표 단 때 전에 걸려 있던 열린 물음 [(담당, 카드 제목, 물음)] — 표를 거두면 다시 올라갈 것."""
+    since = (tt or {}).get(TODAY_KEY) or ""
+    if not since:
+        return []
+    return [(who_of(x), LABELS.sub("", x.get("text", "")).strip()[:40], open_question(x.get("memo") or ""))
+            for x in ts if x is not tt and x.get("column") != "done" and open_question(x.get("memo") or "")
+            and str(x.get(ASKED_KEY) or "") < since[:16]]
+
+
 def cmd_today_off():
-    """오늘 우선 표를 거둔다 — 끝의 정의가 다 찼거나 재권님이 거두실 때(5번)."""
+    """오늘 우선 표를 거둔다 — 끝의 정의가 다 찼거나 재권님이 거두실 때(5번). 거두며 다시 올라가는 세운 물음 목록을 낸다(구멍 목록 4번)."""
     if not is_taskpriority():
         sys.exit("오늘 우선 표는 작업우선순위가 거둡니다")
     gone = []
+    doc0, _ = read()
+    ts0 = tasks(doc0)
+    up = stood_questions(ts0, today_of(ts0))
 
     def change(doc):
         for o in tasks(doc):
@@ -1364,6 +1390,10 @@ def cmd_today_off():
                 gone.append(o.get("text", "")[:50])
     apply(change)
     print("거둠 — %s" % (" · ".join(gone) if gone else "달린 표 없음"))
+    if gone:
+        print("다시 올라가는 세운 물음 %d%s" % (len(up), " — 재권님께 다시 여쭐지 그 세션이 정함:" if up else ""))
+        for who, title, q in up:
+            print("  · %s · %s — %s" % (who or "담당 없음", title, q[:60]))
 
 
 # 하위 항목의 두 칸 — 작업(만든 쪽 끝) · 검증(만든 쪽 아닌 세션이 다시 잰 끝). 표시는 하위 글 안 꼬리표라 보드 화면은 그대로 그린다.
@@ -1744,9 +1774,8 @@ def cmd_take(key):
         if holding_now(cards, me, kg):
             sys.exit("나(%s)는 지금 하는 일이 있어 쉬는 세션이 아닙니다" % me)
         tt = today_of(cards) if "today_of" in globals() else None
-        since = (tt or {}).get(TODAY_KEY) or ""
-        def live_q(x):                  # 오늘 우선 동안 세운 물음(표 단 때 전 · 물음 때 칸 없음)은 쉼을 안 막음 — 현황판 세움 셈과 같은 칸
-            return bool(open_question(x.get("memo") or "")) and (not since or str(x.get(ASKED_KEY) or "") >= since[:16])
+        def live_q(x):                  # 세운 물음은 쉼을 안 막음 — 세움 셈 한 곳(is_stood)
+            return bool(open_question(x.get("memo") or "")) and not is_stood(x, tt)
         if any(who_of(x) == me and x.get("column") != "done" and live_q(x) for x in cards):
             sys.exit("나(%s)에게 걸린 물음(재권님 답 기다림)이 있어 가져가지 않습니다" % me)
         t["who"] = me
@@ -1768,9 +1797,31 @@ def short_item(text):
     return (cut[:sp] if sp > ITEM_MAX // 2 else cut).rstrip(" ·") + "…"   # 낱말 가운데서 안 끊게 띄어쓰기 자리에서
 
 
+MAIN_BRANCH = "service"     # 메인 자리 가지 — 루트 「무엇이 어디에 있나」 표
+PICKED_RE = re.compile(r"\(cherry picked from commit ([0-9a-f]{7,40})\)")
+
+
+def main_moved(memo):
+    """메인 옮김 한 줄 — 카드 메모의 「커밋 <해시>」 가 메인 가지에 들었나 · 개발 서버(main)에만 있는 커밋 수. 못 읽으면 「못 셈」."""
+    import subprocess
+    git = lambda *a: subprocess.run(["git"] + list(a), capture_output=True, text=True, timeout=5)
+    try:
+        if git("rev-parse", "--verify", "-q", MAIN_BRANCH).returncode:
+            return "메인 옮김 못 셈 — 이 폴더에 %s 가지 없음" % MAIN_BRANCH
+        hs = list(dict.fromkeys(re.findall(r"커밋 ([0-9a-f]{7,40})", memo or "")))
+        # 메인은 창구가 옮겨 심어(cherry-pick -x) 해시가 바뀐다 — 조상 셈에 더해 메인 가지 본문의 원래 해시 줄로도 센다(cmd_merged 와 같은 셈 · qa 시뮬 7495a5b 걸림)
+        picked = {m[:7] for m in PICKED_RE.findall(git("log", "-n", "3000", "--format=%B", MAIN_BRANCH).stdout)}
+        gap = len([h for h in git("rev-list", "%s..main" % MAIN_BRANCH).stdout.split() if h[:7] not in picked])
+        out = [h for h in hs if h[:7] not in picked and git("merge-base", "--is-ancestor", h, MAIN_BRANCH).returncode]
+    except (OSError, subprocess.SubprocessError) as e:
+        return "메인 옮김 못 셈 — %s" % type(e).__name__
+    return ("메인 옮김 — 이 카드 커밋 %d 중 %d 메인에 듦%s · 개발 서버에만 있는 커밋 %s(하위 줄마다는 커밋이 안 적혀 못 셈)"
+            % (len(hs), len(hs) - len(out), (" · 메인 밖: " + " ".join(out[:8]) + (" …" if len(out) > 8 else "")) if out else "", gap))
+
+
 def today_table(t, doc=None):
     """진행사항 표 — 업무 배분 「진행사항은 상태 넷 한 표로 드린다」 꼴(첫 줄 수 · 한 표 · 쉬는 세션 · 재권님 손). 카드 하위 항목에서 뽑는다.
-    서비스에 닿는 일의 메인 옮김 여부는 하위 칸에 없어 못 센다 — 표 아래에 그렇게 적는다."""
+    메인 옮김은 하위 칸에 커밋이 없어 카드 메모 커밋으로 센다(main_moved)."""
     doc = doc if doc is not None else read()[0]
     subs = t.get("subs") or []
     seats = seat_rows()
@@ -1805,7 +1856,8 @@ def today_table(t, doc=None):
     idle = [lab for r in seats for lab in [label_of(x) or x for x in (r.get("세션") or [])] if lab not in busy]
     out += ["", "**쉬는 세션**: %s" % (" · ".join(idle) if seats else "못 셈 — 담당 파일을 못 읽음"),
             "**✋ 재권님 손**: %s" % (" · ".join(hands) if hands else "없음"),
-            "", "- 「다음 / 기다리는 것」 칸은 카드에서 못 뽑아 「—」 — 드리는 세션이 채움 · 서비스에 닿는 일의 메인 옮김은 하위 칸에 없어 못 셈(완료는 검증 끝까지)"]
+            "**%s**" % main_moved(t.get("memo") or ""),
+            "", "- 「다음 / 기다리는 것」 칸은 카드에서 못 뽑아 「—」 — 드리는 세션이 채움 · 완료는 검증 끝까지"]
     return "\n".join(out)
 
 
@@ -2175,4 +2227,9 @@ def cmd_check_run():
 
 
 if __name__ == "__main__":
+    try:                                    # 세션 폴더 판이 낡아도 개발 폴더 판으로 돈다 — 작업 폴더(cwd)는 그대로라 git 셈은 그 폴더 것
+        import hook_main_copy
+        hook_main_copy.run_main_copy(__file__)
+    except Exception:                       # 바꿔 돌기를 못 하면 이 판으로 돈다(하던 대로)
+        pass
     sys.exit(main(sys.argv[1:]))

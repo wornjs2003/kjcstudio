@@ -621,7 +621,7 @@ def main():
     # **맥에서 글 파일은 먼저 열지 않는다 (2026-11-13 지시 — 「vs코드창으로 화면을 자꾸 이동시키는데 그거 하지말라고해」 → 룰 고침에 「응」).**
     # 10-07 에는 `code -r` 로 열었는데 VS Code 가 앞으로 나와 재권님 화면이 옮겨졌다. 이제 경로와 칸 이름만 드리고,
     # 재권님이 「열어 줘」 하신 때만 `--code` 로 연다(같은 파일이면 그 탭으로 · 창도 탭도 안 쌓임).
-    # 룰은 CLAUDE.md 「손으로 고치실 글 파일은 경로와 칸 이름만 드린다 — VS Code 는 말씀하실 때만 연다」.
+    # 룰은 룰 「재권님이 확인하실 것은 맨 아래에 둔다」.
     code = shutil.which("code") or next((c for c in ("/opt/homebrew/bin/code", "/usr/local/bin/code") if os.path.exists(c)), None)
     if IS_MAC and not is_url and path.lower().endswith(TEXT_EXT) and not want_code:
         print("  글 파일은 열지 않습니다 — 경로와 고치실 칸 이름을 글로 드리십시오: %s" % path)

@@ -4,7 +4,7 @@
 
 재권님 말씀 — 「물어볼 때는 줄(────)로 감싸는 게 아니었나? 개념정의한테 훅으로 만들어 달라고 해」
 (16:3x · 주식페이지_개발2 창). 그 세션 답 둘이 본문 「… 은 검수 뒤에 따로 여쭙겠습니다」 로 끝나고 확인란이 없었다.
-룰은 CLAUDE.md 「재권님이 확인하실 것은 맨 아래에 둔다」 — 그 절의 「무엇이 검사하나」 가 이것이다.
+룰은 룰 「재권님이 확인하실 것은 맨 아래에 둔다」 — 그 절의 「무엇이 검사하나」 가 이것이다.
 
 판정 — 마지막 답 하나만 본다.
   확인란이 있다 — 답 끝쪽에 「────」 / ▶ 줄 / 「────」 (코드블록 밖) → 통과
@@ -21,18 +21,22 @@
 
 같은 턴에 두 번 막지 않는다(`stop_hook_active`). `KJC_CONFIRM_HOOK=block|look|off` — 기본은 알리기만.
 
-되풀이 갈래(2026-12-03 재권님 「여러번 말하는것도 여기 새 룰에 넣어줄래」 → 「응 해」) — 룰 「걸린 물음을 그대로 다시 쓰지 않는다 — 짧은 꼴 한 줄」(11-09)의 검사.
+되풀이 갈래(2026-12-03 재권님 「여러번 말하는것도 여기 새 룰에 넣어줄래」 → 「응 해」) — 룰 「재권님이 확인하실 것은 맨 아래에 둔다」(11-09)의 검사.
   2026-12-08 막기로 넓힘(재권님 「똑같은걸 여러번 물어보는거 안되도록 룰에 추가해. 말로만 안한다고 하지말고」 → 문안에 「해」) —
   ① 메시지 턴(다른 세션 메시지 · 작업 알림만으로 시작 · 재권님 말씀이 섞이면 말씀 턴)의 ▶ 가 짧은 꼴이거나 앞 답 ▶ 와 같은 물음 → 막음
   ② 말씀 턴의 ▶ 가 앞 답 ▶ 를 통째로 다시 씀 · 짧은 꼴인데 같은 물음이 앞 ▶ 에 이미 두 번 → 막음
   같은 물음 셈 — 공백 · 기호를 뺀 글이 같음(짧은 꼴은 「—」 뒤 물음 글로) · 스무 글자 넘으면 앞 ▶ 안에 든 것도. 앞 ▶ 는 기록 끝 4MB 의 답들.
   알리기만 — 「걸린 물음」 끝줄인데 이 세션 열린 --ask 0 · ▶ 줄의 「위 … 줄 · 위 명령 · 위 문안」.
   잰 것(12-07 기록 다섯 재생) — 메시지 턴 26 · 말씀 턴 3. `KJC_REPEAT_HOOK=block|look|off` — settings 가 block 으로 부른다.
+
+주소 갈래 — 「답 기다림」 끝줄 물음과 같은 이 세션 열린 물음(카드 「묻는 중:」)이 http 주소를 들었는데 답에 그 주소가 하나도 없으면 막음
+  (룰 「재권님이 확인하실 것은 맨 아래에 둔다」 1번 · 스위치는 되풀이 갈래와 같음). 짝(모바일 · 데스크탑)은 주소 꼴 훅 몫이라 하나만 있어도 지나간다.
 """
 import json
 import os
 import re
 import sys
+from urllib.parse import unquote
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hook_guard  # noqa: E402 — 엄격 스위치 · 파일 다시 읽기(훅 고장 감싸개)
 
@@ -264,7 +268,7 @@ SPEECH_SAME = []      # (12-08 「나」 뒤 말씀 턴 통째는 막음 · 이 
 
 
 def repeated(text, path):
-    """룰 「걸린 물음을 그대로 다시 쓰지 않는다」(12-08) — 막을 까닭 | None.
+    """룰 「재권님이 확인하실 것은 맨 아래에 둔다」(12-08) — 막을 까닭 | None.
     ① 메시지 턴 — ▶ 가 짧은 꼴이거나 앞 답 ▶ 와 같은 물음
     ② 말씀 턴 — 앞 답 ▶ 를 통째로 다시 씀 · 같은 물음이 앞 ▶ 에 이미 두 번(짧은 꼴 포함)"""
     if not path:
@@ -322,7 +326,7 @@ def held_without_ask():
 
 
 def why_unseen(e):
-    """보드를 못 읽은 까닭 글 — 보드 도구가 지은 글(Unseen)만 붙인다 · 다른 예외 글은 비밀이 섞일 수 있어 안 적음(서버 룰 「오류 문구 가림」)."""
+    """보드를 못 읽은 까닭 글 — 보드 도구가 지은 글(Unseen)만 붙인다 · 다른 예외 글은 비밀이 섞일 수 있어 안 적음(룰 「예외·오류 문구가 밖으로 나가면 가림을 거친다」)."""
     return str(e)[:80] if type(e).__name__ == "Unseen" else ""
 
 
@@ -399,7 +403,7 @@ def relayed_answers(bc, me, here):
 
 
 def held_answered(text):
-    """룰 「걸린 물음을 그대로 다시 쓰지 않는다」 의 닫힌 물음 갈래 — (막을 (까닭, 물음) | None, 알릴 글 | None).
+    """룰 「재권님이 확인하실 것은 맨 아래에 둔다」 의 닫힌 물음 갈래 — (막을 (까닭, 물음) | None, 알릴 글 | None).
     막음 — 끝줄 물음이 이 세션 카드의 닫힌 물음(답 줄이 붙음)과 같고 열린 물음과는 다름.
     알리기만 — 다른 창 답이 짝지은 물음과 같음(짝은 그 창 열린 물음 전부라 짐작이 섞임)."""
     qs = [q for q in (held_question(l) for l in held_lines(text)) if q]
@@ -423,6 +427,96 @@ def held_answered(text):
     return None, None
 
 
+URL_RE = re.compile(r"https?://[^\s`'\"」)>\]]+")
+
+
+PIC_RE = re.compile(r"https?://[^\s`'\"」)>\]]+?(?:보기\.html|\.png)")   # 그림 주소 — 보기 페이지 · 찍은 그림
+
+
+def _all_text(r):
+    """한 줄의 글 — 글 칸과 도구 결과 칸 둘 다(일하는 중 온 세션 메시지는 도구 결과 안에 실려 온다)."""
+    c = (r.get("message") or {}).get("content")
+    if isinstance(c, str):
+        return c
+    out = []
+    for b in c or []:
+        if not isinstance(b, dict):
+            continue
+        if b.get("type") == "text":
+            out.append(b.get("text", ""))
+        elif b.get("type") == "tool_result":
+            cc = b.get("content")
+            out.append(cc if isinstance(cc, str) else " ".join(x.get("text", "") for x in cc or [] if isinstance(x, dict)))
+    return "\n".join(out)
+
+
+def relayed_pics(path):
+    """이 턴(앞 턴 끝 답 뒤)에 다른 세션 메시지로 받은 그림 주소 목록 — 못 읽으면 빈 목록.
+    뒤에서 읽다가 사람 쪽 줄을 하나라도 지난 뒤 만나는 끝 답이 앞 턴의 끝(그 전 끝 답은 지금 끝내는 이 답)."""
+    got, seen_user = [], False
+    for r in reversed(_rows(path) or []):
+        if r.get("isSidechain"):
+            continue
+        m = r.get("message") or {}
+        if r.get("type") == "assistant":
+            if seen_user and m.get("stop_reason") == "end_turn" and m.get("model") != "<synthetic>":
+                break
+            continue
+        if r.get("type") == "user":
+            seen_user = True
+            for blk in re.findall(r"<cross-session-message\b.*?</cross-session-message>", _all_text(r), re.S):
+                got += PIC_RE.findall(blk)
+    return list(dict.fromkeys(got))
+
+
+def _board_card():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("board_card_r", os.path.join(os.path.dirname(os.path.abspath(__file__)), "board-card.py"))
+    bc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bc)
+    return bc
+
+
+def is_relay_seat():
+    """이 세션이 총관리 자리(그림을 재권님께 나르는 자리)인가 — 담당 파일에서 · 못 읽으면 False."""
+    try:
+        import seat_names
+        return (_board_card().session_name() or "") in seat_names.seat_all("총관리", ("작업우선순위",))
+    except Exception as e:      # 알림 재료라 막지 않고 그 알림만 빠짐
+        hook_guard.note_skip("확인란 훅", "자리 못 읽음 · %s" % type(e).__name__)
+        return False
+
+
+def pics_not_passed(text, path):
+    """디자인 일 흐름 ③ — 총관리 자리가 이 턴에 받은 그림 주소를 답에 하나도 안 드렸으면 그 주소 목록 · 아니면 빈 목록(알리기만)."""
+    pics = relayed_pics(path) if path else []
+    if not pics:
+        return []
+    plain = unquote(text)
+    if any(unquote(u) in plain for u in pics):
+        return []
+    return pics if is_relay_seat() else []
+
+
+def held_missing_link(text):
+    """걸린 물음을 다시 낼 때 보실 주소 — 끝줄 물음과 같은 이 세션 열린 물음(카드 「묻는 중:」)이 http 주소를 들고 있는데
+    이 답 어디에도 그 주소가 하나도 없으면 (물음, 주소 목록) · 아니면 None.
+    하나만 있어도 지나간다 — 모바일 · 데스크탑 짝은 주소 꼴 훅이 본다(둘이 서로 다른 주소를 요구해 부딪히지 않게)."""
+    qs = [q for q in (held_question(l) for l in held_lines(text)) if q]
+    if not qs:
+        return None
+    got = my_questions()
+    if not got:
+        return None
+    for q in qs:
+        o = next((o for o in got[1] if same_q(q, o)), None)
+        urls = [u.rstrip(".,·") for u in URL_RE.findall(o or "")]
+        plain = unquote(text)                    # 한글 파일 이름이 퍼센트로 풀린 꼴도 같은 주소로(qa 시뮬 덧)
+        if urls and not any(unquote(u) in plain for u in urls):
+            return q, urls
+    return None
+
+
 def main():
     try:
         data = json.load(sys.stdin)
@@ -443,7 +537,7 @@ def main():
         except Exception:
             rep = None
         if rep:
-            msg = ("CLAUDE.md 「걸린 물음을 그대로 다시 쓰지 않는다 — 짧은 꼴 한 줄」 — %s.\n"
+            msg = ("룰 「재권님이 확인하실 것은 맨 아래에 둔다」 — %s.\n"
                    "  걸린 물음은 ▶ 로 다시 내지 않습니다. 확인란 대신 끝줄을 줄로 감싼 「답 기다림(HH:MM · 카드 <제목 일부>) — <물음 한 줄>」(HH:MM 은 처음 여쭌 시각을 date 로 잰 숫자) 로 바꿉니다"
                    "(그 줄 하나만 고칩니다).\n  · %s" % (rep[0], rep[1][:80]))
             if REPEAT_MODE == "block" and not why:
@@ -455,10 +549,10 @@ def main():
                 why.append("같은 물음 되풀이 — " + rep[1][:60])
     if SPEECH_SAME and not why:
         notes.append("앞서 여쭌 물음과 같은 ▶ 를 다시 냈습니다 — 재권님이 고치라 하신 뒤 다시 보여 드리는 물음이면 그대로 둡니다 · 그저 걸린 물음이면 "
-                     "▶ 대신 끝줄 줄로 감싼 「답 기다림(HH:MM · 카드 <제목 일부>) — <물음 한 줄>」(HH:MM 은 처음 여쭌 시각을 date 로 잰 숫자)(룰 「걸린 물음을 그대로 다시 쓰지 않는다」)\n  · " + SPEECH_SAME[0][:80])
+                     "▶ 대신 끝줄 줄로 감싼 「답 기다림(HH:MM · 카드 <제목 일부>) — <물음 한 줄>」(HH:MM 은 처음 여쭌 시각을 date 로 잰 숫자)(룰 「재권님이 확인하실 것은 맨 아래에 둔다」)\n  · " + SPEECH_SAME[0][:80])
     tail_line = next((l.strip() for l in reversed((text or "").splitlines()) if l.strip()), "")   # 끝줄만 — 본문에서 옛 꼴을 「 」 로 든 것은 안 센다
     if not why and HELD_OLD_RE.search(tail_line) and not tail_line.startswith("「"):
-        msg = ("CLAUDE.md 「걸린 물음을 그대로 다시 쓰지 않는다」 — 걸린 물음 끝줄이 옛 꼴입니다. 「새로 답하실 것은 없습니다」 를 빼고 "
+        msg = ("룰 「재권님이 확인하실 것은 맨 아래에 둔다」 — 걸린 물음 끝줄이 옛 꼴입니다. 「새로 답하실 것은 없습니다」 를 빼고 "
                "위아래를 「────」 줄로 감싼 「답 기다림(HH:MM · 카드 <제목 일부>) — <물음 한 줄>」(HH:MM 은 처음 여쭌 시각을 date 로 잰 숫자) 로 고칩니다(그 줄만)")
         if REPEAT_MODE == "block":
             print(json.dumps({"decision": "block", "reason": _retry.add(msg) if _retry else msg}, ensure_ascii=False))
@@ -467,13 +561,22 @@ def main():
     if not why and REPEAT_MODE != "off" and HELD_RE.search((text or "")[-1500:]):
         stop, note = held_answered(text or "")
         if stop:
-            msg = "CLAUDE.md 「걸린 물음을 그대로 다시 쓰지 않는다」 — %s(그 줄만 고칩니다).\n  · %s" % (stop[0], stop[1][:80])
+            msg = "룰 「재권님이 확인하실 것은 맨 아래에 둔다」 — %s(그 줄만 고칩니다).\n  · %s" % (stop[0], stop[1][:80])
             if REPEAT_MODE == "block":
                 print(json.dumps({"decision": "block", "reason": _retry.add(msg) if _retry else msg}, ensure_ascii=False))
                 return 0
             notes.append(msg)
         elif note:
             notes.append(note)
+        miss = held_missing_link(text or "")
+        if miss:
+            msg = ("룰 「재권님이 확인하실 것은 맨 아래에 둔다」 1번 — 걸린 물음을 다시 낼 때 보실 주소가 빠졌습니다. 카드 물음에 든 주소를 "
+                   "끝줄 바로 위에 한 줄로 함께 냅니다(백틱 · 그 줄만 더함):\n  · %s\n  · 물음: %s"
+                   % (" · ".join("`%s`" % u for u in miss[1][:3]), miss[0][:60]))
+            if REPEAT_MODE == "block":
+                print(json.dumps({"decision": "block", "reason": _retry.add(msg) if _retry else msg}, ensure_ascii=False))
+                return 0
+            notes.append(msg)
     if not why and HELD_RE.search((text or "")[-1500:]) and held_without_ask():
         notes.append("「답 기다림」 줄인데 보드에 이 세션의 열린 물음(--ask)이 없습니다 — 처음 여쭐 때 "
                      "`python3 tools/board-card.py \"<카드>\" --ask \"<물음>\"` 로 적어야 현황판이 「답 기다림」 으로 그립니다")
@@ -483,12 +586,21 @@ def main():
             if m:
                 notes.append("확인란이 화면 밖을 가리킵니다(「%s」) — 그 줄이 이 답에 없으면 재권님이 못 찾으십니다. 무엇인지 한 마디로 쓰거나 ▶ 바로 위에 함께 냅니다" % m.group(0))
                 break
+    if not why:
+        try:
+            pics = pics_not_passed(text or "", data.get("transcript_path") or "")
+        except Exception as e:  # 알림 재료라 막지 않음 — 빠짐 기록만
+            hook_guard.note_skip("확인란 훅", "그림 나르기 셈 못 함 · %s" % type(e).__name__)
+            pics = []
+        if pics:
+            notes.append("받은 그림 주소를 재권님께 드리지 않았습니다 — 업무 디자인 「디자인 일 흐름」(그림이 오면 링크를 드림) · 그림을 보셔야 할 일이면 그 주소를 답에 함께 냅니다:\n  · "
+                         + " · ".join("`%s`" % u for u in pics[:3]))
     if notes and not why:
         print(json.dumps({"systemMessage": "\n".join(notes)}, ensure_ascii=False))
         return 0
     if not why:
         return 0
-    reason = ("CLAUDE.md 「재권님이 확인하실 것은 맨 아래에 둔다」. 재권님이 답하실 것은 답 맨 아래 한 자리에\n"
+    reason = ("룰 「재권님이 확인하실 것은 맨 아래에 둔다」. 재권님이 답하실 것은 답 맨 아래 한 자리에\n"
               "────────────────────────────\n▶ 묻는 말 한 줄\n────────────────────────────\n"
               "으로 둡니다. 물을 것이 없으면 끝에 「%s」 한 줄을 적습니다.\n" % NONE
               + "\n".join("  · " + w for w in why))

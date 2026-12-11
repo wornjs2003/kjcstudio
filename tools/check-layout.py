@@ -100,7 +100,7 @@ PAGES = ["index.html", "stock.html", "daily.html", "news.html"]
 def shared_pages():
     """「거는 쪽이 둘 이상」 인 파일을 거는 화면 — `python3 tools/check-rules.py --shared` 가 그날 낸 목록에서 만든다(목록을 박지 않는다).
 
-    CLAUDE.md 「구역 밖에서 거는 파일은 「거는 쪽이 둘 이상인 파일」 이다」 의 셋째 검사(2026-11-23 재권님 「응」).
+    룰 「구역 밖에서 거는 파일은 거는 쪽이 둘인 파일이다」 의 셋째 검사(2026-11-23 재권님 「응」).
     거는 쪽이 html 이면 그 화면 · js 면 그 js 를 (곧바로 · 한 다리 건너) 부르는 같은 구역 html. 저장소 맨 위 기준 경로를 낸다."""
     out = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "check-rules.py"), "--shared"],
                          capture_output=True, text=True, cwd=ROOT).stdout

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # 우리말 이름: 업무 룰 넣기 훅
 """SessionStart 훅(처음 · 이어서 · /clear · 압축) — 그 세션이 늘 하는 업무와, 진행 중인 카드의 업무 룰 본문을 넣는다
-(2026-12-08 재권님 「응」 · CLAUDE.md 「업무 룰 — 룰은 업무 종류별 파일에 두고, 그 업무를 시작할 때 넣는다」).
+(2026-12-08 재권님 「응」 · 룰 「업무 룰 — 업무 종류별 파일」).
 셈은 tools/work_rules.py 한 곳 · 이 훅은 따로 등록돼 1만 자 몫을 다른 시작 글과 나누지 않는다(창구 짚음 — 압축 뒤 넘침).
 못 읽으면 막지 않고 한 줄(「못 넣음」)과 logs/work-rules.log."""
 import importlib.util
@@ -26,6 +26,15 @@ import work_rules as wr  # noqa: E402
 
 PAGE = int(sys.argv[1]) - 1 if len(sys.argv) > 1 and sys.argv[1].isdigit() else 0   # 몇째 쪽(1부터) — 설정에 쪽마다 한 줄
 PAGES = 4                                            # 설정에 등록한 쪽 수 — .claude/settings.json 과 맞춘다
+
+
+def _fill(t):
+    """룰 글 속 「{세션:<열쇠>}」 「{팀:<열쇠>}」 를 지금 이름으로(담당 이름 읽기 fill) — 못 부르면 글 그대로."""
+    try:
+        import seat_names
+        return seat_names.fill(t)
+    except Exception:          # 안내 글 재료라 막지 않음
+        return t
 
 
 def main():
@@ -83,7 +92,7 @@ def main():
               % " · ".join("%s(`.claude/work/%s.md`)" % (w, w) for w in pts))
     if PAGE >= len(ps):
         return 0                                    # 이 쪽에 넣을 것이 없다
-    print(ps[PAGE][0])
+    print(_fill(ps[PAGE][0]))
     if PAGE == 0:
         got = [n for t, ns in ps[:PAGES] for n in ns]          # 넣는 쪽에 실제로 든 업무만 「받음」 — 넘친 업무는 카드 도구가 뒤에 찍게(qa 시뮬)
         wr.mark(session, got)

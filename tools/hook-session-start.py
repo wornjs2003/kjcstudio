@@ -48,7 +48,7 @@ def main():
     # 그런데 문맥에 **든** 룰은 따랐다). 그래서 핵심 몇 줄을 여기 직접 담고, 자세한 것은 스킬로 보낸다.
     # 룰 본문은 베끼지 않는다 — 한 줄씩 **어느 절인지**만 가리킨다 (「같은 값은 한 곳에만 둔다」).
     print("[new-session] %s. 일을 시작하기 전에 — 자세한 것은 스킬 `new-session`(.claude/skills/new-session/SKILL.md)." % why)
-    print("  · 내 이름 · 레인 · 자리(폴더 · 가지 · 포트)를 먼저 찾는다 — CLAUDE.md 「세션 역할 분담」 · 「무엇이 어디에 있나」. 표에 없는 창이면 손대기 전에 여쭙는다")
+    print("  · 내 이름 · 레인 · 자리(폴더 · 가지 · 포트)를 먼저 찾는다 — 룰 「세션 역할 분담」 · 룰 「무엇이 어디에 있나」(자리는 플레이북 4장). 표에 없는 창이면 손대기 전에 여쭙는다")
     print("  · 레인 표가 이보다 좁으면 레인 표가 이긴다 (qa · 작업우선순위 · 홈페이지_정리)")
     print("  · 파일을 고치거나 만드는 일은 먼저 안을 드리고 「그렇게 해」 뒤에. 읽기만 하는 일은 바로 — 「작업 착수 규칙」")
     print("  · 지시를 받으면 첫 행동은 보드 카드 — 「일은 보드에서 시작한다」. 진행 상태도 카드에 적는다")
@@ -89,7 +89,20 @@ def playbook_head(root):
             keep.append(line)
     print("[플레이북 — 회사 맨 위 한 장 · 루트 설명서도 이긴다 · 본문 %s] 목표 · 판정 규칙 두 장" % PLAYBOOK)
     print("\n".join(keep))
+    renamed_keys()
     my_seat(root, text)
+
+
+def renamed_keys():
+    """이름이 바뀐 열쇠가 있으면 「열쇠 → 지금 이름」 한 줄 — 룰 파일을 직접 읽을 때 열쇠를 지금 이름으로 읽게(이름 열쇠 계획 · 경로 룰은 끼울 수 없어 이 줄이 대비). 없으면 안 찍음."""
+    try:
+        doc = seat_names._doc() or {}
+        pairs = ["세션 %s → %s" % (k, v) for k, v in (doc.get("세션 열쇠") or {}).items() if k != v]
+        pairs += ["팀 %s → %s" % (r["열쇠"], r["자리"]) for r in doc.get("자리") or [] if isinstance(r, dict) and r.get("열쇠") and r["열쇠"] != r.get("자리")]
+    except Exception:          # 안내 글이라 못 읽으면 안 찍음
+        return
+    if pairs:
+        print("[이름 열쇠] 룰 글의 「{세션:<열쇠>}」 · 「{팀:<열쇠>}」 는 지금 이렇게 읽습니다 — " + " · ".join(pairs))
 
 
 def my_seat(root, text):
@@ -238,7 +251,7 @@ def clear_notice(root, sid):
     except Exception:
         n = "못 셈"
     try:
-        with open(os.path.join(logs_root, "logs", "idle.log"), "a", encoding="utf-8") as f:
+        with open(os.path.join(os.environ.get("KJC_IDLE_LOGDIR") or os.path.join(logs_root, "logs"), "idle.log"), "a", encoding="utf-8") as f:   # 시험 손잡이(감싸개와 같음)
             f.write("%s %s %s(/clear) · 이어 갈 카드 %s — 알림만 [세션 %s]\n" % (time.strftime("%Y-%m-%d %H:%M"), name, CLEAR_MARK, n, sid or "?"))
     except Exception:
         return
@@ -262,7 +275,8 @@ def idle_line(root, bc, n, how, sid):
         logs_root = root
     try:
         name = bc.session_name() or "?"
-        with open(os.path.join(logs_root, "logs", "idle.log"), "a", encoding="utf-8") as f:
+        logs_dir = os.environ.get("KJC_IDLE_LOGDIR") or os.path.join(logs_root, "logs")   # 시험 손잡이 — 진짜 깨우기 기록에 시험 줄이 안 들게(감싸개와 같은 손잡이)
+        with open(os.path.join(logs_dir, "idle.log"), "a", encoding="utf-8") as f:
             tail = "이어 갈 카드가 있음 · 후보 여쭐 일 아님" if n else "이어 갈 카드 없음 · 다음 일 청함"
             f.write("%s %s 새로 시작(%s) · 열린 카드 %d — 깨워 주십시오(%s) [세션 %s]\n"
                     % (time.strftime("%Y-%m-%d %H:%M"), name, "/clear" if how == "clear" else "압축", n, tail, sid or "?"))
@@ -275,6 +289,9 @@ def idle_line(root, bc, n, how, sid):
         try:
             env = dict(os.environ, KJC_WAKE="send")
             env.pop("KJC_HOOK_MAIN", None)
+            if os.environ.get("KJC_IDLE_LOGDIR"):     # 시험 손잡이 — 깨우기도 그 폴더 기록 · 잠금으로만 돌고 창에 안 넣음(qa 덧 09:10)
+                env["KJC_WAKE_LOGDIR"] = os.environ["KJC_IDLE_LOGDIR"]
+                env.pop("KJC_WAKE", None)
             subprocess.Popen([sys.executable, os.path.join(logs_root, "tools", "wake-sessions.py"), "--now", sid],
                              cwd=logs_root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, start_new_session=True)
@@ -327,7 +344,7 @@ def open_work(root, src="", sid=""):
             rows.append("%s · %s" % (col, title))
         if col != "done":
             q = bc.open_question(memo)
-            if q and today is not None and t is not today:
+            if q and today is not None and (bc.is_stood(t, today) if hasattr(bc, "is_stood") else t is not today):   # 세움 셈 한 곳 — 표 단 그날 · 표 전 물음만
                 held += 1
                 q = None
             if q:
