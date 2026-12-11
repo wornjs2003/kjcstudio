@@ -85,7 +85,7 @@ KILL_NAMES = r"kis_proxy|holdings/server|kr\.kjcstudio|python3?$|^python3?$|Pyth
 def _deny(reason):
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse", "permissionDecision": "deny",
-        "permissionDecisionReason": "개발 · 메인 자리입니다 — 재권님 허락 없이 건드리지 않습니다 (CLAUDE.md 「개발 · 메인 자리는 재권님 허락 없이 건드리지 않는다」). "
+        "permissionDecisionReason": "개발 · 메인 자리입니다 — 재권님 허락 없이 건드리지 않습니다 (룰 「개발 · 메인 자리는 재권님 허락 없이 건드리지 않는다」). "
         + reason + " 허락을 받았으면 명령 앞에 KJC_MAIN_OK=1 을 붙이십시오 — 그 사용은 logs/main-ok.log 에 남습니다."}}, ensure_ascii=False))
 
 

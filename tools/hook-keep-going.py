@@ -299,7 +299,7 @@ def main():
         log("%s 말로 미룸 — %s" % (me, said))
         reason = ("답 끝에 「%s」 처럼 자기 일을 말로 미루고 턴을 끝냈습니다 — 턴이 끝나면 그 일은 아무도 안 합니다. "
                   "그 일에 지금 손을 대고(첫 도구 호출) 그 결과로 끝내십시오. 정말 다른 답을 기다려야 시작할 수 있으면 무엇을 기다리는지만 적고 "
-                  "「그사이 …」 는 빼십시오(CLAUDE.md 「다만 답을 기다리며 멈춰 있지는 않는다」 · 「이어 갈 카드가 남았으면」)." % said)
+                  "「그사이 …」 는 빼십시오(룰 「다만 답을 기다리며 멈춰 있지는 않는다」 · 「이어 갈 카드가 남았으면」)." % said)
         print(json.dumps({"decision": "block", "reason": reason} if MODE == "block"
                          else {"systemMessage": "[열린 일 이어 가기 · 알리기만] " + reason}, ensure_ascii=False))
         return 0
@@ -318,7 +318,7 @@ def main():
     log("%s 걸림 %d — %s" % (me, len(left), names))
     reason = ("이어 갈 카드가 남았는데 「지금 답하실 것은 없습니다」 · 걸린 물음 없는 「답 기다림」 으로 끝냈습니다 — %s. 그 일을 이어 가십시오. "
               "다른 일 · 답을 기다리는 것이면 카드를 todo 로 내리고 `--after \"<무엇> 뒤\"` 를 적고, 재권님 답을 기다리면 ▶ 나 「걸린 물음」 끝줄로 끝냅니다 — 물음을 이 턴에 처음 냈으면 끝줄 전에 카드에 `--ask` 를 먼저 적습니다"
-              "(CLAUDE.md 「다만 답을 기다리며 멈춰 있지는 않는다」)." % names)
+              "(룰 「다만 답을 기다리며 멈춰 있지는 않는다」)." % names)
     if MODE == "block":
         print(json.dumps({"decision": "block", "reason": reason}, ensure_ascii=False))
     else:
