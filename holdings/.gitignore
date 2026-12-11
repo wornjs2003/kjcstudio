@@ -43,6 +43,8 @@ secrets.json*
 # 토큰 캐시 (KIS 접근토큰 24시간 캐싱)
 .kis-token-cache.json
 .kis-token-cache-2.json
+.kis-token-cache-3.json
+.kis-token-cache-4.json
 
 # 「장외」 칩 — 애프터 마감(20:00) 뒤 받아 둔 장외 값 (2026-10-26 · kis_proxy.py AFTER_SNAP_PATH · 서버마다 제 것)
 .after-snap.json
