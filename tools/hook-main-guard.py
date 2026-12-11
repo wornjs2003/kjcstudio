@@ -551,6 +551,11 @@ def away_reason(tool, inp, cwd):
             tgt = norm(args[0]).strip("'\"") if args else HOME
             cur = os.path.normpath(tgt if tgt.startswith("/") else os.path.join(cur, tgt))
             continue
+        if os.path.basename(head) in SHELLS and shell_c(args):   # sh -c 'git commit …' — 그 글을 같은 셈으로 다시 봄(qa 덧 b8f5aca)
+            r = away_reason("Bash", {"command": shell_c(args)}, cur)
+            if r:
+                return r
+            continue
         if head != "git":
             continue
         where, i, verb = cur, 0, ""
