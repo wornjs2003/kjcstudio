@@ -107,9 +107,9 @@ def after_done(ll, cards):
     return after_state(ll, cards) == "done"
 
 
-def is_next(memo):
+def is_next(memo, bc=None):
     """다음 업무 카드인가 — 재권님 지시로 작업우선순위가 정의(배분)한 카드 · 표시 줄로만 센다(배분 줄 메움이 끝나 낱말 짐작은 걷음)."""
-    return bool(ASSIGNED.search(memo))
+    return bool(getattr(bc, "ASSIGNED_LINE", ASSIGNED).search(memo))   # 꼴은 카드 도구 한 곳 · 옛 판 도구면 이 파일 것
 
 
 def next_cards(bc, doc, who, cards=None):
@@ -122,7 +122,7 @@ def next_cards(bc, doc, who, cards=None):
     for t in cards:
         memo = t.get("memo") or ""
         col = t.get("column")
-        if col not in ("todo", "doing") or not mine(bc, t, who) or not is_next(memo):
+        if col not in ("todo", "doing") or not mine(bc, t, who) or not is_next(memo, bc):
             continue
         ll = state_line(t)
         if (HOLD.search(ll) and not RELEASE.search(ll)) or (HOLD.search(last_line(t)) and not RELEASE.search(last_line(t))) or bc.open_question(memo):

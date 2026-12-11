@@ -491,9 +491,8 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
             if new_label != "미배분" and not t.get("work") and NO_WORK_LINE not in (t.get("memo") or ""):
                 need_work(work, "배분(--assign)")
             if is_taskpriority() and new_label not in ("미배분", own_label(session_name())) \
-                    and ASSIGNED_MARK not in (line or "") and ASSIGNED_MARK not in (t.get("memo") or ""):
-                sys.exit("작업우선순위가 배분할 때는 메모 줄에 「%s — 재권님 「…」」 를 함께 적습니다 — `--assign <담당> \"%s — 재권님 「…」\"`"
-                         % (ASSIGNED_MARK, ASSIGNED_MARK))
+                    and not assigned_ok(line, t.get("memo") or ""):
+                sys.exit(ASSIGN_HOW + " — `--assign <담당> \"%s — 재권님 「…」\"`" % ASSIGNED_MARK)
             if old_label != new_label:
                 if m:
                     t["text"] = "[%s] [%s] %s" % (m.group(1), new_label, t["text"][m.end():].strip())
@@ -664,6 +663,18 @@ def last_commit_blocks(memo, line):
 NO_WORK = "없음"            # 업무를 못 고르는 카드(메모 · 홀딩 · 운영) — 칸에 안 넣고 메모에 「업무 없음」 한 줄
 NO_WORK_LINE = "업무 없음(메모 · 홀딩 · 운영)"
 ASSIGNED_MARK = "배분(작업우선순위)"   # 이어 가기 훅(hook-keep-going ASSIGNED)이 다음 카드를 이 줄로 센다
+# 배분 줄 꼴 한 곳 — 이어 가기 훅도 이것을 쓴다(두 벌 안 둠) · 줄머리 + 재권님 말씀 토막 | 지시 줄 없음 출처(구멍 3 · 문안 temp/개념정의-배분줄토막.md)
+ASSIGNED_LINE = re.compile(r"^\s*(?:\d\d:\d\d\s+)*배분\(작업우선순위\)\s*—\s*재권님[^\n]*「", re.M)
+ASSIGNED_NOORDER = re.compile(r"^\s*(?:\d\d:\d\d\s+)*배분\(작업우선순위\)\s*—\s*지시 줄 없음:\s*\S", re.M)
+ORDER_QUOTE = re.compile(r"재권님[^「\n]{0,40}「")    # 카드 메모의 재권님 원문 줄(「재권님 「…」」 · 「재권님(창) 「…」」)
+ASSIGN_HOW = ("배분 줄에 재권님 말씀 토막이 없습니다 — 「%s — 재권님 「<원문>」(시각 · 창)」 꼴로 적으십시오(장부 줄에서 옮김) · "
+              "말씀 없이 나누는 카드면 「%s — 지시 줄 없음: <어디서>」" % (ASSIGNED_MARK, ASSIGNED_MARK))
+
+
+def assigned_ok(line, memo=""):
+    """배분 줄이 꼴에 맞나 — 줄이 재권님 말씀 토막 · 지시 줄 없음 출처 꼴이거나, 카드 메모에 이미 재권님 원문 줄이 있으면 참."""
+    line = line or ""
+    return bool(ASSIGNED_LINE.search(line) or ASSIGNED_NOORDER.search(line) or (memo and ORDER_QUOTE.search(memo)))
 
 
 def work_names():
@@ -702,8 +713,8 @@ def cmd_new(text, line, todo, work=None):
         print("알림 — [미배분] 카드에 업무 칸이 없습니다 · 배분할 때(--assign) 채웁니다")
     else:
         need_work(work, "카드 만들기")
-    if is_taskpriority() and label != own_label(session_name()) and label != "미배분" and ASSIGNED_MARK not in (line or ""):
-        sys.exit("작업우선순위가 남의 카드를 만들 때는 메모 줄에 「%s — 재권님 「…」」 를 넣습니다(이어 가기 훅이 그 줄로 다음 카드를 셉니다)" % ASSIGNED_MARK)
+    if is_taskpriority() and label != own_label(session_name()) and label != "미배분" and not assigned_ok(line):
+        sys.exit("작업우선순위가 남의 카드를 만들 때 — " + ASSIGN_HOW + "(이어 가기 훅이 그 줄로 다음 카드를 셉니다)")
     if work == NO_WORK:
         line = (line + " · " if line else "") + NO_WORK_LINE
 
