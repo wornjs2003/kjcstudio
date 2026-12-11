@@ -352,7 +352,7 @@ let tkN = 0, tkOn = false;
 const tick = () => { if (!tkOn) { tkOn = true; tkN++; queueMicrotask(() => { tkOn = false; }); } return tkN; };
 let svPM = {};
 // 서버 고르기 · 차례에 드는 셈 칸 — 이 칸이 저장값과 다를 때만 서버 판을 버리고 화면 셈으로(종목 수 · 금액 · 매도 칸은 바꿔도 서버 판 그대로 · 11-30 재권님 「상위 10종목 살때랑 5종목살때랑 종목 리스트가 바뀌는현상 이유 찾아봐」 → 「응 고쳐」 · 개발2)
-const PICK_KEYS = ['comboAuto', 'comboOn', 'combos', 'comboUp', 'comboN', 'comboAt', 'preChk', 'chipSeen', 'chipSeenAt', 'sendMin', 'comboKeep', 'buySession', 'ordBy'];
+const PICK_KEYS = ['comboAuto', 'comboOn', 'combos', 'comboUp', 'comboN', 'comboAt', 'preChk', 'chipSeen', 'chipSeenAt', 'sendMin', 'comboKeep', 'buySession', 'ordBy', 'minChip', 'fill', 'buy', 'buyWhen', 'arriveMin', 'top', 'turnOn', 'turnMin', 'buyLate930'];   // 칩 개수로 사기 셈 칸도 저장 전 미리 보기(12-11 재권님 「응」 — 셈 한 벌이 칩 개수 갈래를 셈)
 // 조합 매수를 프리장 · 정규장 어느 때로 — 프리장이면 프리장에 조합이 찬 순간 · 그때 프리장 체결가(서버 셈 · 11-30 재권님 「매수를 프리장 정규장 버튼이 필요해 … 프리장에 조합칩이 찰때 매수 … 정규장 - 지금처럼」)
 const buySess = () => String(st.set.buySession ?? SELL_DEF.buySession ?? 'reg');
 const ordByV = () => String(st.set.ordBy ?? SELL_DEF.ordBy ?? 'srv');   // 사는 차례 — srv 지금 · riseCap 초반상승 순위 + 가벼운 시총 순위 합(서버 rules.dt30.set.ordBy · 개발2 8b5eaa0 · 11-30 재권님 「버튼으로 만들면 활성화 되게? 만해줘」 · 「껐다 켰다 되게」)
@@ -376,7 +376,7 @@ const pvRawBR = (d) => ((d && d.meta) || {}).buyRule || {};
 const pvBeforeFix = (d) => { const n = hhmm(d.nowAt) || new Date().toTimeString().slice(0, 5).replace(':', ''), o = openHM(), sm = sendMinIn(st.set.sendMin) || Number(SELL_DEF.sendMin) || sendMinRng()[1];   // 저장값 · 서버 기본을 못 읽으면 확정 분 범위 끝까지 「확정 전」(일찍 끊지 않음 · 개념정의 검수 덧 12-03 — 1 로 두면 서버 기본 3분과 갈림)
     const m = Number(o.slice(0, 2)) * 60 + Number(o.slice(2)) + sm + 1; return n < `${String(Math.floor(m / 60)).padStart(2, '0')}${String(m % 60).padStart(2, '0')}`; };
 const pvEarly = (d) => !!(d && st.set.comboOn && d.closed !== true && pvBeforeFix(d) && (d.rows || []).some((r) => r.now != null) && !((pvRawBR(d).full || []).length || (pvRawBR(d).order || []).length) && buySess() !== 'pre' && String(st.set.buyWhen ?? SELL_DEF.buyWhen ?? 'fix') !== 'arrive');
-const pvWant = (d) => !!(d && d.day && st.set.comboOn && st.set.comboAuto !== false && (pvDirty() || pvEarly(d)));   // comboMode() 를 안 부름 — comboMode → comboSel → svPick → pvUse 로 돌아 끝없이 부름
+const pvWant = (d) => !!(d && d.day && (!st.set.comboOn || st.set.comboAuto !== false) && (pvDirty() || pvEarly(d)));   // comboMode() 를 안 부름 — comboMode → comboSel → svPick → pvUse 로 돌아 끝없이 부름
 const pvKeyOf = (d) => `${d.day}|${JSON.stringify(st.set)}|${JSON.stringify(chipSave())}|${pvEarly(d) ? d.nowAt || '' : ''}|${st.pickAt || ''}`;
 const pvUse = (d) => (d && PV.out && PV.key === pvKeyOf(d) && pvWant(d) ? PV.out : null);
 const pvOut = () => pvUse(curD());
