@@ -131,6 +131,14 @@ def main():
 
 
 if __name__ == "__main__":
+    try:                                    # 세션 폴더 판이 낡아도 개발 폴더 판으로 돈다(구멍 13 — 감싸개 밖 훅) · 못 하면 이 판 그대로
+        import importlib.util as _ilu
+        _spec = _ilu.spec_from_file_location("hook_main_copy", os.path.join(os.path.dirname(os.path.abspath(__file__)), "hook_main_copy.py"))
+        _hm = _ilu.module_from_spec(_spec)
+        _spec.loader.exec_module(_hm)
+        _hm.run_main_copy(__file__)
+    except Exception:
+        pass
     try:
         main()
     except Exception as e:
