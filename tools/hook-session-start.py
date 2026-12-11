@@ -327,7 +327,7 @@ def open_work(root, src="", sid=""):
             rows.append("%s · %s" % (col, title))
         if col != "done":
             q = bc.open_question(memo)
-            if q and today is not None and t is not today:
+            if q and today is not None and (bc.is_stood(t, today) if hasattr(bc, "is_stood") else t is not today):   # 세움 셈 한 곳 — 표 단 그날 · 표 전 물음만
                 held += 1
                 q = None
             if q:

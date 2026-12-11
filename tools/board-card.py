@@ -1356,6 +1356,12 @@ def stand_since(tt):
     return since if since[:10] == time.strftime("%Y-%m-%d") else ""
 
 
+def is_stood(x, tt):
+    """이 카드의 열린 물음이 지금 세워져 있나 — 오늘 우선 표를 단 그날 · 표 단 때 전에 낸 물음일 때만(현황판 · 시작 훅 · --take 가 이 한 곳을 씀)."""
+    since = stand_since(tt)
+    return bool(since) and x is not tt and bool(open_question(x.get("memo") or "")) and str(x.get(ASKED_KEY) or "") < since[:16]
+
+
 def stood_questions(ts, tt):
     """표 단 때 전에 걸려 있던 열린 물음 [(담당, 카드 제목, 물음)] — 표를 거두면 다시 올라갈 것."""
     since = (tt or {}).get(TODAY_KEY) or ""
@@ -1768,9 +1774,8 @@ def cmd_take(key):
         if holding_now(cards, me, kg):
             sys.exit("나(%s)는 지금 하는 일이 있어 쉬는 세션이 아닙니다" % me)
         tt = today_of(cards) if "today_of" in globals() else None
-        since = stand_since(tt)
-        def live_q(x):                  # 오늘 우선 동안 세운 물음(표 단 때 전 · 물음 때 칸 없음)은 쉼을 안 막음 — 현황판 세움 셈과 같은 칸
-            return bool(open_question(x.get("memo") or "")) and (not since or str(x.get(ASKED_KEY) or "") >= since[:16])
+        def live_q(x):                  # 세운 물음은 쉼을 안 막음 — 세움 셈 한 곳(is_stood)
+            return bool(open_question(x.get("memo") or "")) and not is_stood(x, tt)
         if any(who_of(x) == me and x.get("column") != "done" and live_q(x) for x in cards):
             sys.exit("나(%s)에게 걸린 물음(재권님 답 기다림)이 있어 가져가지 않습니다" % me)
         t["who"] = me
