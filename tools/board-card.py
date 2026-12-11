@@ -949,6 +949,17 @@ SWEEP_PASS = re.compile(r"검수 통과|qa (다시 )?시뮬[^\n]*맞음")
 SWEEP_FAIL = re.compile(r"검수 걸림")
 
 
+def unfinished(t):
+    """카드가 아직 안 끝났나 — 남은 하위 항목 · 끝의 정의 덜 참(loop_state) · 마지막 커밋 줄 뒤 「더 옴」 · 「남은 항목」 이면 True(끝남으로 옮기는 세 자리가 같이 씀)."""
+    memo = t.get("memo") or ""
+    if any(not x.get("done") for x in (t.get("subs") or [])):
+        return True
+    if loop_state(memo):
+        return True
+    last = [x for x in memo.splitlines() if re.search(r"커밋 [0-9a-f]{7,40}\b", x)]
+    return bool(last) and bool(re.search(r"남은 항목 \d|더 옴", last[-1]))
+
+
 def own_commits(memo):
     """카드가 든 제 커밋 해시 — 「(추정) 커밋 X」 · 「(누구 의 커밋) 커밋 X」 줄은 뺀다(엉뚱한 카드에 적힌 남의 커밋일 수 있어 · qa 시뮬 10-03)."""
     return sorted({h for ln in (memo or "").splitlines() if "(추정)" not in ln and "의 커밋)" not in ln
@@ -992,7 +1003,7 @@ def cmd_sweep(dry):
         for t in tasks(doc):
             memo = t.get("memo") or ""
             own, tail = own_commits(memo), after_last_commit(memo)
-            if t.get("column") != "review" or not own or tail is None or open_question(memo):
+            if t.get("column") != "review" or not own or tail is None or open_question(memo) or unfinished(t):
                 continue
             if not all(REVIEW_TAIL.search(x) for x in tail):
                 continue
@@ -1026,11 +1037,12 @@ def cmd_merged(dry):
     g = lambda *a: subprocess.run(["git"] + list(a), capture_output=True, text=True).stdout.strip()
     if g("rev-parse", "--abbrev-ref", "HEAD") != "main":
         return 0
-    hashes = [x for x in g("log", "--format=%h", "ORIG_HEAD..HEAD").split() if x]
+    base = "HEAD@{1}" if g("rev-parse", "-q", "--verify", "HEAD@{1}") else "ORIG_HEAD"   # 머지 직전 자리 — ORIG_HEAD 는 낡아 지난 커밋까지 듦(crosscheck 541 줄 · qa 시뮬 12-10)
+    hashes = [x for x in g("log", "--format=%h", base + "..HEAD").split() if x]
     # 옮겨 심은 커밋(cherry-pick -x)은 해시가 바뀌어 세션이 카드에 적은 해시로는 못 찾았다 — 끝났는데 안 닫힌 카드 72(12-03 작업우선순위 잼).
     # 원래 해시도 함께 찾는다 · 쓸기도 「main 에 옮겨 심어진 원래 해시」 를 든 것으로 센다(재권님 「응 해」 12-03 룰 기초 바닥 셋)
     CP = re.compile(r"\(cherry picked from commit ([0-9a-f]{7,40})\)")
-    hashes += [m[:7] for m in CP.findall(g("log", "--format=%B", "ORIG_HEAD..HEAD"))]
+    hashes += [m[:7] for m in CP.findall(g("log", "--format=%B", base + "..HEAD"))]
     picked = {m[:7] for m in CP.findall(g("log", "-n", "3000", "--format=%B", "main"))}
     moved, seen, swept = [], set(), []
     inmain = {}
@@ -1055,6 +1067,8 @@ def cmd_merged(dry):
                 seen.update(hit)
                 if t.get("column") == "review" and open_question(memo):
                     continue                    # 열린 물음이 있으면 done 으로 안 옮긴다 — 현황판에서 숨는다(12-08)
+                if t.get("column") == "review" and unfinished(t):
+                    continue                    # 남은 하위 항목 · 끝의 정의 덜 참 · 「더 옴」 이면 안 닫음(작업우선순위 셈 12-11 — 오늘 손 되돌림 여덟)
                 if t.get("column") == "review":
                     t["column"] = "done"
                     t["memo"] = memo.rstrip() + "\n  %s main 에 합쳐짐(%s) · 열 review → done" % (now(), ",".join(hit))
@@ -1067,7 +1081,7 @@ def cmd_merged(dry):
             tail = after_last_commit(memo)
             if tail is not None and not all(REVIEW_TAIL.search(x) for x in tail):
                 continue
-            if own and all(in_main(h) for h in own) and not open_question(memo):
+            if own and all(in_main(h) for h in own) and not open_question(memo) and not unfinished(t):
                 t["column"] = "done"
                 t["memo"] = memo.rstrip() + "\n  %s 적힌 커밋이 다 main 에 있음(%s) · 쓸기 · 열 review → done" % (now(), ",".join(own))
                 touch(t)
