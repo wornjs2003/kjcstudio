@@ -239,7 +239,7 @@ export function openInvestorModal({ code } = {}) {
   const nameOf = (c) => INDEX[c] || st.names[c] || c;
 
   const chips = (g, items, cur) => `<span class="kh-chips" data-g="${g}">${items.map(([id, label]) =>
-    `<button class="kh-chip${id === cur ? ' is-active' : ''}" type="button" data-v="${id}">${label}</button>`).join('')}</span>`;
+    `<button class="ui-chip kh-chip${id === cur ? ' is-active' : ''}" type="button" data-v="${id}">${label}</button>`).join('')}</span>`;
   function bindChips(on) {
     main.querySelectorAll('.kh-chips[data-g] .kh-chip').forEach((b) =>
       b.addEventListener('click', () => on(b.parentElement.dataset.g, b.dataset.v)));
@@ -491,8 +491,8 @@ export function openInvestorModal({ code } = {}) {
     main.innerHTML = `<div class="kh-ivm-bar-row">
         ${chips('target', [[INDEX[st.target] ? (st.lastStock || code || '005930') : st.target, '종목'], ['KOSPI', '코스피'], ['KOSDAQ', '코스닥']], st.target)}
         ${chips('period', INDEX[st.target] ? PERIODS : AMT_PERIODS, st.period)}
-        <span class="kh-chips"><button class="kh-chip kh-ivm-pickbtn${st.picking ? ' is-active' : ''}" type="button">▭ 구간 고르기</button>
-          <button class="kh-chip kh-ivm-clear" type="button">구간 지우기</button></span>
+        <span class="kh-chips"><button class="ui-chip kh-chip kh-ivm-pickbtn${st.picking ? ' is-active' : ''}" type="button">▭ 구간 고르기</button>
+          <button class="ui-chip kh-chip kh-ivm-clear" type="button">구간 지우기</button></span>
         <span class="kh-ivm-name">${esc(nameOf(st.target))}</span></div>
       <div class="kh-ivm-chart${st.picking ? ' is-picking' : ''}"><div class="kh-ivm-box" style="display:none"></div><div class="kh-ivm-pick"></div></div>
       <div class="kh-ivm-sides"><span class="kh-ivm-mut">불러오는 중</span></div>`;

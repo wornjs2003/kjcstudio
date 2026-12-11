@@ -34,10 +34,10 @@ const HTML = `
   <div class="kh-p3-s kh-iv-s">
     <div class="kh-p3-h"><b>투자자 정보</b>
       <span class="kh-chips kh-iv-tabs">
-        <button class="kh-chip is-active" data-view="today">오늘</button>
-        <button class="kh-chip" data-view="days">5일</button>
-        <button class="kh-chip" data-view="month">한달</button>
-        <button class="kh-chip" data-view="q3">3달</button>
+        <button class="ui-chip kh-chip is-active" data-view="today">오늘</button>
+        <button class="ui-chip kh-chip" data-view="days">5일</button>
+        <button class="ui-chip kh-chip" data-view="month">한달</button>
+        <button class="ui-chip kh-chip" data-view="q3">3달</button>
       </span>
       <!-- 출처 배지 자리에 「자세히 ›」 — 투자자 지표 모달 (2026-10-15 재권님 · 시안 「자세히는 배지 자리」).
            줄 끝에 따로 붙이면 머리 줄이 꺾였다(22 → 40px 실측). 출처(한국투자증권)는 아래 설명 줄에 이미 있다.

@@ -30,6 +30,7 @@
   <link rel="stylesheet" href="./css/modal.css" />
   <!-- 「데일리분석」 메뉴를 누르면 모달로 뜬다 (2026-09-21 지시). 그 내용의 CSS -->
   <link rel="stylesheet" href="./css/daily.css" />
+  <link rel="stylesheet" href="../assets/css/parts.css" />   <!-- 공용 부품 — 구역 CSS 뒤에 걸어 부품 모양이 이긴다 -->
 </head>
 <body data-nav="holdings" data-site-root="../">
 
@@ -102,7 +103,7 @@
 
          지수 값은 위의 카드 띠에 그대로 있다. -->
     <section class="kh-idx" aria-label="고른 종목">
-      <div class="kh-card kh-idx-main">
+      <div class="ui-card kh-card kh-idx-main">
         <div class="kh-idx-head">
           <span class="kh-ic" id="kh-big-ic"></span>
           <b class="kh-idx-name" id="kh-idx-name">불러오는 중</b>
@@ -153,7 +154,7 @@
            한쪽만 고쳐져 갈라지는 것을 막는다.
 
            세부사항은 차트 머리줄로 갔고, 매수·매도 비율도 그쪽에 붙었다. -->
-      <aside class="kh-card kh-idxp" id="kh-panel3" aria-label="종목 정보"></aside>
+      <aside class="ui-card kh-card kh-idxp" id="kh-panel3" aria-label="종목 정보"></aside>
     </section>
 
     <!-- 본문 아래 — 카드 다섯.
@@ -174,24 +175,24 @@
            1·2·3위를 나란히 놓는다. **업종 이름 칩 줄은 없앴다**
            (재권님 지시 — 「3위까지만 봐도 댐」). 4위 아래는 「자세히 ›」
            모달에 스무 개가 다 있다. -->
-      <div class="kh-card kh-sc-card">
+      <div class="ui-card kh-card kh-sc-card">
         <!-- 고르개는 탭 줄에 둔다. 줄을 따로 두면 카드가 그만큼 길어진다
              (2026-09-17 지시 — 높이를 유지한다). -->
-        <div class="kh-tabs"><button class="kh-tab is-active">지금 뜨는 산업</button>
+        <div class="kh-tabs"><button class="ui-tab kh-tab is-active">지금 뜨는 산업</button>
           <!-- 국기는 위쪽 지수 띠와 **같은 SVG** 를 꺼내 쓴다. 색은
                국기 규정색이라 「색 하드코딩 금지」 의 의도적 예외다. -->
           <span class="kh-chips kh-sc-mkt" id="kh-sc-mkt">
-            <button class="kh-chip is-active" data-mkt="kr">
+            <button class="ui-chip kh-chip is-active" data-mkt="kr">
               <svg class="kh-sc-flag" aria-hidden="true"><use href="./img/flags.svg#kh-flag-kr"></use></svg>국내</button>
             <!-- 미국은 SPDR 섹터 ETF 열하나를 업종으로 쓴다 (2026-10-08 지시 —
                  「미국클릭이 안되고」). 서버 server/us_sectors.py · 테마는 없다 -->
-            <button class="kh-chip" data-mkt="us" data-tip="미국 — S&amp;P500 섹터 ETF 열하나">
+            <button class="ui-chip kh-chip" data-mkt="us" data-tip="미국 — S&amp;P500 섹터 ETF 열하나">
               <svg class="kh-sc-flag" aria-hidden="true"><use href="./img/flags.svg#kh-flag-us"></use></svg>미국</button>
           </span>
           <i class="kh-sc-sep" aria-hidden="true"></i>
           <span class="kh-chips kh-ix-chips" id="kh-sc-kind">
-            <button class="kh-chip is-active" data-kind="industry">업종</button>
-            <button class="kh-chip" data-kind="theme">테마</button>
+            <button class="ui-chip kh-chip is-active" data-kind="industry">업종</button>
+            <button class="ui-chip kh-chip" data-kind="theme">테마</button>
           </span>
           <!-- 기간 칩(일간 · 주간 · 월간)은 **`components/sectors.js` 의 `SPANS`**
                가 그린다 (2026-09-23). 전에는 단추 셋이 여기 박혀 있었는데,
@@ -232,8 +233,8 @@
            바꾼다. **새로 부르는 코드가 없다** — 그 함수가 문서 전체의
            a[href$="daily.html"] 를 이미 잡는다 (home.js 끝에서 한 번 부른다).
            JS 가 죽어도 링크는 살아 화면으로 넘어간다. -->
-      <div class="kh-card kh-dlm-card">
-        <div class="kh-tabs"><button class="kh-tab is-active" data-dlm-kind="kr">데일리분석</button><button class="kh-tab" data-dlm-kind="us">미국 데일리</button>
+      <div class="ui-card kh-card kh-dlm-card">
+        <div class="kh-tabs"><button class="ui-tab kh-tab is-active" data-dlm-kind="kr">데일리분석</button><button class="ui-tab kh-tab" data-dlm-kind="us">미국 데일리</button>
           <a class="kh-fold" href="./daily.html">자세히 ›</a></div>
         <div class="kh-dlm" id="kh-dlm">불러오는 중</div>
       </div>
@@ -247,9 +248,9 @@
   <aside class="kh-side" id="kh-side" aria-label="실시간 순위">
     <div class="kh-side-wrap">
 
-      <div class="kh-card kh-rank-card">
+      <div class="ui-card kh-card kh-rank-card">
         <div class="kh-tabs">
-          <button class="kh-tab is-active">실시간 순위</button>
+          <button class="ui-tab kh-tab is-active">실시간 순위</button>
           <!-- 시장 칩(코스피 · 코스닥)은 js/home.js 의 MARKETS 가 만든다. 제목과 **같은 줄**에 둔다 —
                위로 올리면 제목보다 높아 보이고, 줄을 따로 두면 표가 짧아진다 (2026-10-06 재권님 「동일선상으로」) -->
           <span class="kh-chips kh-rank-mkt" id="kh-rank-mkt"></span>
@@ -311,7 +312,7 @@
            탭으로 갈아끼우므로 **칸 높이는 둘 중 어느 것을 봐도 같아야 한다**
            (CLAUDE.md 「보는 것을 바꿔도 자리는 그대로다」). 높이는
            `.kh-sec-card > .kh-sched-b` 의 천장(150px)이 잡는다. -->
-      <div class="kh-card kh-sec-card kh-dc-card kh-nwdc-card">
+      <div class="ui-card kh-card kh-sec-card kh-dc-card kh-nwdc-card">
         <div class="kh-sched-h">
           <span class="kh-nwdc-tabs">
             <button type="button" class="kh-nwdc-t is-on" data-nwdc="news">뉴스</button>
