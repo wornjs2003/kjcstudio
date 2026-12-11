@@ -121,8 +121,8 @@ try {
   const measureBody = async (stamp) => {
     const S = window.__dt30probe.state();
     const r = { day: S.day, dirty: S.dirty, preview: S.preview, order: S.order, full: S.full, set: S.set, calc: null, server: null, dom: null };
-    const codes = [...document.querySelectorAll("#dt-host td[data-co]")].map((e) => e.dataset.co).filter(Boolean);
-    r.dom = { rows: codes.length, missing: S.full.filter((c) => !codes.includes(c)) };
+    const codes = [...new Set([...document.querySelectorAll("#dt-host td[data-co]")].map((e) => e.dataset.co).filter(Boolean))];   // 한 종목이 칸 여럿에 나와 서로 다른 종목으로 셈
+    r.dom = { rows: codes.length, fullLen: S.full.length, missing: S.full.filter((c) => !codes.includes(c)) };   // 걸림 줄에 차례 길이 · 판 종목 수를 남김(12-12 첫 밤 걸림 넷 가름)
     try {
       const m = await import(`/holdings/js/dt30-calc.js?probe=${stamp}`);
       const j = await (await fetch(`/api/kis/dt30-calc-input?day=${encodeURIComponent(S.day)}`, { cache: "no-store" })).json();
@@ -193,7 +193,7 @@ try {
       const df = JSON.stringify(m.calc.full) !== JSON.stringify(m.full);
       const [a1, b1, nm] = df ? [m.full, m.calc.full, "산 차례"] : [m.order, m.calc.order, "산 상위"];
       why = `${nm} — 화면 ${a1.length}(${a1.slice(0, 6).join(" ")}) ↔ 셈 한 벌 ${b1.length}(${b1.slice(0, 6).join(" ")})` + (m.preview ? "" : " · 화면이 셈 한 벌 미리 보기를 안 씀"); }
-    else if (m.dom.missing.length) { verdict = "걸림"; why = `화면 차례 종목 ${m.dom.missing.length} 개가 판 줄에 없음(${m.dom.missing.slice(0, 5).join(" ")})`; }
+    else if (m.dom.missing.length) { verdict = "걸림"; why = `화면 차례 종목 ${m.dom.missing.length} 개가 판 줄에 없음(${m.dom.missing.slice(0, 5).join(" ")}) · 차례 ${m.dom.fullLen} · 판 종목 ${m.dom.rows}`; }
     else { verdict = "통과"; why = `차례 ${m.full.length} 종목 같음`; }
     out.steps.push({ i, ...did, verdict, why, preview: m.preview });
     if (JSON.stringify(m.set) !== baseSet || m.day !== (out.base && out.base.day)) {   // 셈 칸이 저장값과 달라졌으면 다음 단추 전에 저장값 화면으로 되돌림
