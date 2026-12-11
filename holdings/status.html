@@ -11,12 +11,10 @@
   /* 색은 css/theme.css 한 곳에서만 정한다. 여기서는 이 페이지가 쓰는
      이름으로 연결만 한다. */
   :root{
-    --bg:     var(--kh-bg);
+    /* --bg · --border · --accent 는 공용 이름이 이미 같은 값이라 다시 잇지 않는다(이으면 홀딩스 값이 공용을 가리켜 고리가 된다) */
     --panel:  var(--kh-bg-card);
-    --border: var(--kh-border);
     --text:   var(--kh-text-primary);
     --muted:  var(--kh-text-muted);
-    --accent: var(--kh-accent);
     --ok:     var(--kh-tag-news);
     --warn:   var(--kh-tag-notice);
     --bad:    var(--kh-up);
