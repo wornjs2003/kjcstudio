@@ -90,6 +90,9 @@ def _title_key(text):
     return re.sub(r"[\s·「」()\[\]]+", "", re.sub(r"^(\[[^\]]+\]\s*)+", "", text or ""))
 
 
+AREA = re.compile(r"(\S+)\s*구역")   # 몫 카드 제목의 구역 이름 — 「—」 뒤 토막에서만 셈
+
+
 def _tail_key(text):
     """제목 「—」 뒤 토막의 견줄 꼴 — 없으면 빈 글."""
     t = re.sub(r"^(\[[^\]]+\]\s*)+", "", re.sub(r"^하위: ", "", text or ""))
@@ -100,6 +103,9 @@ def _same_work(text, k, other, d):
     """열린 카드 제목(text · 견줄 꼴 k)과 끝난 쪽(other · d)이 같은 일인가 — 통째로 듦 · 뒤 토막이 다르면 다른 몫 · 그 밖은 닮음."""
     if k in d:
         return True
+    a1, a2 = AREA.findall((text or "").partition("—")[2]), AREA.findall((other or "").partition("—")[2])
+    if a1 and a2 and set(a1) != set(a2):
+        return False                     # 뒤 토막이 구역 이름만 다른 몫 카드(「홀딩스 구역」 ↔ 「보드 구역」)는 다른 일 — qa 덧 d98202e
     t1, t2 = _tail_key(text), _tail_key(other)
     if t1 and t2 and difflib.SequenceMatcher(None, t1, t2).ratio() < TAIL_DIFF:
         return False
