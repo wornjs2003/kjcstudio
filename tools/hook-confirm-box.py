@@ -430,6 +430,74 @@ def held_answered(text):
 URL_RE = re.compile(r"https?://[^\s`'\"」)>\]]+")
 
 
+PIC_RE = re.compile(r"https?://[^\s`'\"」)>\]]+?(?:보기\.html|\.png)")   # 그림 주소 — 보기 페이지 · 찍은 그림
+
+
+def _all_text(r):
+    """한 줄의 글 — 글 칸과 도구 결과 칸 둘 다(일하는 중 온 세션 메시지는 도구 결과 안에 실려 온다)."""
+    c = (r.get("message") or {}).get("content")
+    if isinstance(c, str):
+        return c
+    out = []
+    for b in c or []:
+        if not isinstance(b, dict):
+            continue
+        if b.get("type") == "text":
+            out.append(b.get("text", ""))
+        elif b.get("type") == "tool_result":
+            cc = b.get("content")
+            out.append(cc if isinstance(cc, str) else " ".join(x.get("text", "") for x in cc or [] if isinstance(x, dict)))
+    return "\n".join(out)
+
+
+def relayed_pics(path):
+    """이 턴(앞 턴 끝 답 뒤)에 다른 세션 메시지로 받은 그림 주소 목록 — 못 읽으면 빈 목록.
+    뒤에서 읽다가 사람 쪽 줄을 하나라도 지난 뒤 만나는 끝 답이 앞 턴의 끝(그 전 끝 답은 지금 끝내는 이 답)."""
+    got, seen_user = [], False
+    for r in reversed(_rows(path) or []):
+        if r.get("isSidechain"):
+            continue
+        m = r.get("message") or {}
+        if r.get("type") == "assistant":
+            if seen_user and m.get("stop_reason") == "end_turn" and m.get("model") != "<synthetic>":
+                break
+            continue
+        if r.get("type") == "user":
+            seen_user = True
+            for blk in re.findall(r"<cross-session-message\b.*?</cross-session-message>", _all_text(r), re.S):
+                got += PIC_RE.findall(blk)
+    return list(dict.fromkeys(got))
+
+
+def _board_card():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("board_card_r", os.path.join(os.path.dirname(os.path.abspath(__file__)), "board-card.py"))
+    bc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bc)
+    return bc
+
+
+def is_relay_seat():
+    """이 세션이 총관리 자리(그림을 재권님께 나르는 자리)인가 — 담당 파일에서 · 못 읽으면 False."""
+    try:
+        import seat_names
+        return (_board_card().session_name() or "") in seat_names.seat_all("총관리", ("작업우선순위",))
+    except Exception as e:      # 알림 재료라 막지 않고 그 알림만 빠짐
+        hook_guard.note_skip("확인란 훅", "자리 못 읽음 · %s" % type(e).__name__)
+        return False
+
+
+def pics_not_passed(text, path):
+    """디자인 일 흐름 ③ — 총관리 자리가 이 턴에 받은 그림 주소를 답에 하나도 안 드렸으면 그 주소 목록 · 아니면 빈 목록(알리기만)."""
+    pics = relayed_pics(path) if path else []
+    if not pics:
+        return []
+    plain = unquote(text)
+    if any(unquote(u) in plain for u in pics):
+        return []
+    return pics if is_relay_seat() else []
+
+
 def held_missing_link(text):
     """걸린 물음을 다시 낼 때 보실 주소 — 끝줄 물음과 같은 이 세션 열린 물음(카드 「묻는 중:」)이 http 주소를 들고 있는데
     이 답 어디에도 그 주소가 하나도 없으면 (물음, 주소 목록) · 아니면 None.
@@ -518,6 +586,15 @@ def main():
             if m:
                 notes.append("확인란이 화면 밖을 가리킵니다(「%s」) — 그 줄이 이 답에 없으면 재권님이 못 찾으십니다. 무엇인지 한 마디로 쓰거나 ▶ 바로 위에 함께 냅니다" % m.group(0))
                 break
+    if not why:
+        try:
+            pics = pics_not_passed(text or "", data.get("transcript_path") or "")
+        except Exception as e:  # 알림 재료라 막지 않음 — 빠짐 기록만
+            hook_guard.note_skip("확인란 훅", "그림 나르기 셈 못 함 · %s" % type(e).__name__)
+            pics = []
+        if pics:
+            notes.append("받은 그림 주소를 재권님께 드리지 않았습니다 — 업무 디자인 「디자인 일 흐름」(그림이 오면 링크를 드림) · 그림을 보셔야 할 일이면 그 주소를 답에 함께 냅니다:\n  · "
+                         + " · ".join("`%s`" % u for u in pics[:3]))
     if notes and not why:
         print(json.dumps({"systemMessage": "\n".join(notes)}, ensure_ascii=False))
         return 0
