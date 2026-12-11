@@ -5,7 +5,9 @@
 //
 // 첫 몫(12-02) — 「조합으로 사기」(comboOn) 날의 매수 차례(파이썬 dt30._buy_combo · combo_buy_fill · _buy_combo_pre 를 옮김):
 //   조합 된 때 「seen」(칩 기록) · 정규장 · 프리장 · 확정 N분 · 들어온 때 + N분 · 정렬 단추 둘.
-//   아직 안 옮긴 갈래(칩 개수로 사기 · 조합 된 때 「chip」 · 칩 기록이 없는 날 · 손으로 고른 조합)는 out.unsupported 에 까닭을 내고 차례를 안 낸다 —
+// 둘째 몫(12-09) — 「칩 개수로 사기」(comboOn 끔) 날의 매수 차례(파이썬 buy_order 칩 N개 갈래 · _buy_arrive · buy_point 를 옮김 · chipOrder 아래):
+//   정규장 · 프리장 · 확정 N분 · 들어온 때 + N분 · 칩 N−1개 채움 · 들어온 때 값 단추.
+//   아직 안 옮긴 갈래(조합 된 때 「chip」 · 칩 기록이 없는 날 · 손으로 고른 조합 · 칩 개수 날 프리장 고른 분)는 out.unsupported 에 까닭을 내고 차례를 안 낸다 —
 //   빈 차례(0)로 내지 않는다(「못 쟀으면 0 이 아니라 「못 쟀다」」).
 //
 // 결과 { order:[종목] 상위 top · full:[종목] 자르기 전 산 차례 · rest:[종목] 아래 칸 ·
@@ -378,6 +380,261 @@ function comboOrder(inp, S, b, o, nowM, fill) {
   return { got: stableSort(got, (x) => x.key), rest: stableSort(rest, (x) => x.key) };
 }
 
+// ── 칩 개수로 사기(조합으로 사기 끔) — 파이썬 dt30.buy_order 의 칩 N개 갈래 · _buy_arrive · buy_point(buy930_fill) 를 옮김(12-09)
+// 재권님 「(나) 다 잴 수 있게 된 뒤 올려」 → 「화면이 느려지지 않는게 맞다면 재도록해」(12-09 19:2x~19:3x) · 칩 이름 · 시각 상수는 재료(consts)에서 받는다.
+const h4 = (m) => hhmm(m).replace(":", "");
+const m4 = (t) => Number(String(t).slice(0, 2)) * 60 + Number(String(t).slice(2, 4));
+const hm4 = (t) => { const s = String(t ?? "").replace(/[:~]/g, "").trim(); return s.length >= 4 && /^\d{4}/.test(s) ? s.slice(0, 4) : ""; };
+const in4 = (r) => { const t = String(r.buyTs || "").replace(/:/g, ""); return t.length >= 4 && /^\d{4}/.test(t) ? t.slice(0, 4) : hm4(r.buyAt); };
+const ctOf = (r) => Object.fromEntries(Object.entries(r.chipTime || {}).map(([k, v]) => [k, String(v).replace(/:/g, "")]));
+const noSpans = (r) => r.chipSpans === null || r.chipSpans === undefined;
+const setKey = (names) => [...names].sort().join("\u0001");          // 파이썬 frozenset 열쇠
+
+function chips930(inp, r, ct, lim) {                   // 파이썬 chips930 — lim 「HHMM」 까지 붙은 단타 셈 칩
+  const e = in4(r), ov = new Set(inp.ovChips || []);
+  const cs = [...new Set([...(r.chips || []), ...Object.keys(ct)])];
+  return cs.filter((c) => ov.has(c) && !((ct[c] || e || "") > lim));
+}
+function spans4(r, ct, cs) {                           // 파이썬 _spans4
+  const e = in4(r), sp = r.chipSpans || {}, iv = [];
+  for (const c of cs) {
+    const s = sp[c];
+    if (s && s.length) { for (const [a, b] of s) if (a) iv.push([String(a).replace(/:/g, ""), b ? String(b).replace(/:/g, "") : null]); }
+    else if ((r.chips || []).includes(c) || (r.spanChips && ct[c])) iv.push([ct[c] || e || "0000", null]);
+  }
+  return iv;
+}
+const isLive = ([a, b], t) => a <= t && (b === null || b > t);
+function liveNames(r, ct, cs, t) {                     // 파이썬 _live_names
+  if (noSpans(r)) return cs.filter((c) => (ct[c] || in4(r) || "0000") <= t);
+  return cs.filter((c) => spans4(r, ct, [c]).some((x) => isLive(x, t)));
+}
+function liveAt(r, ct, cs, t) {                        // 파이썬 _live_at
+  if (noSpans(r)) return cs.map((c) => ct[c] || in4(r) || "0000").filter((x) => x <= t).sort();
+  return spans4(r, ct, cs).filter((x) => isLive(x, t)).map((x) => x[0]).sort();
+}
+function nthLive(r, ct, cs, need, lim) {               // 파이썬 _nth_live
+  if (noSpans(r)) { const ts = cs.map((c) => ct[c] || in4(r) || "0000").sort(); return ts.length >= need ? ts[need - 1] : null; }
+  const iv = spans4(r, ct, cs);
+  for (const t of [...new Set(iv.map((x) => x[0]))].sort()) {
+    if (lim && t > lim) break;
+    if (iv.filter((x) => isLive(x, t)).length >= need) return t;
+  }
+  return null;
+}
+const arriveHm = (t, o, m) => Math.max(m4(String(t).replace(/:/g, "")), o + 1) + m;   // 파이썬 _arrive_hm
+function nthHold(r, ct, cs, need, lim, hold, o) {     // 파이썬 _nth_hold
+  if (!hold || noSpans(r)) return nthLive(r, ct, cs, need, lim);
+  const iv = spans4(r, ct, cs), live = (t) => iv.filter((x) => isLive(x, t)).length;
+  for (const t of [...new Set(iv.map((x) => x[0]))].sort()) {
+    if (lim && t > lim) break;
+    if (live(t) < need) continue;
+    const e4 = h4(arriveHm(t, o, hold));
+    if (iv.filter(([, z]) => z && t < z && z < e4).every(([, z]) => live(z) >= need)) return t;
+  }
+  return null;
+}
+function regFill(r, ct, cs, need, o, l4, hold = 0) {   // 파이썬 _reg_fill
+  for (let m = o; m <= m4(l4); m++) {
+    let ok = true;
+    for (let k = 0; k <= hold; k++) if (liveNames(r, ct, cs, h4(m + k)).length < need) { ok = false; break; }
+    if (ok) return h4(m);
+  }
+  return null;
+}
+function chipFilter(inp) {                             // 파이썬 chip_filter — 화면에서 끈 칩 · 칩 칸
+  const st = inp.set || {}, lst = (k) => (Array.isArray(st[k]) ? st[k].map(String) : null);
+  let cols = lst("chipCols") && lst("chipCols").length ? new Set(lst("chipCols")) : null;
+  const known = lst("chipKnown");
+  if (cols && known && known.length) for (const c of inp.ovChips || []) if (!known.includes(c)) cols.add(c);
+  return { off: new Set(lst("chipOff") || []), subOff: new Set(lst("subOff") || []), cols };
+}
+function subsOf(inp, r, c, split) {                    // 파이썬 _subs_of
+  const V = inp.consts.viSubs;
+  let raw = (r.subs || {})[c];
+  raw = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  if (c !== V.chip) return raw;
+  if (!(r.chips || []).includes(c)) return [];
+  const ts = [hm4(r.viAt), hm4(r.surgeAt)].filter(Boolean).sort();
+  const t = ts.length ? ts[0] : null;
+  return [t === null ? V.unknown : t < split ? V.before : V.after, ...raw.filter((x) => !V.drop.includes(x))];
+}
+function chipOn(inp, r, c, cf, split) {                // 파이썬 _chip_on
+  if (cf.off.has(c) || (cf.cols && !cf.cols.has(c))) return false;
+  if ((r.chips || []).includes(c)) { const sb = subsOf(inp, r, c, split); return !sb.length || sb.some((x) => !cf.subOff.has(`${c}|${x}`)); }
+  return Boolean((r.chipTime || {})[c]);
+}
+function setWin(inp) {                                 // 파이썬 _set_win — 전날까지 조합 표의 칩 묶음 오른 비율
+  const m = new Map();
+  for (const t of (inp.comboDay || {}).tab || []) if (t.upPct !== null && t.upPct !== undefined) m.set(setKey(t.chips || []), t.upPct);
+  return m;
+}
+function starts(r, ct, c) {                            // 파이썬 _starts
+  const s = (r.chipSpans || {})[c];
+  if (s && s.length) return new Set(s.filter((x) => x[0]).map((x) => String(x[0]).replace(/:/g, "").slice(0, 4)));
+  return ct[c] ? new Set([ct[c]]) : new Set();
+}
+function momentPx(r, ct, cs, T, need) {                // 파이썬 _moment_px — 값만
+  const hm = `${T.slice(0, 2)}:${T.slice(2)}`;
+  const done = cs.filter((c) => starts(r, ct, c).has(T));
+  const secs = done.map((c) => ((r.chipSec || {})[c] || {})[hm]).filter(Boolean).sort();
+  const k = Math.max(1, need - (cs.length - done.length));
+  const last = secs.length >= k ? secs[k - 1] : null, cpx = r.chipPx || {};
+  if (last && (r.seenPx || {})[last]) return r.seenPx[last];
+  if (last && last.endsWith(":00") && secs.length >= Math.min(k, done.length)) return cpx[hhmm(m4(T) - 1)] ?? null;
+  return cpx[hm] ?? null;
+}
+function buyPointPx(inp, b, r, ct, need, o, lim, mode) {   // 파이썬 buy_point 의 값(px)만 — 칩 N개 찬 때 산 값
+  const e = in4(r), meta = b.meta || {};
+  const cs = chips930(inp, r, ct, lim);
+  const T = nthLive(r, ct, cs, need, lim);
+  if (!T) return null;
+  const at = meta.pxMinAt || {};
+  const p1_ = hm4(at["1"]) || h4(o + 1);
+  const lv = noSpans(r) ? cs : cs.filter((c) => spans4(r, ct, [c]).some((x) => isLive(x, T)));
+  const cpx = r.chipPx !== null && r.chipPx !== undefined && T >= p1_ ? momentPx(r, ct, lv, T, need) : null;
+  if (r.chipPx !== null && r.chipPx !== undefined && !cpx && T > p1_ && (meta.chipPx || {}).ok) return null;
+  if (cpx) return cpx;
+  const mh = (k) => hm4(at[String(k)]) || h4(o + k);
+  const mv = (k) => { if (k === 1) return p9(r); let v = (r.pxMin || {})[String(k)]; v = v && typeof v === "object" ? v.px : v; return isNum(v) && v > 0 ? v : null; };
+  if (mode === "open" && !(T <= mh(1) && mv(1))) return e && isNum(r.buy) && r.buy > 0 ? r.buy : null;
+  const p1 = mh(1), v1 = T <= p1 ? mv(1) : null;
+  if (v1) return v1;
+  for (const k of inp.consts.pxMin) {
+    if (k === 1 && T <= p1) break;
+    if (T <= mh(k)) { const v = mv(k); if (v) return v; break; }
+  }
+  if (e && e >= T && isNum(r.buy) && r.buy > 0) return r.buy;
+  for (const t of b.times || []) { const v = (r.px || {})[t]; if (t >= T && isNum(v) && v > 0) return v; }
+  return null;
+}
+function buyCap(out, top) {                            // 파이썬 _buy_cap
+  const res = []; let n = 0;
+  for (const x of out) { if (!x.info.late930) { if (n >= top) continue; n++; } res.push(x); }
+  return res;
+}
+const minChip = (st) => { const v = st.minChip; if (v === true) return 1; if (!v) return 1; const n = typeof v === "number" ? Math.trunc(v) : /^\s*[-+]?\d+\s*$/.test(String(v)) ? parseInt(v, 10) : NaN; return Number.isFinite(n) ? Math.max(1, n) : 1; };
+
+// 칩 N개 날 차례 — { got:[{r, info, key}] 자르기 전 · order:[줄] 자른 뒤 · sendAt }
+function chipOrder(inp, S, b, o, nowM, why) {
+  const st = inp.set || {}, C = inp.consts, meta = b.meta || {};
+  const rows = (b.rows || []).concat(meta.outRows || []);
+  const R = o + S.sendMin, l4 = h4(R);
+  const need = minChip(st), on = S.turnOn, tmin = S.turnMin, fn = S.top, wait = C.buyWaitMin;
+  const cf = chipFilter(inp);
+  const off = o - (C.openAt[0] * 60 + C.openAt[1]);
+  const split = String(meta.viSplit || hhmm(C.viSplitAt[0] * 60 + C.viSplitAt[1] + off)).replace(":", "");
+  const csOf = (r, ct, lim) => chips930(inp, r, ct, lim).filter((c) => chipOn(inp, r, c, cf, split));
+  const win = setWin(inp);
+  const mode = st.buy === "open" ? "open" : "p1";
+  let until = st.buyLate930 === true ? 23 * 60 + 59 : C.chipUntil[0] * 60 + C.chipUntil[1];   // 파이썬 buy930_fill 의 칩 세는 끝(늦게 연 날은 그만큼 뒤)
+  if (st.buyLate930 !== true && off > 0) until += off;
+  const bpx = (r) => buyPointPx(inp, b, r, ctOf(r), need, o, h4(until), mode);
+  if (S.buyWhen === "arrive") return chipArrive(inp, S, b, rows, o, nowM, need, on, tmin, csOf, win, bpx);
+  const reg = S.buySession !== "pre";
+  const riseS = {};
+  if (!(nowM < R + 2 || !rows.length)) {               // 파이썬 _rise_send — 체크 봉 끝 종가 ÷ 여는 분 시가
+    const codes = rows.map((r) => r.code), cl = m1Px(inp, codes, R, "close"), op = m1Px(inp, codes, o, "open");
+    for (const r of rows) { const o0 = op[r.code] || (isNum(r.open) && r.open > 0 ? r.open : null); if (cl[r.code] && o0) riseS[r.code] = round2((cl[r.code] / o0 - 1) * 100); }
+  }
+  let got = [];
+  const seen = new Set();
+  for (const r of rows) {
+    if (seen.has(r.code)) continue;
+    seen.add(r.code);
+    const ct = ctOf(r), cs = csOf(r, ct, l4);
+    let T = nthLive(r, ct, cs, need, l4);
+    if (!T) continue;
+    let tm = m4(T);
+    if (reg && tm < o) { T = regFill(r, ct, cs, need, o, l4); if (!T) continue; tm = m4(T); }
+    if (reg && liveNames(r, ct, cs, l4).length < need) continue;
+    const n = tm - o, dec = o + Math.max(1, n) + 1;
+    if (nowM < dec) continue;
+    const tv = turnAt(inp, r, n);
+    if (on && tv === null && nowM < dec + wait) continue;
+    if (on && (tv === null || tv < tmin)) continue;
+    const px = reg ? null : bpx(r);
+    if (reg && nowM < R + 2) continue;
+    if (!reg && px === null && r.chipPx !== null && r.chipPx !== undefined && (meta.chipPx || {}).ok && tm > o + 1) continue;
+    const rs = riseS[r.code] ?? null, ua = win.get(setKey(liveNames(r, ct, cs, T))) ?? null;
+    got.push({ key: [-(ua !== null ? ua : -1e9), -(rs !== null ? rs : -1e9), -(r.cap || 0), r.code], r,
+               info: { kind: "찬", px, at: hhmm(Math.max(dec - 1, tm)), chipAt: hhmm(tm), turn: tv, rise: rs, upAvg: ua } });
+  }
+  if (reg && got.length) {                             // 산 값 = 체크한 다음 분 1분봉 시가 · 없으면 안 삼
+    const pr = m1Px(inp, got.map((x) => x.r.code), R + 1, "open");
+    got = got.filter((x) => pr[x.r.code] !== undefined).map((x) => ({ ...x, info: { ...x.info, px: pr[x.r.code], at: hhmm(R + 1) } }));
+  }
+  got = stableSort(got, (x) => x.key);
+  const full = got.slice();                            // 파이썬 meta._comboFull — 채움 전 · 종목 수로 자르기 전
+  let out = got.slice();
+  if (need > 1 && st.fill === true && out.length < fn && nowM >= R + 2) {   // 칩 N−1개 줄로 채움(파이썬 같은 자리)
+    const have = new Set(out.map((x) => x.r.code));
+    const cand = []; let waitF = false;
+    for (const r of rows) {
+      if (have.has(r.code)) continue;
+      const ct = ctOf(r), ts = liveAt(r, ct, csOf(r, ct, l4), l4);
+      if (ts.length !== need - 1) continue;
+      const tv = turnAt(inp, r, R - o);
+      if (on && tv === null && nowM < R + 2 + wait) { waitF = true; continue; }
+      if (on && (tv === null || tv < tmin)) continue;
+      cand.push([r, tv, ts.length, ts.length ? ts[ts.length - 1] : null]);
+    }
+    if (!waitF && cand.length) {
+      const codes = cand.map((x) => x[0].code);
+      const pr = m1Px(inp, codes, R, "close"), op = m1Px(inp, codes, o, "open"), pb = reg ? m1Px(inp, codes, R + 1, "open") : pr;
+      const pick = [];
+      for (const [r, tv, nc, last] of cand) {
+        if (reg && pb[r.code] === undefined) continue;
+        const p = pr[r.code], o0 = isNum(r.open) && r.open > 0 ? r.open : op[r.code];
+        const rise = p && o0 ? round2((p / o0 - 1) * 100) : null;
+        pick.push({ key: [-(rise !== null ? rise : -1e9), -nc, -(r.cap || 0), r.code], r,
+                    info: { kind: "채움", px: pb[r.code] ?? null, at: reg ? hhmm(R + 1) : hhmm(R), chipAt: last ? `${last.slice(0, 2)}:${last.slice(2)}` : null, turn: tv, rise } });
+      }
+      out = out.concat(stableSort(pick, (x) => x.key).slice(0, fn - out.length));
+    }
+  }
+  return { full, order: buyCap(out, fn), sendAt: hhmm(R) };
+}
+
+// 칩 N개 날 「들어온 때 + N분」 — 파이썬 _buy_arrive
+function chipArrive(inp, S, b, rows, o, nowM, need, on, tmin, csOf, win, bpx) {
+  const C = inp.consts, meta = b.meta || {}, M = S.arriveMin, wait = C.buyWaitMin;
+  const E = C.arriveLast - M + 1, l4 = h4(E - 1);
+  const pend = [], seen = new Set();
+  for (const r of rows) {
+    if (seen.has(r.code)) continue;
+    seen.add(r.code);
+    const ct = ctOf(r), cs = csOf(r, ct, l4);
+    let T = nthHold(r, ct, cs, need, l4, M, o);
+    if (!T) continue;
+    let tm = m4(T);
+    if (S.buySession !== "pre" && tm < o) { T = regFill(r, ct, cs, need, o, l4, M); if (!T) continue; tm = m4(T); }
+    const n = tm - o, dec = o + Math.max(1, n) + 1, bm = arriveHm(T, o, M);
+    if (nowM < Math.max(dec, M ? bm + 1 : dec)) continue;
+    const tv = turnAt(inp, r, n);
+    if (on && tv === null && nowM < dec + wait) continue;
+    if (on && (tv === null || tv < tmin)) continue;
+    let px = null;
+    if (!M) {
+      px = bpx(r);
+      if (px === null && r.chipPx !== null && r.chipPx !== undefined && (meta.chipPx || {}).ok && tm > o + 1) continue;
+    }
+    const ua = win.get(setKey(liveNames(r, ct, cs, T))) ?? null;
+    pend.push({ r, T, tm, bm, dec, tv, px, ua });
+  }
+  const codes = pend.map((x) => x.r.code), op = m1Px(inp, codes, o, "open"), pxs = {};
+  if (M) for (const bm of [...new Set(pend.map((x) => x.bm))]) pxs[bm] = m1Px(inp, pend.filter((x) => x.bm === bm).map((x) => x.r.code), bm - 1, "close");
+  const got = pend.map(({ r, tm, bm, dec, tv, px, ua }) => {
+    if (M) px = (pxs[bm] || {})[r.code] ?? null;
+    const o0 = op[r.code] || (isNum(r.open) && r.open > 0 ? r.open : null);
+    const rise = px && o0 ? round2((px / o0 - 1) * 100) : null;
+    return { key: [bm, -(ua !== null ? ua : -1e9), -(rise !== null ? rise : -1e9), -(r.cap || 0), r.code], r,
+             info: { kind: "찬", px, at: M ? hhmm(bm) : hhmm(Math.max(dec - 1, tm)), chipAt: hhmm(tm), turn: tv, rise, upAvg: ua, late930: tm >= o + C.comboUntilMin } };
+  });
+  const full = stableSort(got, (x) => x.key);
+  return { full, order: buyCap(full, S.top), sendAt: hhmm(C.arriveLast - M) };
+}
+
 export function calc(inp) {
   if (!inp || !inp.board) return { order: [], full: [], rest: [], rows: {}, pick: null, unsupported: "재료 없음(그날 판 없음)" };
   const S = settings(inp);
@@ -402,8 +659,24 @@ export function calc(inp) {
   const out = { day: b.day, order: [], full: [], rest: [], rows: {}, pick: null, unsupported: null, sendAt: S.pickPre ? pa : hhmm(o + S.sendMin) };
   if (pa) { out.pickAt = pa; out.pickWait = nowM < pm + (S.pickPre ? 1 : 2); }   // 오늘 판 — 고른 분(프리장) · 산 값 봉(정규장)이 아직 안 굳음 · 그 줄은 아직 안 나옴(0 으로 안 냄)
   const why = [];
-  if (!S.comboOn) why.push("칩 개수로 사기(조합으로 사기 끔) 셈은 아직 안 옮김");
-  else if (S.comboAuto === false) why.push("손으로 고른 조합 — 서버도 아직 못 셈");
+  if (!S.comboOn) {                                    // 칩 개수로 사기 — 파이썬 buy_order 칩 N개 갈래(12-09)
+    if (inp.m1Err) why.push(`그날 1분봉 못 읽음(${inp.m1Err})`);
+    else if (S.pickPre) why.push("칩 개수로 사기 · 프리장 고른 분 — 서버에 그 셈이 없음");
+    if (why.length) { out.unsupported = why.join(" · "); return out; }
+    const res = chipOrder(inp, S, b, o, nowM, why);
+    out.full = res.full.map((x) => x.r.code);
+    out.order = res.order.map((x) => x.r.code);
+    if (!pa) out.sendAt = res.sendAt;
+    const outSet = new Set(((b.meta || {}).outRows || []).map((r) => r.code));
+    res.order.concat(res.full).forEach((x) => {
+      if (out.rows[x.r.code]) return;
+      const i = res.order.indexOf(x);
+      out.rows[x.r.code] = { buyPx: x.info.px, buyAt: x.info.at, buyRank: i >= 0 ? i + 1 : null, chipAt: {}, nChipAt: x.info.chipAt, kind: x.info.kind, upAvg: x.info.upAvg, rise: x.info.rise, turn: x.info.turn,
+                             ...(outSet.has(x.r.code) ? { out: true, outAt: x.r.outAt || null } : {}) };
+    });
+    return out;
+  }
+  if (S.comboAuto === false) why.push("손으로 고른 조합 — 서버도 아직 못 셈");
   if (why.length) { out.unsupported = why.join(" · "); return out; }
   const { pk, fill } = comboFill(inp, S, b, rows, o, why);
   out.pick = pk;
