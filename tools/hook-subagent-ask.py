@@ -68,6 +68,26 @@ def live_allow():
         return None
 
 
+def load_pass():
+    """이 세션에 오늘 부하 지나감 표시(카드 도구 --load-pass · logs/load-pass.json)가 있으면 그 까닭 · 없거나 못 읽으면 None."""
+    try:
+        here = os.path.dirname(os.path.abspath(__file__))
+        sys.path.insert(0, here)
+        import hook_main_copy
+        root = hook_main_copy.main_root(here) or os.path.dirname(here)
+        d = json.load(open(os.path.join(root, "logs", "load-pass.json"), encoding="utf-8"))
+        me = os.environ.get("KJC_BOARD_LABEL") or ""
+        if not me:
+            spec = __import__("importlib.util").util.spec_from_file_location("bc_p", os.path.join(here, "board-card.py"))
+            bc = __import__("importlib.util").util.module_from_spec(spec)
+            spec.loader.exec_module(bc)
+            me = bc.label_of(bc.session_name()) or ""
+        got = d.get(me) or {}
+        return got.get("why") if got.get("day") == time.strftime("%Y-%m-%d") else None
+    except Exception:          # 못 읽으면 표시 없음 — 막기가 켜져 있으면 막힘 쪽(지나감은 표시가 있어야만)
+        return None
+
+
 def load_head(desc):
     """무거운 일 머리 줄 — 부하가 넘음 · 주의면 알림(block 이면 넘음에 막음) · 룰북 자리와서버 「맥미니 부하 기준」 6번 · 못 읽으면 조용히 지나감."""
     if LOAD_MODE == "off":
@@ -82,7 +102,10 @@ def load_head(desc):
         return
     msg = ("부하 %s — %s · 하위 작업자(%s)를 새로 띄우는 것은 무거운 일입니다 — 넘음이면 기다리고, 오늘 우선 일 · 작업우선순위가 표시한 일만 지나갑니다"
            "(룰북 자리와서버 「맥미니 부하 기준」 6번)" % (kind, why, desc))
-    if kind == "넘음" and LOAD_MODE == "block":
+    passed = load_pass()
+    if passed:
+        msg += " · 오늘 지나감 표시 있음(작업우선순위 — %s)" % passed
+    if kind == "넘음" and LOAD_MODE == "block" and not passed:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                                  "permissionDecisionReason": "부하 넘음 — 기다림 · " + msg}}, ensure_ascii=False))
     else:

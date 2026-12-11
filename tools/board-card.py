@@ -6,6 +6,7 @@
     python3 tools/board-card.py --new "[갈래] 무엇" "<첫 줄>" [--todo]     담당 라벨은 자동
     python3 tools/board-card.py "<카드 제목 일부>" --today                         오늘 우선 표 달기(작업우선순위만 · 옛 표는 거둠 · 12-10)
     python3 tools/board-card.py --allow <세션> "재권님 허락: 「…」(시각)"         하위 작업자 허락 줄을 한 곳에(작업우선순위 · 줄 선 일 셋 이상인 동안 삶)
+    python3 tools/board-card.py --load-pass <세션> "<일 · 까닭>"                  부하 넘음에도 지나갈 세션을 그날 하루 적음(작업우선순위 · 오늘 우선 일 · 재권님이 기다리시는 일)
     python3 tools/board-card.py --take "<카드>"                                    팀 몫 카드(담당 「<팀>의 쉬는 세션」)를 쉬는 내가 가져감 · 서버 일 카드는 거름
     python3 tools/board-card.py --piles                                             세션별 줄 선 일 수 · 셋 이상이면 하위 작업자 켤 후보(작업우선순위 상시 체크)
     python3 tools/board-card.py --today-off | --today-table ["<카드>"]              오늘 우선 표 거두기 · 진행사항 표 뽑기(상태 넷 · 하위 항목에서 · 카드를 주면 그 카드)
@@ -1144,7 +1145,7 @@ def design_parent(doc, t):
 
 KNOWN_FLAGS = {"--force", "--label", "--help", "--mine", "--gate", "--measuring-list", "--commit", "--merged", "--sweep", "--dry", "--new",
                "--todo", "--measured", "--ask", "--answer", "--after", "--measuring", "--sub", "--rank", "--tag", "--title",
-               "--assign", "--done", "--doing", "--review", "--done-when", "--done-check", "--kind", "--way", "--revert", "--check", "--check-run", "--work", "--show", "--design", "--fix", "--today", "--today-off", "--today-table", "--piles", "--allow", "--take", "--sub-who", "--verified", "--ledger", "--say", "--pair"}
+               "--assign", "--done", "--doing", "--review", "--done-when", "--done-check", "--kind", "--way", "--revert", "--check", "--check-run", "--work", "--show", "--design", "--fix", "--today", "--today-off", "--today-table", "--piles", "--allow", "--load-pass", "--take", "--sub-who", "--verified", "--ledger", "--say", "--pair"}
 KINDS = ("가", "나", "다")   # 「일은 셋으로 가른다」 — 묻지 않음 · 하고 보인다 · 먼저 묻는다
 
 
@@ -1197,6 +1198,10 @@ def main(argv):
         if len(argv) < 3:
             sys.exit("--allow <세션> \"재권님 허락: 「말씀」(시각 · 창 · 장부 번호)\"")
         return cmd_allow(argv[1], argv[2])
+    if argv[0] == "--load-pass":
+        if len(argv) < 3:
+            sys.exit("--load-pass <세션> \"<일 · 까닭>\" — 부하 넘음에도 지나갈 세션(그날 하루)")
+        return cmd_load_pass(argv[1], argv[2])
     if argv[0] == "--piles":
         return cmd_piles()
     if argv[0] == "--take":
@@ -1802,6 +1807,32 @@ def cmd_allow(label, line):
     d[lab] = {"line": line, "at": time.strftime("%Y-%m-%d %H:%M")}
     allow_save(d)
     print("하위 허락 적음 — %s · 줄 선 일이 셋 이상인 동안 삶 · 시작 훅이 비우기 · 압축 뒤 다시 넣음" % lab)
+    return 0
+
+
+LOAD_PASS_LOG = "load-pass.json"   # 부하 넘음에도 지나갈 세션 — 세션 라벨 → {까닭 · 날} · 그날만 삶(룰북 자리와서버 「맥미니 부하 기준」 6번)
+
+
+def cmd_load_pass(label, why):
+    """--load-pass <세션> "<까닭>" — 작업우선순위가 오늘 우선 일 · 재권님이 기다리시는 일을 부하 넘음에도 지나가게 표시(그날 하루)."""
+    if not is_taskpriority():
+        sys.exit("부하 지나감 표시는 작업우선순위가 적습니다(세션이 스스로 「기다리시는 일」 이라 해서 지나가지 않음)")
+    lab = own_label(label)
+    known = {own_label(x) for r in seat_rows() for x in (r.get("세션") or []) if isinstance(x, str)}
+    if known and lab not in known:
+        sys.exit("담당 파일에 없는 세션 — %s" % lab)
+    p = os.path.join(os.path.dirname(allow_path()), LOAD_PASS_LOG)
+    try:
+        d = json.load(open(p, encoding="utf-8"))
+        d = d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        d = {}
+    d[lab] = {"why": why.strip(), "day": time.strftime("%Y-%m-%d"), "at": time.strftime("%H:%M")}
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, p)
+    print("부하 지나감 적음 — %s · 오늘 하루 · %s" % (lab, why.strip()))
     return 0
 
 
