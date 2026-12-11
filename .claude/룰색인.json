@@ -555,8 +555,8 @@
   "title": "움직임 시간은 값 둘 — 짧게 · 보통 (2026-12-11 지시)"
  },
  "응답 규칙": {
-  "file": "CLAUDE.md",
-  "pillar": "「총칙 — 보고」",
+  "file": ".claude/playbook/응답.md",
+  "pillar": "",
   "title": "응답 규칙"
  },
  "이 문서를 쓰는 법": {
