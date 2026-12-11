@@ -94,6 +94,7 @@ import chip_rules       # 관심 아래 칩 룰 값 한 곳 · /api/kis/chip-rul
 import pre_flow         # 프리장 프로그램 몰리는 종목 — 실시간 순위 「프리장」 칩 · /api/kis/pre-flow(2026-11-05 · server/pre_flow.py)
 import flow_rank        # 투자자 매매 동향 — 외국인 · 기관 순매수 순위(가집계) · 「특이 매수」 전일 순매도 → 오늘 순매수 · /api/kis/flow-rank(2026-11-06 · server/flow_rank.py)
 import day_top_fill     # 등락 상위 — 지난 거래일 판을 다시 세어 채움(장 쉬는 때 · 쓰는 서버만 · 2026-11-11 · server/day_top_fill.py)
+import backup           # market.db 백업 — 밤 한 번 · 받을 자리(BACKUP_DIR)가 비면 꺼짐
 import day_top          # 등락 상위와 걸린 필터 — 날마다 장 뒤 한 번 쌓음 · /api/kis/day-top(2026-11-11 · server/day_top.py)
 import idx_day          # 코스피 1분 · 5분봉을 날마다 쌓음(화면 안 열린 날도) · /api/kis/index-day(2026-11-25 · server/idx_day.py)
 import inv_est          # 종목별 외국인 · 기관 장중 가집계 — 감시 목록 전부를 입력 시각 + 5분마다 쌓음 · /api/kis/inv-est(2026-11-25 · server/inv_est.py)
@@ -12081,6 +12082,11 @@ def main():
         print("  초반상승   : 첫 5분봉이 끝나는 순간(+%d초) 대상 종목 첫 봉을 먼저 받음 · %d분 뒤 그만" % (open_rise.FIRST_GRACE_SEC, open_rise.FIRST_UNTIL_MIN))
     if not SLOW and is_sender(args.port) and day_top_fill.start(sys.modules[__name__]):
         print("  등락 상위 되채움: 지난 %d거래일 · %s" % (day_top_fill.FILL_DAYS, day_top_fill.status()["window"]))
+    if not SLOW and is_sender(args.port):
+        if backup.start(sys.modules[__name__]):
+            print("  DB 백업   : %s 에 하루 한 번(%s) · %d벌 남김" % (backup.BACKUP_DIR, backup.status()["window"], backup.BACKUP_KEEP))
+        else:
+            print("  DB 백업   : 꺼짐 — backup.BACKUP_DIR 이 비어 있음(켜면 밤 %s 에 한 번)" % backup.status()["window"])
     if not SLOW and is_sender(args.port) and day_top.start(sys.modules[__name__]):
         print("  등락 상위 : 평일 %02d:%02d 뒤(「매수」 판이 굳으면 · 늦어도 %02d:%02d) 시가총액 %d억 이상 등락률 판과 걸린 필터를 market.db day_top 에 남김 · /api/kis/day-top"
               % (day_top.SAVE_AT + day_top.SAVE_LATE + (day_top.min_cap_eok(),)))
