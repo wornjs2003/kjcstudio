@@ -57,6 +57,20 @@ def css_vars(text, prefix):
     return {k: v.strip() for k, v in re.findall(pat, text)}
 
 
+def resolve_refs(values, text):
+    """값이 통째로 var(--이름) 인 것을 그 변수 값으로 푼다 — 구역 변수가 공용 변수를 가리켜도 차트 대체값과 견줄 수 있게."""
+    every = {k: v.strip() for k, v in re.findall(r"(--[a-z0-9-]+)\s*:\s*([^;]+);", text)}
+    out = {}
+    for k, v in values.items():
+        for _ in range(5):              # 가리킴이 이어진 줄도 끝까지 · 고리면 다섯 번에서 멈춤
+            m = re.fullmatch(r"var\(\s*(--[a-z0-9-]+)\s*\)", v)
+            if not m or m.group(1) not in every:
+                break
+            v = every[m.group(1)]
+        out[k] = v
+    return out
+
+
 def js_map(text, name):
     """const <name> = { 'a': 'b', ... }; 를 모은다."""
     m = re.search(r"const %s = \{(.*?)\};" % name, text, re.S)
@@ -117,7 +131,7 @@ def main():
             return 2
 
     css, js = read(CSS), read(JS)
-    cssv = css_vars(css, "kh")
+    cssv = resolve_refs(css_vars(css, "kh"), css)
     rgb_table = {k[:-4]: v for k, v in cssv.items() if k.endswith("-rgb")}
 
     problems = []
