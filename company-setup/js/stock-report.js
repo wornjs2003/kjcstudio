@@ -194,14 +194,14 @@ function peerHtml(code, card, all, comp) {
   if (comps.length > 1) return comps.map((c) => peerHtml(code, card, all, c)).join('');
   comp = comps[0];
   if (comp && comp.list && comp.list.length) {
-    const rows = [fsRow(me, `${esc(me.name || code)} <b>(이 종목)</b>`, comp.self && comp.self.share ? `${comp.self.share}${comp.self.rank ? ` · ${comp.self.rank}위` : ''}` : '')];
+    const rows = [fsRow(me, `<span data-co="${esc(code)}">${esc(me.name || code)}</span> <b>(이 종목)</b>`, comp.self && comp.self.share ? `${comp.self.share}${comp.self.rank ? ` · ${comp.self.rank}위` : ''}` : '')];
     for (const x of comp.list) rows.push(fsRow((all || {})[x.key], esc(x.name), `${x.share || '—'}${x.rank ? ` · ${x.rank}위` : ''}`));
     return `<h3>경쟁 비교 — ${esc(comp.product || '')} 점유율 상위 경쟁사 ${S.dart} ${src('EDGAR')} ${S.me} <small>⑥-12 순서로 고름 · 점유율 출처 ${esc(comp.source || '—')}</small></h3>${tbl([head, ...rows])}${comp.note ? `<p class="in-rp-note">${esc(comp.note)}</p>` : ''}${note}`;
   }
   const keys = new Set((me.maps || []).map((m) => m.map + '/' + m.node));
   const peers = Object.values(all || {}).filter((c) => c.code && c.code !== code && (c.maps || []).some((m) => keys.has(m.map + '/' + m.node)));
   return `<h3>경쟁 비교 — 동종기업(임시) ${S.dart} ${S.calc} <small>${pill('no', '점유율 순위로 고른 것이 아님')} 리포트 글에 ⑥-12 경쟁사가 아직 없어 같은 지도 칸(${esc((me.maps || []).map((m) => m.node).filter(Boolean).join(' · ') || '없음')}) 국내 종목으로 대신</small></h3>`
-    + (me.code ? tbl([head, fsRow(me, `${esc(me.name)} <b>(이 종목)</b>`, ''), ...peers.slice(0, 6).map((c) => fsRow(c, esc(c.name), ''))]) : `<p class="rp-text">${SOON} 회사 카드 없음</p>`)
+    + (me.code ? tbl([head, fsRow(me, `<span data-co="${esc(me.code)}">${esc(me.name)}</span> <b>(이 종목)</b>`, ''), ...peers.slice(0, 6).map((c) => fsRow(c, `<span data-co="${esc(c.code)}">${esc(c.name)}</span>`, ''))]) : `<p class="rp-text">${SOON} 회사 카드 없음</p>`)
     + note + (peers.length ? '' : `<p class="in-rp-note">같은 지도 칸에 다른 국내 종목도 없어 비교할 회사가 없다</p>`);
 }
 function eventHtml(card) {
@@ -327,7 +327,7 @@ async function renderLive() {
   // ── 머리 ──
   const chg = fin(price.changePct) ? price.changePct : (b.length > 1 ? (b[L].c / b[L - 1].c - 1) * 100 : null);
   $('rp-meta').textContent = `${T.author || '시황분석1'} 손글 · 기준 ${at} · 숫자는 KIS · 네이버 · DART 에서 받음 · 글은 ${T.asOf ? T.asOf + ' 에 씀' : '아직'}`;
-  $('rp-title').innerHTML = `${esc(name)} <span class="rp-px">${won(px)}</span> <span class="rp-chg ${signCls(chg)}">${pct(chg, 2)}</span>`;
+  $('rp-title').innerHTML = `<span data-co="${esc(code)}">${esc(name)}</span> <span class="rp-px">${won(px)}</span> <span class="rp-chg ${signCls(chg)}">${pct(chg, 2)}</span>`;
   const V = T.verdict || {};
   $('rp-verdict').innerHTML = V.label ? `${esc(V.label)}<small>${esc(V.direction || '')}</small>` : `${SOON} 판정은 세션이 숫자를 본 뒤 씁니다`;
   $('rp-tags').innerHTML = `${src('#stockreport')}${src('#' + code)}${src(T.author || '시황분석1')}`;
