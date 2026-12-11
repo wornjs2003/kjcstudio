@@ -48,11 +48,9 @@ def _log_dir():
     return os.path.join(root, "logs", "load")
 
 
-def recent(n):
-    """오늘 기록 끝 n 줄의 (분 시각, 5분 부하) · 못 읽으면 빈 목록."""
-    path = os.path.join(_log_dir(), time.strftime("%Y-%m-%d") + ".log")
+def _rows(day, n, shift):
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(os.path.join(_log_dir(), day + ".log"), encoding="utf-8") as f:
             lines = f.read().splitlines()[-n:]
     except OSError:
         return []
@@ -61,8 +59,16 @@ def recent(n):
         m = LINE.match(line)
         if m:
             sw = SWAP.search(line)
-            out.append((int(m.group(1)) * 60 + int(m.group(2)), float(m.group(3)), sw.group(1) if sw else "모름"))
+            out.append((int(m.group(1)) * 60 + int(m.group(2)) - shift, float(m.group(3)), sw.group(1) if sw else "모름", line))
     return out
+
+
+def recent(n):
+    """기록 끝 n 줄의 (분 시각, 5분 부하, 스왑, 줄) · 오늘 줄이 모자라면 앞날 끝 줄로 채움(앞날 분은 음수) · 못 읽으면 빈 목록."""
+    rows = _rows(time.strftime("%Y-%m-%d"), n, 0)
+    if len(rows) < n:
+        rows = _rows(time.strftime("%Y-%m-%d", time.localtime(time.time() - 86400)), n - len(rows), 1440) + rows
+    return rows
 
 
 def state():
@@ -80,11 +86,18 @@ def state():
         return "못 잼", rows[-1][1], "기록기 끝 줄이 %d분 전 · %s" % (age, head)
     last, swap = rows[-1][1], rows[-1][2]
     tail = " · 스왑 %s · %s" % (swap, head)
+    rows = [r for r in rows if rows[-1][0] - r[0] < max(WARN_MIN, OVER_MIN) + STALE_MIN]   # 이어진 줄만 — 기록이 끊긴 앞 줄로 넘음을 세지 않음
     if len(rows) >= OVER_MIN and all(r[1] >= over for r in rows[-OVER_MIN:]):
         return "넘음", last, "5분 부하 %.1f — %d분째 %.1f 이상%s" % (last, OVER_MIN, over, tail)
     if len(rows) >= WARN_MIN and all(r[1] >= warn for r in rows[-WARN_MIN:]):
         return "주의", last, "5분 부하 %.1f — %d분째 %.1f 이상%s" % (last, WARN_MIN, warn, tail)
     return "보통", last, "5분 부하 %.1f%s" % (last, tail)
+
+
+def heavy():
+    """기록 끝 줄의 처리기를 많이 쓰는 셋(기록기가 적은 글 그대로) · 못 읽으면 「모름」."""
+    rows = recent(1)
+    return rows[-1][3].split("\t")[-1] if rows else "모름"
 
 
 def main():

@@ -359,6 +359,10 @@ def run_once(send, only=None):
         limit_wake(state, panes, send)
     except Exception as e:
         log("한도 깨우기 못 셈 %s" % type(e).__name__)
+    try:
+        load_wake(state, panes, send)
+    except Exception as e:
+        log("부하 알림 못 셈 %s" % type(e).__name__)
     if send:
         try:
             record_load()
@@ -485,6 +489,48 @@ def sweep_dawn(state):
     """04:30 이 지나면 그날 한 번 새벽 정리(tools/headless-sweep.py — 주인 없이 남은 헤드리스 크롬만 닫음 · 개발 · 메인 자리 데이터는 안 건드림)
     → 시안 자리 날마다 사본(tools/mockup-keep.py --backup · 그날 것 있으면 안 함 · 같은 디스크)."""
     return once_after(state, "dawn_day", DAWN_AT, ["headless-sweep.py", "mockup-keep.py --backup"], "headless-sweep.out", "새벽 정리")
+
+
+LOAD_EVERY_MIN = 30                 # 부하 넘음 알림 사이 — 한 번 넣으면 이 분 안에는 다시 안 넣음(룰북 자리와서버 「맥미니 부하 기준」 3번)
+LOAD_ALERT_LOG = os.path.join(LOGS, "load-alert.log")
+
+
+def load_wake(state, panes, send):
+    """부하가 넘음이면 LOAD_EVERY_MIN 마다 작업우선순위 창에 한 줄 · logs/load-alert.log 에 한 줄(주의는 기록만 · 넣기 실패면 다음 바퀴에 다시)."""
+    sys.path.insert(0, HERE)
+    import load_gate
+    kind, _, why = load_gate.state()
+    if kind not in ("넘음", "주의"):
+        return
+    day_kind = "%s %s" % (time.strftime("%Y-%m-%d"), kind)
+    if kind == "주의":
+        if state.get("load_warn_day") != time.strftime("%Y-%m-%d %H"):   # 주의는 한 시간에 한 줄만 적는다
+            state["load_warn_day"] = time.strftime("%Y-%m-%d %H")
+            with open(LOAD_ALERT_LOG, "a", encoding="utf-8") as f:
+                f.write("%s 주의 — %s\n" % (time.strftime("%Y-%m-%d %H:%M"), why))
+        return
+    if time.time() - float(state.get("load_last", 0)) < LOAD_EVERY_MIN * 60:
+        return
+    msg = ("%s · %s] 부하 넘음 — %s · 무거운 셋 %s · 지금 도는 무거운 일(하위 작업자 · 검증 재생 · 전수 읽기)을 돌리는 창에 「새로 띄우지 마십시오 — 부하 넘음」 을 전하고 세운 일을 카드에 적습니다 · 주의 아래로 10분 내려가면 다시 잇습니다"
+           "(룰북 자리와서버 「맥미니 부하 기준」 3번 · 세션 밖 주기 작업 tools/wake-sessions.py 가 넣은 줄 · 재권님이 치신 말이 아닙니다)"
+           % (WAKE_MARK, time.strftime("%H:%M"), why, load_gate.heavy()))
+    if not send:
+        log("부하 넘음 — 넣을 것(시험) %s" % why[:40])
+        return
+    sid = sid_by_name(TODAY_WHO)
+    hit = [a for a in panes if sid and (a[0] == sid or a[0].startswith(sid))]
+    if not hit:
+        log("부하 넘음 — %s 창 못 찾음" % TODAY_WHO)
+        return
+    _, pane, status, focused = hit[0]
+    if status not in QUIET or input_empty(pane) is not True:
+        return                                   # 일하는 중이거나 치는 중이면 다음 바퀴에(현황판 맨 위 줄은 그사이에도 보임)
+    ok = herdr(["agent", "prompt", pane, msg]) is not None
+    if ok:
+        state["load_last"] = time.time()
+        with open(LOAD_ALERT_LOG, "a", encoding="utf-8") as f:
+            f.write("%s 넘음 — %s · 넣음\n" % (time.strftime("%Y-%m-%d %H:%M"), why))
+    log("부하 넘음 — %s" % ("넣음" if ok else "넣기 실패(herdr) — 다음 바퀴에 다시"))
 
 
 def dt30_night(state):
