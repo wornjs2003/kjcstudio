@@ -956,8 +956,10 @@ def unfinished(t):
         return True
     if loop_state(memo):
         return True
-    last = [x for x in memo.splitlines() if re.search(r"커밋 [0-9a-f]{7,40}\b", x)]
-    return bool(last) and bool(re.search(r"남은 항목 \d|더 옴", last[-1]))
+    last = [x for x in memo.splitlines() if re.search(r"커밋 [0-9a-f]{7,40}\b", x)
+            and "(추정)" not in x and "의 커밋)" not in x and not SWEEP_PASS.search(x) and not SWEEP_FAIL.search(x)
+            and "확인(작업우선순위)" not in x]          # 만든 쪽 커밋 줄만 — 창구 짝 줄 · 검수 · 대조 줄이 「더 옴」 을 덮지 않게(qa 8b54ce0 걸림)
+    return bool(last) and bool(re.search(r"남은 항목 [1-9]|더 옴", last[-1]))
 
 
 def own_commits(memo):
