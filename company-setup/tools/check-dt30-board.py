@@ -52,6 +52,7 @@ RUN_LIMIT_MIN = 90       # 다 누르는 데 드는 끝(분 · 되돌릴 때마�
 PAUSE_MS = 1500          # 단추 사이 쉼 — 서버 · 맥미니 처리기를 쉬게(12-11 부하 · 작업우선순위 청)
 FIND_WAIT_MS = 8000      # 되돌린 화면에서 그 단추가 다시 그려지기까지(없는 단추면 이만큼 버림)
 OPEN_WAIT_MS = 90000     # 처음 판 줄이 그려지기까지(판이 커서 수십 초)
+MEASURE_WAIT_MS = 180000  # 한 번 잼(셈 한 벌 · 서버 판 받기)이 끝나기까지 — 오늘 판은 수십 초
 
 JS = r"""
 const P = __ARGS__;
@@ -108,7 +109,16 @@ try {
   out.open = await boot();
   if (out.open.startsWith("못 엶")) throw new Error("open");
   // 한 번 잰다 — 화면 엿보기 · 그 셈 칸으로 셈 한 벌 · (저장값 그대로면) 서버 판
-  const measure = async () => page.evaluate(async (stamp) => {
+  // 한 번 잼은 화면 안에서 띄워 두고 끝나기를 기다려 읽는다 — 에고 evaluate 는 15초 한도가 있고 늘릴 수 없음(오늘 판처럼 큰 판은 셈이 그보다 김 · 12-11 qa)
+  const measure = async () => {
+    await page.evaluate((stamp) => { window.__dt30m = null; window.__dt30mRun(stamp).then((r) => { window.__dt30m = r; }, (e) => { window.__dt30m = { error: String(e.message || e).slice(0, 120) }; }); }, Date.now());
+    const ok = await page.waitForFunction(() => window.__dt30m !== null, undefined, { timeout: P.measureWait }).then(() => true).catch(() => false);
+    if (!ok) throw new Error("한 번 잼이 " + P.measureWait / 1000 + "초 안에 안 끝남");
+    const r = await page.evaluate(() => window.__dt30m);
+    if (r && r.error) throw new Error("잼 오류 — " + r.error);
+    return r;
+  };
+  const measureBody = async (stamp) => {
     const S = window.__dt30probe.state();
     const r = { day: S.day, dirty: S.dirty, preview: S.preview, order: S.order, full: S.full, set: S.set, calc: null, server: null, dom: null };
     const codes = [...document.querySelectorAll("#dt-host td[data-co]")].map((e) => e.dataset.co).filter(Boolean);
@@ -127,7 +137,9 @@ try {
       catch (e) { r.server = { note: "서버 판 못 받음" }; }
     }
     return r;
-  }, Date.now());
+  };
+  const installMeasure = () => page.evaluate("window.__dt30mRun = " + measureBody.toString());
+  await installMeasure();
   const settle = async () => {
     await page.waitForFunction((ms) => { const w = window; const s = w.__dt30probe.state(); const h = document.querySelector("#dt-host").innerHTML.length;
       if (s.busy || w.__dt30h !== h) { w.__dt30h = h; w.__dt30t = Date.now(); return false; } return Date.now() - (w.__dt30t || 0) > ms; }, P.settle, { timeout: P.stepWait }).catch(() => null);
@@ -186,7 +198,7 @@ try {
     out.steps.push({ i, ...did, verdict, why, preview: m.preview });
     if (JSON.stringify(m.set) !== baseSet || m.day !== (out.base && out.base.day)) {   // 셈 칸이 저장값과 달라졌으면 다음 단추 전에 저장값 화면으로 되돌림
       blocked += await page.evaluate(() => window.__dt30blocked || 0);
-      const b2 = await boot(); reloads++;
+      const b2 = await boot(); reloads++; await installMeasure();
       if (b2 !== "열림") { out.steps.push({ i, what: "되돌리기", verdict: "못 잼", why: b2 }); break; }
       await settle();
     }
@@ -194,7 +206,7 @@ try {
   out.writesBlocked = blocked + await page.evaluate(() => window.__dt30blocked || 0);
   out.reloads = reloads;
   out.done = true;
-} catch (e) { if (!out.open) out.open = "못 엶 — " + String(e.message || e).slice(0, 120); }
+} catch (e) { const msg = String(e.message || e).slice(0, 200); if (!out.open) out.open = "못 엶 — " + msg; else if (msg !== "open") out.error = msg; }   // 열린 뒤 오류도 남김(12-11 qa — 날 없이 돌리면 「누를 것 None」 로만 남았음)
 await fs.writeFile(P.resultPath, JSON.stringify(out));
 console.log("RESULT-FILE:" + P.resultPath);
 await task.finish({ keep: [] });
@@ -260,7 +272,7 @@ def main():
             print("부하 주의 — 알리기만: " + g.stdout.strip()[:200])
     os.makedirs(a.out, exist_ok=True)
     rpath = os.path.abspath(os.path.join(a.out, ".dt30검증-%d.raw.json" % os.getpid()))
-    args = {"port": a.port, "day": a.day, "settle": SETTLE_MS, "stepWait": STEP_WAIT_MS, "openWait": OPEN_WAIT_MS, "findWait": FIND_WAIT_MS, "resultPath": rpath, "max": a.max, "pause": a.pause_ms,
+    args = {"port": a.port, "day": a.day, "settle": SETTLE_MS, "stepWait": STEP_WAIT_MS, "openWait": OPEN_WAIT_MS, "findWait": FIND_WAIT_MS, "measureWait": MEASURE_WAIT_MS, "resultPath": rpath, "max": a.max, "pause": a.pause_ms,
             "space": "단타 판 검증 %s · %d" % (datetime.datetime.now().strftime("%H:%M:%S"), os.getpid())}
     script = JS.replace("__ARGS__", json.dumps(args))
     tail = ""
