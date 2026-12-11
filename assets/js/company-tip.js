@@ -27,7 +27,7 @@ const OWN = `.kh-cotip{position:fixed;z-index:300;top:0;left:0;max-height:calc(1
 .kh-cotip-t td.n{white-space:nowrap}
 .kh-cotip-t tr:first-child td{color:var(--text-muted);border-top:0}`;
 const got = new Map();                   // code -> 받은 값(또는 받는 중 Promise)
-let tip = null, anchor = null, swallowClick = false, pending = null, hoverTimer = null;
+let tip = null, anchor = null, nameEl = null, swallowClick = false, pending = null, hoverTimer = null;
 
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -73,7 +73,7 @@ function html(name, d) {
 
 function place() {
   if (!tip || !anchor) return;
-  const a = anchor.getBoundingClientRect();
+  const a = (nameEl && nameEl.isConnected ? nameEl : anchor).getBoundingClientRect();   // 이름 글자 바로 밑에 — 칸 전체 밑이 아니라
   const w = tip.offsetWidth, h = tip.offsetHeight;
   let left = Math.min(a.left, window.innerWidth - 8 - w);
   left = Math.max(8, left);
@@ -95,7 +95,8 @@ async function show(el) {
   tip.className = 'gl-tip kh-cotip';
   tip.setAttribute('role', 'tooltip');
   /* 표시가 이름 칸 전체(칩 · 시각 글이 함께 든 칸)에 달렸으면 그 안 첫 굵은 글자가 이름이다 — 칸 글 전체를 이름으로 쓰지 않는다 */
-  const name = (el.dataset.coName || (el.querySelector('b') || el).textContent).trim();
+  nameEl = el.querySelector('b') || el;
+  const name = (el.dataset.coName || nameEl.textContent).trim();
   const now = got.get(code);
   tip.innerHTML = html(name, now instanceof Promise ? null : now);
   document.body.appendChild(tip);
@@ -106,7 +107,7 @@ async function show(el) {
   place();
 }
 
-function hide() { if (tip) { tip.remove(); tip = null; } anchor = null; }
+function hide() { if (tip) { tip.remove(); tip = null; } anchor = null; nameEl = null; }
 
 export function mountCompanyTip() {
   if (window.__kjcCompanyTip) return;              // 한 화면에 한 번만 — 두 번 걸면 풍선이 둘 뜬다
