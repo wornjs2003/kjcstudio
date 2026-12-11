@@ -480,7 +480,7 @@ def main():
     gbox, gbody, glong = glued(text)
     if gbox and MODE == "block":
         reason = ("확인란 주소 바로 뒤에 글자가 붙어 있습니다 — 누르면 그 글자까지 주소로 잡혀 안 열립니다. 닫는 백틱 뒤를 한 칸 띄우거나 "
-                  "주소를 줄 끝에 두고 그 ▶ 줄만 고쳐 주십시오(CLAUDE.md 「주소는 백틱으로 감싼다」 아래 「주소 바로 뒤에 글자를 붙이지 않는다」).\n"
+                  "주소를 줄 끝에 두고 그 ▶ 줄만 고쳐 주십시오(룰 「재권님이 확인하실 것은 맨 아래에 둔다」 아래 「주소 바로 뒤에 글자를 붙이지 않는다」).\n"
                   + "\n".join("  · " + u for u in gbox[:5]))
         print(json.dumps({"decision": "block", "reason": _retry.add(reason) if _retry else reason}, ensure_ascii=False))
         return 0
@@ -491,12 +491,12 @@ def main():
     hits = find(text)
     if not hits:
         notes = [hw_note] if hw_note else []
-        # 홀딩스 종목 화면 링크 — 알리기만 (2026-10-07 지시 · CLAUDE.md 「홀딩스 작업은 홈 첫 화면으로 보여 드린다」).
+        # 홀딩스 종목 화면 링크 — 알리기만 (2026-10-07 지시 · 룰 「고친 그 화면을 띄운다」).
         # 종목 화면 자체를 고친 때는 맞는 링크라 막지 않는다
         if any(CONFIRM.match(l) and "holdings/stock.html" in l for l in (text or "").splitlines()):
             notes.append("확인란에 종목 화면(holdings/stock.html) 링크가 있습니다 — 홀딩스 일은 홈 첫 화면(/holdings/)으로 보여 드립니다. "
                          "모달이면 /holdings/?code=<종목>. 종목 화면 자체를 고쳤으면 지나가도 됩니다 "
-                         "(CLAUDE.md 「홀딩스 작업은 홈 첫 화면으로 보여 드린다」).")
+                         "(룰 「고친 그 화면을 띄운다」).")
         if gbox or gbody:
             notes.append("주소 바로 뒤에 글자가 붙어 있습니다 — " + " · ".join((gbox + gbody)[:3]) + ". 한 칸 띄우거나 주소를 줄 끝에 두십시오.")
         one = one_width(text)
@@ -524,11 +524,11 @@ def main():
         if sv:
             notes.append("확인란 그림이 종목 화면(holdings/stock.html)을 찍은 것입니다 — " + " · ".join(sv[:3]) + ". 홀딩스 일은 "
                          "홈 큰 차트(/holdings/) + 모달(/holdings/?code=<종목>) 그림으로 다시 드려 주십시오 · 종목 화면은 check-layout 값과 줄 꺾임을 글로. "
-                         "종목 화면 자체를 고쳤으면 지나가도 됩니다(CLAUDE.md 「홀딩스 작업은 홈 첫 화면으로 보여 드린다」).")
+                         "종목 화면 자체를 고쳤으면 지나가도 됩니다(룰 「고친 그 화면을 띄운다」).")
         raw = raw_pngs(text)
         if raw:
             notes.append("확인란에 찍은 그림 원본 주소가 있습니다 — 그대로 열면 배율만큼 화면보다 크게 보입니다. 옆에 있는 보기 페이지 주소로 "
-                         "드려 주십시오: " + " · ".join(raw[:3]) + " (CLAUDE.md 「찍은 그림은 창에 맞춰 한눈에 보이게 드린다」 · "
+                         "드려 주십시오: " + " · ".join(raw[:3]) + " (룰 「재권님이 확인하실 것은 맨 아래에 둔다」 · "
                          "크게 보셔야 하는 그림이면 「확대해서 보시려면」 줄로 덧붙인 것은 안 셉니다).")
         on = open_note(text, data.get("transcript_path"))
         if on:
@@ -543,7 +543,7 @@ def main():
             print(json.dumps({"systemMessage": "\n".join(notes)}, ensure_ascii=False))
         return 0
     reason = ("확인란에 파일 경로가 있습니다 — Herdr 는 파일 경로를 자기 뷰어로 열고 크롬으로 안 넘깁니다. "
-              "CLAUDE.md 「그림 · 화면은 http 주소로 드린다」. 파일을 저장소 temp/ 에 두고 "
+              "룰 「재권님이 확인하실 것은 맨 아래에 둔다」. 파일을 저장소 temp/ 에 두고 "
               "`http://localhost:<포트>/temp/<세션이름>-<무엇>.png` 꼴로 백틱에 감싸 그 ▶ 줄만 고쳐 주십시오 "
               "(개발 폴더 세션은 8765 · 외부접속이면 파일을 보내고 그 말은 본문에).\n"
               + "\n".join("  · " + h for h in hits[:5]))

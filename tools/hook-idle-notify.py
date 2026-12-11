@@ -222,10 +222,10 @@ def reader(event):
                      "(룰북 일하는방식 「이어 갈 카드가 남았으면」 · 「이어 가기 기준」).\n  · " + "\n  · ".join(nxt))
     if wake:
         parts.append("[깨울 세션 — 자동 · tools/hook-session-start.py] 아래 세션이 /clear 뒤 열린 카드를 든 채 멈췄습니다. 그 세션에 「열린 카드 이어 가십시오」 한 줄을 보내 깨웁니다"
-                     "(후보를 여쭐 일이 아닙니다 — CLAUDE.md 「이어 갈 카드가 남았으면 「없습니다」 로 끝내지 않는다」 4번).\n  · " + "\n  · ".join(wake))
+                     "(후보를 여쭐 일이 아닙니다 — 룰 「이어 갈 카드가 남았으면 「없습니다」 로 끝내지 않는다」 4번).\n  · " + "\n  · ".join(wake))
     if idle:
         parts.append("[멈춘 세션 — 자동 · tools/hook-idle-notify.py] 아래 세션이 일 없이 멈췄습니다. 줄 일은 바로 주지 않고 후보를 ▶ 로 재권님께 먼저 여쭙니다(tools/hook-assign-ask.py)"
-                     "(올리기 전에 현황판 · 그 창 기록 끝을 다시 읽습니다 — CLAUDE.md 「다른 창의 물음 · 상태는 그 자리에서 읽고 올린다」).\n  · " + "\n  · ".join(idle))
+                     "(올리기 전에 현황판 · 그 창 기록 끝을 다시 읽습니다 — 룰 「다른 창의 물음 · 상태는 그 자리에서 읽고 올린다」).\n  · " + "\n  · ".join(idle))
     text = "\n".join(parts)
     ev = event if event in ("UserPromptSubmit", "PreToolUse") else "PreToolUse"
     print(json.dumps({"hookSpecificOutput": {"hookEventName": ev, "additionalContext": text}}, ensure_ascii=False))

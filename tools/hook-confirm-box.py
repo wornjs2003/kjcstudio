@@ -21,7 +21,7 @@
 
 같은 턴에 두 번 막지 않는다(`stop_hook_active`). `KJC_CONFIRM_HOOK=block|look|off` — 기본은 알리기만.
 
-되풀이 갈래(2026-12-03 재권님 「여러번 말하는것도 여기 새 룰에 넣어줄래」 → 「응 해」) — 룰 「걸린 물음을 그대로 다시 쓰지 않는다 — 짧은 꼴 한 줄」(11-09)의 검사.
+되풀이 갈래(2026-12-03 재권님 「여러번 말하는것도 여기 새 룰에 넣어줄래」 → 「응 해」) — 룰 「재권님이 확인하실 것은 맨 아래에 둔다」(11-09)의 검사.
   2026-12-08 막기로 넓힘(재권님 「똑같은걸 여러번 물어보는거 안되도록 룰에 추가해. 말로만 안한다고 하지말고」 → 문안에 「해」) —
   ① 메시지 턴(다른 세션 메시지 · 작업 알림만으로 시작 · 재권님 말씀이 섞이면 말씀 턴)의 ▶ 가 짧은 꼴이거나 앞 답 ▶ 와 같은 물음 → 막음
   ② 말씀 턴의 ▶ 가 앞 답 ▶ 를 통째로 다시 씀 · 짧은 꼴인데 같은 물음이 앞 ▶ 에 이미 두 번 → 막음
@@ -268,7 +268,7 @@ SPEECH_SAME = []      # (12-08 「나」 뒤 말씀 턴 통째는 막음 · 이 
 
 
 def repeated(text, path):
-    """룰 「걸린 물음을 그대로 다시 쓰지 않는다」(12-08) — 막을 까닭 | None.
+    """룰 「재권님이 확인하실 것은 맨 아래에 둔다」(12-08) — 막을 까닭 | None.
     ① 메시지 턴 — ▶ 가 짧은 꼴이거나 앞 답 ▶ 와 같은 물음
     ② 말씀 턴 — 앞 답 ▶ 를 통째로 다시 씀 · 같은 물음이 앞 ▶ 에 이미 두 번(짧은 꼴 포함)"""
     if not path:
@@ -326,7 +326,7 @@ def held_without_ask():
 
 
 def why_unseen(e):
-    """보드를 못 읽은 까닭 글 — 보드 도구가 지은 글(Unseen)만 붙인다 · 다른 예외 글은 비밀이 섞일 수 있어 안 적음(서버 룰 「오류 문구 가림」)."""
+    """보드를 못 읽은 까닭 글 — 보드 도구가 지은 글(Unseen)만 붙인다 · 다른 예외 글은 비밀이 섞일 수 있어 안 적음(룰 「예외·오류 문구가 밖으로 나가면 가림을 거친다」)."""
     return str(e)[:80] if type(e).__name__ == "Unseen" else ""
 
 
@@ -403,7 +403,7 @@ def relayed_answers(bc, me, here):
 
 
 def held_answered(text):
-    """룰 「걸린 물음을 그대로 다시 쓰지 않는다」 의 닫힌 물음 갈래 — (막을 (까닭, 물음) | None, 알릴 글 | None).
+    """룰 「재권님이 확인하실 것은 맨 아래에 둔다」 의 닫힌 물음 갈래 — (막을 (까닭, 물음) | None, 알릴 글 | None).
     막음 — 끝줄 물음이 이 세션 카드의 닫힌 물음(답 줄이 붙음)과 같고 열린 물음과는 다름.
     알리기만 — 다른 창 답이 짝지은 물음과 같음(짝은 그 창 열린 물음 전부라 짐작이 섞임)."""
     qs = [q for q in (held_question(l) for l in held_lines(text)) if q]
@@ -537,7 +537,7 @@ def main():
         except Exception:
             rep = None
         if rep:
-            msg = ("CLAUDE.md 「걸린 물음을 그대로 다시 쓰지 않는다 — 짧은 꼴 한 줄」 — %s.\n"
+            msg = ("룰 「재권님이 확인하실 것은 맨 아래에 둔다」 — %s.\n"
                    "  걸린 물음은 ▶ 로 다시 내지 않습니다. 확인란 대신 끝줄을 줄로 감싼 「답 기다림(HH:MM · 카드 <제목 일부>) — <물음 한 줄>」(HH:MM 은 처음 여쭌 시각을 date 로 잰 숫자) 로 바꿉니다"
                    "(그 줄 하나만 고칩니다).\n  · %s" % (rep[0], rep[1][:80]))
             if REPEAT_MODE == "block" and not why:
@@ -549,10 +549,10 @@ def main():
                 why.append("같은 물음 되풀이 — " + rep[1][:60])
     if SPEECH_SAME and not why:
         notes.append("앞서 여쭌 물음과 같은 ▶ 를 다시 냈습니다 — 재권님이 고치라 하신 뒤 다시 보여 드리는 물음이면 그대로 둡니다 · 그저 걸린 물음이면 "
-                     "▶ 대신 끝줄 줄로 감싼 「답 기다림(HH:MM · 카드 <제목 일부>) — <물음 한 줄>」(HH:MM 은 처음 여쭌 시각을 date 로 잰 숫자)(룰 「걸린 물음을 그대로 다시 쓰지 않는다」)\n  · " + SPEECH_SAME[0][:80])
+                     "▶ 대신 끝줄 줄로 감싼 「답 기다림(HH:MM · 카드 <제목 일부>) — <물음 한 줄>」(HH:MM 은 처음 여쭌 시각을 date 로 잰 숫자)(룰 「재권님이 확인하실 것은 맨 아래에 둔다」)\n  · " + SPEECH_SAME[0][:80])
     tail_line = next((l.strip() for l in reversed((text or "").splitlines()) if l.strip()), "")   # 끝줄만 — 본문에서 옛 꼴을 「 」 로 든 것은 안 센다
     if not why and HELD_OLD_RE.search(tail_line) and not tail_line.startswith("「"):
-        msg = ("CLAUDE.md 「걸린 물음을 그대로 다시 쓰지 않는다」 — 걸린 물음 끝줄이 옛 꼴입니다. 「새로 답하실 것은 없습니다」 를 빼고 "
+        msg = ("룰 「재권님이 확인하실 것은 맨 아래에 둔다」 — 걸린 물음 끝줄이 옛 꼴입니다. 「새로 답하실 것은 없습니다」 를 빼고 "
                "위아래를 「────」 줄로 감싼 「답 기다림(HH:MM · 카드 <제목 일부>) — <물음 한 줄>」(HH:MM 은 처음 여쭌 시각을 date 로 잰 숫자) 로 고칩니다(그 줄만)")
         if REPEAT_MODE == "block":
             print(json.dumps({"decision": "block", "reason": _retry.add(msg) if _retry else msg}, ensure_ascii=False))
@@ -561,7 +561,7 @@ def main():
     if not why and REPEAT_MODE != "off" and HELD_RE.search((text or "")[-1500:]):
         stop, note = held_answered(text or "")
         if stop:
-            msg = "CLAUDE.md 「걸린 물음을 그대로 다시 쓰지 않는다」 — %s(그 줄만 고칩니다).\n  · %s" % (stop[0], stop[1][:80])
+            msg = "룰 「재권님이 확인하실 것은 맨 아래에 둔다」 — %s(그 줄만 고칩니다).\n  · %s" % (stop[0], stop[1][:80])
             if REPEAT_MODE == "block":
                 print(json.dumps({"decision": "block", "reason": _retry.add(msg) if _retry else msg}, ensure_ascii=False))
                 return 0

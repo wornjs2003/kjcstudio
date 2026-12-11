@@ -186,6 +186,8 @@ def main():
     py_bad, py_refs = [], 0
     for p, t in py_texts.items():
         for hint, r in sorted(set(PY_REF.findall(t))):
+            if re.search(r"[\"']\s*\+|\+\s*[\"']", r):
+                continue                    # 코드가 글을 이어 붙여 짓는 자리(「경위 — " + 제목 + "」) — 가리킴이 아니다
             py_refs += 1
             key = _key(r)
             if not any(key in h for h in heads):

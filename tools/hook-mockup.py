@@ -5,7 +5,7 @@
 재권님 말씀 그대로다 — 「이거 재부팅하거나 새로 세션추가할때마다 발생하는데 재발방지책 개념정의세션에 만들라해」.
 「이거」 는 시안을 그릴 때 기존 UI 의 칸 · 창 크기를 바꾸고 수치를 지어내는 것이다. 2026-10-02 하루에 한 시안이
 v1 → v2 → v3 세 번 연달아 걸렸다(검은 띠 · 점선 · 배지 색 → 칸 크기 · 지어낸 값 → 1600px 고정 틀).
-룰은 CLAUDE.md 「시안은 실제 화면 위에 얹는다」 · 「창 크기·배치는 지시 없이 바꾸지 않는다」 에 있었는데
+룰은 룰 「시안은 실제 화면 위에 얹는다」 · 「창 크기·배치는 지시 없이 바꾸지 않는다」 에 있었는데
 **그 절 스스로 「아직 검사가 없다」** 였다. 절차는 스킬 `mockup`(.claude/skills/mockup/SKILL.md).
 
 PreToolUse(Write · Edit)에서 돈다. **저장소 안 `temp/` 와 세션 임시 폴더(scratchpad)의 시안 파일만** 본다 —
@@ -137,7 +137,7 @@ def main():
 
     lines = ["시안 파일입니다 — 스킬 `mockup`(.claude/skills/mockup/SKILL.md) 의 절차를 따릅니다."]
     lines += ["  ✗ " + b for b in bad] + ["  · " + l for l in look]
-    lines.append("룰: CLAUDE.md 「시안은 실제 화면 위에 얹는다」 · 「창 크기·배치는 지시 없이 바꾸지 않는다」.")
+    lines.append("룰: 룰 「시안은 실제 화면 위에 얹는다」 · 「창 크기·배치는 지시 없이 바꾸지 않는다」.")
     msg = "\n".join(lines)
 
     if bad and MODE == "block":
