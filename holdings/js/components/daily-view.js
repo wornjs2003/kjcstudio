@@ -168,12 +168,13 @@ const BODY_HTML = `
         <!-- 중요 알림 — 무엇을 바로 받을지 정하는 자리 (2026-09-21 지시)
              재권님 말씀 — "중요한 데이터라고 정의할수 있는 공간도 있어야 할거같아",
              "정의 파일은 데일리 분석에다가 공간 만들어서 거기서 지정하거나 타이핑 하게".
-             여기서 고친 것은 data/news-alerts.json 에 저장된다. 서버가 그 파일을
+             여기서 고친 것은 개발 서버 한 곳(holdings/.news-alerts.json)에 저장된다.
+             메인 · 세션 서버는 읽기 · 고치기를 개발 서버에 넘긴다. 서버가 그 파일을
              읽어 판정하므로, 낱말을 넣으면 다음 수집부터 바로 걸린다. -->
         <div class="kh-dl-pane" data-dl-info-p="alert" hidden>
           <div class="kh-dl-pane-h">
             <span class="kh-dl-why">즉시알림은 바로 · 모아서는 정기 묶음 맨 위로</span>
-            <span class="kh-dl-src" id="kh-dl-al-src">news-alerts.json</span>
+            <span class="kh-dl-src" id="kh-dl-al-src">개발 서버에 저장</span>
           </div>
           <div class="kh-dl-alerts" id="kh-dl-alerts">불러오는 중</div>
           <p class="kh-dl-al-note" id="kh-dl-al-note">
@@ -686,9 +687,9 @@ export function mountDaily(root, { side = null, past = null, indexHost = null,
      **무엇을 바로 받을지 재권님이 여기서 정하신다** (2026-09-21 지시 —
      "정의 파일은 데일리 분석에다가 공간 만들어서 거기서 지정하거나 타이핑 하게").
 
-     저장되는 곳은 `data/news-alerts.json` 이고, 서버가 그 파일을 읽어 판정한다.
-     **이 PC 의 서버에서만 고칠 수 있다** — 배포본(워커)에는 파일을 쓸 곳이 없다.
-     그래서 저장이 안 되면 그 사실을 칸에 적는다. */
+     저장되는 곳은 개발 서버 한 곳(`holdings/.news-alerts.json`)이고, 서버가 그 파일을 읽어 판정한다.
+     메인 · 세션 서버는 읽기 · 고치기를 개발 서버에 넘긴다 — 개발 서버에 못 닿으면 저장이 안 되고,
+     그 사실을 칸에 적는다. */
 
   async function loadAlerts() {
     try {
