@@ -23,8 +23,9 @@ PORT = 8767                       # 중간서버 — 그날 합친 단타 고침
 LIMIT_MIN = 180                   # 밤 재생 끝(분) — 23:00 에 띄우면 02:00 안에 끝남(02:30 백업 앞)
 GRACE_MIN = 20                    # 검증 도구가 제 끝 시각을 넘길 때 기다려 주는 분 — 그 뒤 끊고 못 잼
 CARD = "단타 판 검증 장치"
-DT30_PATHS = ["*dt30*"]           # 단타 고침으로 세는 경로 — 셈 파일 · 서버 · 화면(이름에 dt30)
-CHECK = os.path.join(ROOT, "company-setup", "tools", "check-dt30-board.py")
+DT30_PATHS = ["*dt30*", ":(exclude)tools/*"]   # 단타 고침으로 세는 경로 — 셈 파일 · 서버 · 화면(이름에 dt30) · 이 감싸개 같은 도구는 뺌
+STAGING_DIR = os.environ.get("KJC_STAGING_DIR", "/Users/kjc/work/kjc-staging")   # 중간서버 폴더 — 루트 「무엇이 어디에 있나」 표 · 8767 이 내는 코드와 같은 자리
+CHECK = os.path.join(STAGING_DIR, "company-setup", "tools", "check-dt30-board.py")   # 검증 도구는 메인 홀딩이라 개발 폴더에 없음 — 중간서버 판을 부름
 
 
 def todays_dt30_commits():
@@ -49,6 +50,9 @@ def main():
     if not commits and "--force" not in sys.argv:
         print("밤 검증 — 그날 단타 커밋 0 · 안 돌림")
         return 0
+    if not os.path.exists(CHECK):
+        card_line("밤 검증(커밋 %s) — 못 잼 · 검증 도구 없음(%s)" % (" ".join(commits) or "없음 · 시험", CHECK))
+        return 2
     try:
         r = subprocess.run([sys.executable, CHECK, "--port", str(PORT), "--limit-min", str(LIMIT_MIN),
                             "--out", os.path.join(ROOT, "temp")], capture_output=True, text=True,
