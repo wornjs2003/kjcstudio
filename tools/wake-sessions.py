@@ -42,7 +42,7 @@ NOW_S = 30                          # --now 가 그 세션 줄을 보는 길이(
 NOW_STEP = 2                        # --now 가 처음 기다림 · 다시 보는 간격(초)
 TODAY_EVERY_MIN = 15                # 오늘 우선 표가 있으면 이 간격으로 작업우선순위를 깨워 상시 체크(분) — 짐작 값 · 재권님께 다음에 여쭘(룰북 일하는 방식 「오늘 우선」)
 TODAY_WHO = seat_names.seat_who("총관리", ("작업우선순위",))   # 담당 파일 못 읽으면 옛 이름
-NO_WAKE = seat_names.seat_all("참모", ("토론",))   # 카드를 안 쓰는 대화 자리 — 비움 · 압축 뒤 깨우지 않음(토론 카드 줄은 작업우선순위가 대신 씀) · 담당 파일 못 읽으면 옛 이름
+CARDLESS = seat_names.seat_all("참모", ("토론",))   # 카드 줄을 작업우선순위가 대신 쓰는 대화 자리 — 깨우기는 다른 세션과 같고 글만 다름 · 담당 파일 못 읽으면 옛 이름
 ALIVE_S = 180                       # 마지막으로 돈 뒤 이만큼 안이면 「돌고 있다」(초) — 빈 창 알림 훅이 깨우기 줄을 넘길지 가른다
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOGS = os.environ.get("KJC_WAKE_LOGDIR") or os.path.join(os.path.dirname(HERE), "logs")
@@ -228,6 +228,10 @@ def message(p):
         return ("%s · %s] %s 뒤 이어 갈 카드가 없습니다 — 작업우선순위에 다음 일을 청하십시오(세션 이름 · 지금 자리) · 받을 일이 없으면 대기"
                 "(세션 밖 주기 작업 tools/wake-sessions.py 가 넣은 줄 · 재권님이 치신 말이 아닙니다)"
                 % (WAKE_MARK, time.strftime("%H:%M"), p["how"]))
+    if p.get("name") in CARDLESS:
+        return ("%s · %s] %s 뒤 열린 카드 %d 장이 남아 멈춰 있습니다 — 보드에서 이 세션의 열린 카드를 읽고 이어 가십시오 · 카드 줄은 작업우선순위가 대신 적으니 결과는 작업우선순위에 한 줄로"
+                "(세션 밖 주기 작업 tools/wake-sessions.py 가 넣은 줄 · 재권님이 치신 말이 아닙니다)"
+                % (WAKE_MARK, time.strftime("%H:%M"), p["how"], p["cards"]))
     return ("%s · %s] %s 뒤 열린 카드 %d 장이 남아 멈춰 있습니다 — 보드에서 이 세션의 열린 카드를 읽고 이어 가십시오"
             "(세션 밖 주기 작업 tools/wake-sessions.py 가 넣은 줄 · 재권님이 치신 말이 아닙니다)"
             % (WAKE_MARK, time.strftime("%H:%M"), p["how"], p["cards"]))
@@ -237,8 +241,6 @@ def step(p, panes, send, now=False):
     """기다리는 줄 하나를 본다 — 「끝」 이면 목록에서 뺀다 · 「기다림」 이면 남긴다.
     now — /clear 직후 판: 기록 시각 대신 「조용해진 뒤 다시 바빠졌나」 로 움직였는지 가른다
     (/clear 직후에는 시작 훅 글이 기록에 붙어 고친 시각이 늘어 「움직였음」 으로 잘못 읽힌다)."""
-    if p.get("name") in NO_WAKE:
-        return "끝", "안 깨움 — 카드를 안 쓰는 대화 자리"
     age_min = (time.time() - time.mktime(time.strptime(p["at"], "%Y-%m-%d %H:%M"))) / 60
     if age_min > GIVEUP_MIN:
         return "끝", "그만둠 — %d분 넘게 못 넣음" % GIVEUP_MIN
