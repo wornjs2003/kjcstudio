@@ -241,8 +241,10 @@ MOCKUPS_DIR = (os.environ.get("KJC_MOCKUPS_DIR") or "").strip() or "/Users/kjc/d
 MOCKUPS_EXTS = (".html", ".png", ".jpg")   # 보기 페이지 · 그림 원본 · 읽기용 작은 사본 — 그 밖은 「없음」
 MOCKUPS_OFF_PORT = 8764                    # 메인 — 이 포트에서는 길 자체가 없다(우연한 404 에 기대지 않음)
 TOKEN_CACHE_PATH = os.path.join(HOLDINGS_DIR, ".kis-token-cache.json")
-# **둘째 앱키의 토큰** (2026-10-06 · 아래 「앱키 둘」). 키마다 토큰이 따로다.
-TOKEN_CACHE_PATH2 = os.path.join(HOLDINGS_DIR, ".kis-token-cache-2.json")
+#: 키 파일에서 읽는 앱키 칸 — 차례가 키 번호(0 · 1 · 2 · 3) · 키마다 토큰 · 발급 간격 · 1초 셈이 따로다(아래 「앱키 둘」)
+KIS_KEY_FIELDS = ("kis", "kis2", "kis3", "kis4")
+TOKEN_CACHE_PATHS = [TOKEN_CACHE_PATH] + [os.path.join(HOLDINGS_DIR, ".kis-token-cache-%d.json" % (i + 1))
+                                          for i in range(1, len(KIS_KEY_FIELDS))]
 
 HOSTS = {
     "vts": "https://openapivts.koreainvestment.com:29443",   # 모의투자
@@ -325,9 +327,9 @@ _last_token_attempt = 0.0
 # indices·index-minutes 가 한꺼번에 발급을 시도한다. 자물쇠가 없으면
 # 하나만 성공하고 나머지는 위 간격에 걸려 500(서버가 터짐)이 된다.
 _token_lock = threading.Lock()
-# 둘째 키 몫 — 발급 간격(1분 1회)도 자물쇠도 **키마다 따로**다 (2026-10-06).
-_token_lock2 = threading.Lock()
-_last_token_attempt2 = 0.0
+# 둘째 키부터 — 발급 간격(1분 1회)도 자물쇠도 **키마다 따로**다(키 번호가 차례).
+_token_locks = [_token_lock] + [threading.Lock() for _ in KIS_KEY_FIELDS[1:]]
+_last_token_attempts = [0.0] * len(KIS_KEY_FIELDS)
 
 # 시세 캐시: KIS 호출량을 줄이는 핵심 장치.
 # 같은 종목을 이 시간 안에 다시 요청하면 KIS 를 부르지 않고 캐시로 답한다.
@@ -506,7 +508,7 @@ _call_times = []                 # 최근 호출 시각 (사용량 측정용)
 # 서버가 상류를 못 써 **폴백으로 직접 부르는 동안**은 그 서버 몫이 따로라 합이
 # 넘을 수 있다 — 공유 줄(`_shared_slot`)이 간격으로만 막는다.
 _send_lock = threading.Lock()
-_send_times = [collections.deque(), collections.deque()]     # 키마다 하나 — 항목은 [보낸 시각, 응답 온 시각 또는 None]
+_send_times = [collections.deque() for _ in KIS_KEY_FIELDS]     # 키마다 하나(키 번호가 차례) — 항목은 [보낸 시각, 응답 온 시각 또는 None]
 # **응답이 오기 전까지 자리를 잡고 있는다** (2026-10-27 재권님 「한도를 초과해서 가져오는걸 막아야지」 · 「대기했다가 가져와야지」).
 # 전에는 「보낸 시각이 지난 1초 안인 수」 를 셌는데 KIS 는 **받은 시각**으로 센다 — 닿기까지 수십 ms 가 들쭉날쭉해
 # 우리 셈으로 19~20 일 때 받는 쪽에서 몰려 거절됐다(10-27 8765 거절 8번 중 7번). 이제 **응답이 안 온 것 + 응답이
@@ -515,7 +517,7 @@ _send_times = [collections.deque(), collections.deque()]     # 키마다 하나 
 SEND_GATE_STALE = 16.0           # 초 — urlopen 시간 한도(15)보다 조금 길게
 _gate_tl = threading.local()     # 이 스레드가 마지막으로 잡은 자리 — kis_get 이 응답 뒤 적는다
 _send_stat = {"held": 0, "heldMs": 0.0, "maxIn1s": 0,
-              "perKey": [{"maxIn1s": 0, "sent": 0}, {"maxIn1s": 0, "sent": 0}]}
+              "perKey": [{"maxIn1s": 0, "sent": 0} for _ in KIS_KEY_FIELDS]}
 
 # ── 앱키 둘 — 한 줄에 서서 덜 쓴 키로 나간다 (2026-10-06 지시) ──────────────
 #
@@ -532,17 +534,17 @@ _send_stat = {"held": 0, "heldMs": 0.0, "maxIn1s": 0,
 # 13+13 전부 거절 0. 계정 합쳐 20 이 아니다(앱키별이거나 계정 한도가 26 넘음).
 #
 # **둘째 키가 없거나 토큰을 못 받으면 첫째 하나로 돈다** — 지금과 같다.
-# 못 받으면 `KEY2_DOWN_SEC` 동안 쉬었다 다시 본다.
+# 못 받으면 그 키만 `KEY_DOWN_SEC` 동안 쉬었다 다시 본다.
 #
 # ⚠️ **8765 만 해당이다.** 다른 서버는 KIS 를 8765 로 넘긴다(`KJC_KIS_UPSTREAM`).
 # 폴백으로 직접 부를 때도 자기 `secrets.json` 을 읽으므로, 그 폴더에 `kis2` 가
 # 없으면 첫째 하나다.
-KEY2_DOWN_SEC = 600
+KEY_DOWN_SEC = 600               # 둘째 키부터 — 토큰을 못 받으면 그 키만 이만큼 쉬고 나머지로 돈다
 # 문을 지난 시각과 실제로 보내는 시각 사이가 몇 ms 벌어진다(토큰 · 요청 만들기 ·
 # 스레드 깨기). 문에서만 세면 받는 쪽에서는 1초에 한 건 더 들어올 수 있어
 # (가짜 시험 10 → 11) 1초 창을 이만큼 넉넉히 비운다 (2026-10-06).
 SEND_GATE_PAD = 0.06
-_key2_down_until = 0.0
+_key_down_until = [0.0] * len(KIS_KEY_FIELDS)   # 키 번호마다 — 첫째(0)는 늘 0
 _keys_active = 1           # 마지막으로 줄에 선 키 수 — `stats` 가 낸다
 
 # ── 거절됐을 때 앞뒤를 남긴다 (2026-10-03 · 재권님 「가」) ──────────────
@@ -840,7 +842,7 @@ def _prio_low():
     return getattr(_prio, "low", False)
 
 
-def _rate_limit(path=None, n_keys=1):
+def _rate_limit(path=None, slots=(0,)):
     """KIS 호출 사이 간격을 지킨다. 기다리는 동안 남을 막지 않는다.
 
     전에는 자물쇠를 쥔 채로 기다렸다. 그래서 아래 ThreadPoolExecutor 로 동시에
@@ -873,7 +875,7 @@ def _rate_limit(path=None, n_keys=1):
             _rl_yield.ms += (time.monotonic() - _t0) * 1000.0
 
     # **간격은 넘은 횟수에 따라 늘어난다** (㉡). 잠잠하면 원래 값이다.
-    gap = _gap_now(n_keys)
+    gap = _gap_now(len(slots))
 
     # **먼저 공유 줄에 선다.** 여섯이 한 줄이므로 안 쓰는 서버는 자리를
     # 차지하지 않고, 쓰는 서버가 남는 몫을 다 가져간다.
@@ -906,8 +908,8 @@ def _rate_limit(path=None, n_keys=1):
         time.sleep(wait)
 
     # **나가는 문** — 지난 1초 안 실제로 지난 수가 한도면 더 기다린다 (위 주석).
-    # 키가 둘이면 **덜 쓴 키**를 고른다 — 고른 키 번호(0 · 1)를 돌려준다.
-    slot = _send_gate(n_keys)
+    # 키가 여럿이면 **덜 쓴 키**를 고른다 — 고른 키 번호를 돌려준다.
+    slot = _send_gate(slots)
 
     # **기다린 뒤에 찍는다 — 여기가 실제로 나가는 순간이다**
     # (2026-09-23 지시 — 「실시간으로 어디서뭐 쓰는지 로그 알수있는게
@@ -926,7 +928,7 @@ def _rate_limit(path=None, n_keys=1):
     # 아래 `[API]` 줄은 **화면 → 서버** 요청이라 캐시로 막힌 것까지
     # 세어진다 — **한도 대상은 이쪽**이다.
     sys.stderr.write("  [KIS] %s :%s %s%s\n"
-                     % (_stamp(), RUN_PORT, path or "?", " ·키2" if slot else ""))
+                     % (_stamp(), RUN_PORT, path or "?", " ·키%d" % (slot + 1) if slot else ""))
     return slot
 
 
@@ -947,18 +949,19 @@ def _fmt_wall(t):
     return "%s.%03d" % (time.strftime("%H:%M:%S", time.localtime(t)), int(t % 1 * 1000))
 
 
-def _send_gate(n_keys=1):
+def _send_gate(slots=(0,)):
     """키마다 「지난 1초 안에 이 문을 지난 수 < 한도」 인 키가 생길 때까지 기다린다.
 
-    여럿이 비면 **덜 쓴 키**를 고른다. 고른 키 번호(0 · 1)를 돌려준다.
+    slots — 줄에 선 키 번호들(쉬는 키는 빠짐). 여럿이 비면 **덜 쓴 키**를 고른다. 고른 키 번호를 돌려준다.
+    셈 자리는 키 번호로 고정이라, 한 키가 쉬었다 돌아와도 다른 키의 1초 셈과 섞이지 않는다.
     """
     limit = max(1, int(KIS_CALLS_PER_SEC))
-    n = max(1, min(n_keys, len(_send_times)))
+    keys = [k for k in slots if 0 <= k < len(_send_times)] or [0]
     held = 0.0
     while True:
         with _send_lock:
             now = time.monotonic()
-            for k in range(n):
+            for k in keys:
                 dq = _send_times[k]
                 keep = [e for e in dq
                         if not ((e[1] is not None and e[1] <= now - 1.0)
@@ -966,7 +969,7 @@ def _send_gate(n_keys=1):
                 if len(keep) != len(dq):
                     dq.clear()
                     dq.extend(keep)
-            k = min(range(n), key=lambda i: len(_send_times[i]))
+            k = min(keys, key=lambda i: len(_send_times[i]))
             dq = _send_times[k]
             if len(dq) < limit:
                 prev = getattr(_gate_tl, "entry", None)
@@ -979,7 +982,7 @@ def _send_gate(n_keys=1):
                 pk["sent"] += 1
                 if len(dq) > pk["maxIn1s"]:
                     pk["maxIn1s"] = len(dq)
-                total = sum(len(_send_times[i]) for i in range(n))
+                total = sum(len(_send_times[i]) for i in keys)
                 if total > _send_stat["maxIn1s"]:
                     _send_stat["maxIn1s"] = total
                 if held:
@@ -988,7 +991,7 @@ def _send_gate(n_keys=1):
                 return k
             # 응답이 온 것 중 가장 먼저 1초를 벗어나는 순간까지 — **`SEND_GATE_PAD` 여유**.
             # 다 아직 응답 전이면 짧게 쉬고 다시 본다
-            done = [e[1] for i in range(n) for e in _send_times[i] if e[1] is not None]
+            done = [e[1] for i in keys for e in _send_times[i] if e[1] is not None]
             pause = (min(done) + 1.0 - now + SEND_GATE_PAD) if done else 0.02
             pause = max(0.005, pause)
         time.sleep(pause)
@@ -1127,8 +1130,8 @@ def usage_stats():
         "sendGate": {"limitPer1s": max(1, int(KIS_CALLS_PER_SEC)),
                      "keys": _keys_active,
                      "maxIn1s": _send_stat["maxIn1s"],
-                     "perKey": [dict(p) for p in _send_stat["perKey"][:max(1, _keys_active)]],
-                     "key2DownSec": max(0, int(_key2_down_until - time.time())),
+                     "perKey": [dict(p) for p in _send_stat["perKey"]],
+                     "keyDownSec": [max(0, int(t - time.time())) for t in _key_down_until],
                      "held": _send_stat["held"],
                      "heldMs": round(_send_stat["heldMs"], 1)},
         "calls10s": last_10s,
@@ -1241,21 +1244,22 @@ def load_secrets():
     if mode not in HOSTS:
         raise RuntimeError('mode 는 "vts"(모의) 또는 "prod"(실전) 여야 합니다.')
     kis["mode"] = mode
-    # **둘째 앱키** (2026-10-06) — 있으면 붙여 둔다. 모의/실전은 첫째를 따른다.
-    # 값은 어디에도 찍지 않는다. 없거나 비었으면 첫째 하나로 돈다.
-    k2 = data.get("kis2") or {}
-    if k2.get("app_key") and k2.get("app_secret"):
-        kis["_key2"] = {"app_key": k2["app_key"], "app_secret": k2["app_secret"],
-                        "mode": mode, "_slot": 1}
+    # **둘째 앱키부터** — 있는 칸만 붙여 둔다(키 번호 = KIS_KEY_FIELDS 차례). 모의/실전은 첫째를 따른다.
+    # 값은 어디에도 찍지 않는다. 없거나 비었으면 있는 키로만 돈다.
+    kis["_extra"] = []
+    for slot, field in enumerate(KIS_KEY_FIELDS[1:], start=1):
+        kx = data.get(field) or {}
+        if kx.get("app_key") and kx.get("app_secret"):
+            kis["_extra"].append({"app_key": kx["app_key"], "app_secret": kx["app_secret"], "mode": mode, "_slot": slot})
     return kis
 
 
 # ---------------------------------------------------------------- 토큰 관리
 
 def _token_path(cfg_or_slot):
-    """키의 토큰 캐시 경로. 둘째 키(`_slot` 1)만 따로다."""
+    """키의 토큰 캐시 경로 — 키 번호(`_slot`)마다 따로."""
     slot = cfg_or_slot if isinstance(cfg_or_slot, int) else (cfg_or_slot or {}).get("_slot", 0)
-    return TOKEN_CACHE_PATH2 if slot else TOKEN_CACHE_PATH
+    return TOKEN_CACHE_PATHS[slot]
 
 
 def _read_token_cache(mode, path=TOKEN_CACHE_PATH):
@@ -1335,13 +1339,13 @@ def get_token(cfg):
     if cached:
         return cached
 
-    with (_token_lock2 if cfg.get("_slot") else _token_lock):
+    with _token_locks[cfg.get("_slot", 0)]:
         return _issue_token(cfg)
 
 
 def _issue_token(cfg):
     """실제 발급. _token_lock 을 쥔 상태에서만 부른다."""
-    global _last_token_attempt, _last_token_attempt2
+    global _last_token_attempt
 
     slot = cfg.get("_slot", 0)
     path = _token_path(slot)
@@ -1349,14 +1353,14 @@ def _issue_token(cfg):
     if cached:
         return cached
 
-    elapsed = time.time() - (_last_token_attempt2 if slot else _last_token_attempt)
+    elapsed = time.time() - (_last_token_attempts[slot] if slot else _last_token_attempt)
     if elapsed < TOKEN_MIN_INTERVAL:
         raise RuntimeError(
             "토큰 재발급 대기 중입니다. %d초 후 다시 시도해 주세요. "
             "(KIS 는 1분에 1회만 발급을 허용합니다)" % int(TOKEN_MIN_INTERVAL - elapsed)
         )
     if slot:
-        _last_token_attempt2 = time.time()
+        _last_token_attempts[slot] = time.time()
     else:
         _last_token_attempt = time.time()
 
@@ -2163,32 +2167,32 @@ def kis_get(cfg, path, params, tr_id, _retry=1, _over=0, tr_cont=None):
             # 것보다 낫다. 몇 번 떨어졌는지는 `stats` 가 낸다.
             _up_stat["fallbacks"] += 1
             _up_stat["lastError"] = safe_message(e)
-    global _keys_active, _key2_down_until
-    # **앱키 둘** (2026-10-06 · 위 주석) — 둘째가 있고 쉬는 중이 아니면 줄에 둘이 선다.
-    _k2 = cfg.get("_key2")
-    _keys = [cfg] + ([_k2] if _k2 and time.time() >= _key2_down_until else [])
+    global _keys_active
+    # **앱키 여럿** (위 「앱키 둘」 주석) — 쉬는 중이 아닌 키가 다 줄에 선다(첫째는 늘).
+    _now_t = time.time()
+    _keys = [cfg] + [k for k in (cfg.get("_extra") or []) if _now_t >= _key_down_until[k["_slot"]]]
     _keys_active = len(_keys)
     if len(_keys) == 1:
         get_token(cfg)               # 하나일 때는 지금처럼 줄 서기 전에 받아 둔다
     _t_wait0 = time.time()
-    _slot = _rate_limit(path, len(_keys))
+    _slot = _rate_limit(path, [k.get("_slot", 0) for k in _keys])
     # **`get_token` 보다 먼저 읽는다** — 발급하면 그 안의 `_rate_limit` 이 값을 지운다
     _yield_ms = getattr(_rl_yield, "ms", 0.0)
     _wait_ms = max(0.0, (time.time() - _t_wait0) * 1000.0 - _yield_ms)
-    _kc = _keys[_slot] if _slot < len(_keys) else cfg
+    _kc = next((k for k in _keys if k.get("_slot", 0) == _slot), cfg)
     try:
         token = get_token(_kc)
     except RuntimeError:
         if _kc is cfg:
             raise
-        # 둘째 키 토큰을 못 받았다 — 쉬게 하고 이번 것은 첫째로 보낸다
-        _key2_down_until = time.time() + KEY2_DOWN_SEC
-        sys.stderr.write("  [KIS] %s 둘째 키 토큰 못 받음 — %d초 첫째 하나로\n"
-                         % (_stamp(), KEY2_DOWN_SEC))
+        # 그 키 토큰을 못 받았다 — 그 키만 쉬게 하고 이번 것은 첫째로 보낸다
+        _key_down_until[_slot] = time.time() + KEY_DOWN_SEC
+        sys.stderr.write("  [KIS] %s %d째 키 토큰 못 받음 — %d초 그 키 쉼\n"
+                         % (_stamp(), _slot + 1, KEY_DOWN_SEC))
         _kc = cfg
-        # **첫째 키 문을 다시 지난다** — 둘째 자리로 받은 것을 그대로 첫째로 보내면
+        # **첫째 키 문을 다시 지난다** — 다른 키 자리로 받은 것을 그대로 첫째로 보내면
         # 그 순간 첫째가 1초 한도를 넘는다(가짜 시험에서 1초 20건이 됐다).
-        _send_gate(1)
+        _send_gate((0,))
         token = get_token(cfg)
     # **실제 KIS 호출을 여기 한 곳에서 센다** (2026-10-01).
     # 전에는 경로마다 손으로 올려 **13곳**이었고 **일부 경로만** 세었다.
