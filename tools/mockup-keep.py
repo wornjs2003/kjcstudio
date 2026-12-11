@@ -19,6 +19,7 @@ import re
 import shutil
 import subprocess
 import sys
+import unicodedata
 from datetime import datetime
 from urllib.parse import unquote
 
@@ -90,8 +91,12 @@ def files_of(page):
     img = os.path.join(os.path.dirname(page), m.group(1))
     if not os.path.exists(img):
         return []
-    stem = os.path.splitext(img)[0]
-    smalls = sorted(glob.glob(glob.escape(stem) + "-작게*.jpg"))
+    # 작은 사본 이름은 한글이 풀어 쓴 꼴(NFD)로 남은 것이 많다 — 글자 꼴을 맞춰 견준다(qa 재생 12-11 · 개발 폴더 temp 61 중 53)
+    nfc = lambda x: unicodedata.normalize("NFC", x)
+    head = nfc(os.path.basename(os.path.splitext(img)[0]) + "-작게")
+    folder = os.path.dirname(img)
+    smalls = sorted(os.path.join(folder, n) for n in os.listdir(folder)
+                    if nfc(n).startswith(head) and n.lower().endswith(".jpg"))
     return [page, img] + smalls
 
 
@@ -130,7 +135,7 @@ def keep(key, pages, dry):
         for f in fs:
             shutil.copy2(f, os.path.join(dest, os.path.basename(f)))
     line = "시안 %s — %s (맥미니 안에서만 열림 · 메인 안 엶)" % (ver, " · ".join(urls))
-    subprocess.run([sys.executable, os.path.join(ROOT, "tools", "board-card.py"), card.get("text"), line], check=False)
+    subprocess.run([sys.executable, os.path.join(ROOT, "tools", "board-card.py"), card.get("id") or card.get("text"), line], check=False)   # 번호로 — 같은 제목 둘이어도 적힘(구멍 26)
     return 0
 
 
