@@ -150,8 +150,14 @@ def root_dup_lines():
     """루트 설명서와 룰북(.claude/playbook)에 글 그대로 같은 줄 [(룰북 파일, 줄)] — 표 · 제목 · 이름표 줄은 뺌 · 루트를 못 읽으면 None."""
     norm = lambda s: re.sub(r"\s+", " ", s.strip())
     skip = lambda s: s.startswith(("|", "#", "```")) or "**이름표**" in s
+    root, core = set(), False
     try:
-        root = {norm(l) for l in open("CLAUDE.md", encoding="utf-8") if len(norm(l)) >= DUP_MIN and not skip(norm(l))}
+        for l in open("CLAUDE.md", encoding="utf-8"):
+            if l.startswith(("<!-- 핵심 줄:", "<!-- /핵심 줄")):
+                core = l.startswith("<!-- 핵심 줄:")
+                continue
+            if not core and len(norm(l)) >= DUP_MIN and not skip(norm(l)):
+                root.add(norm(l))                 # 핵심 줄 덩어리는 일부러 둔 복제라 뺌(check-rules 「루트 핵심 줄이 원본과 갈림」 이 지킴)
     except OSError:
         return None
     out = []
