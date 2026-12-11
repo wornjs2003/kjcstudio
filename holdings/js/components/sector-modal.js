@@ -262,7 +262,7 @@ export function openSectorModal(snap, opt = {}) {
             백틱 하나가 문자열을 끊는다. 2026-09-23 에 한 번 끊었다.) -->
       <div class="kh-chips kh-scm-span">${spanChipsHtml(span, mkt)}</div>
       <div class="kh-scm-chips">${groups.map((x, i) => `
-        <button class="kh-chip${open && i === from ? ' is-active' : ''}"
+        <button class="ui-chip kh-chip${open && i === from ? ' is-active' : ''}"
           data-i="${i}" data-tip="${open && i === from ? '다시 누르면 접습니다' : '이 묶음의 종목을 바로 아래에 펼칩니다'}">
           ${esc(x.name)}<b class="${dirClass(x.pct)}">${fmtPct(x.pct)}</b>
         </button>`).join('')}</div>

@@ -487,8 +487,6 @@
 .kh-flow-x { font-size: var(--fs-1); margin-left: var(--space-2); }
 /* 시장 칩이 셋(코스피 · 코스닥 · 테마)이 되면서 머리줄 글자가 꺾였다(제목 「실시간 순위」 두 줄 · 머리 61 → 81px) — 시안처럼 한 줄로 */
 .kh-rank-card .kh-tabs:has(#kh-rank-mkt), .kh-rank-card .kh-tabs:has(#kh-rank-mkt) * { white-space: nowrap; }   /* Insight 도 .kh-rank-card 를 써서 홀딩스 순위 머리에만 */
-.kh-rank .kh-tab.is-active,
-.kh-rank-card .kh-tab.is-active { background: none; font-weight: 700; }
 /* 「자세히 ›」 — 차트 머리줄과 실시간 순위 머리줄 둘이 쓴다.
    **모양은 여기 한 곳에서만 정한다** (2026-09-22 지시로 통일).
    전에는 알약 모양이 `.kh-idx-head .kh-fold` 에만 있어서, 그 바깥에 놓인
@@ -505,13 +503,6 @@
 .kh-fold:hover { background: var(--kh-bg-active); }
 
 .kh-chips { display: flex; gap: var(--space-2); padding: 0 var(--space-5) var(--space-3); flex-wrap: wrap; align-items: center; }
-.kh-chip {
-  font-size: var(--kh-fs-md); padding: var(--space-2) var(--space-4); border-radius: var(--radius-pill);
-  background: var(--btn-sub-bg); color: var(--btn-sub-ink);
-  cursor: pointer; border: 0; font-family: inherit;
-}
-.kh-chip.is-active { background: var(--btn-on-bg); color: var(--btn-on-ink); font-weight: 500; }
-.kh-chip.is-check { background: var(--btn-on-bg); color: var(--btn-on-ink); font-weight: 500; }
 .kh-chip-sep { width: 1px; height: 15px; background: var(--kh-border-strong); margin: 0 var(--space-1); }
 .kh-asof { padding: 0 var(--space-5) var(--space-3); font-size: var(--kh-fs-md); color: var(--kh-text-muted); }
 
@@ -914,10 +905,6 @@
    태그 선택자에 밀려 묻혔다 (2026-09-15). 굵기만 여기서 준다. */
 .kh-mkt b { font-weight: 500; }
 .kh-mkt b.kh-mkt-note { color: var(--kh-text-primary); }
-.kh-chip {
-  background: var(--btn-sub-bg); border-radius: var(--kh-radius-sm);
-  padding: var(--space-1) var(--space-3); font-size: var(--kh-fs-sm); color: var(--btn-sub-ink); font-weight: 500;
-}
 .kh-chip.live { background: var(--kh-tag-news-dim); color: var(--kh-tag-news); }
 .kh-pdot {
   width: 6px; height: 6px; border-radius: 50%;
