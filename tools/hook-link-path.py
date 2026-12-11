@@ -230,16 +230,6 @@ def one_width(text):
     return list(dict.fromkeys(lone))
 
 
-def no_answer_cell(text):
-    """그림(보기 페이지 · temp png) 주소를 드린 글에 「답 칸」 이 없으면 그 주소들 — 「그림으로 답할 때는 띄운 세션이 물음 칸을 대 본다」 1번(알리기만).
-    화면을 고친 그림도 걸린다 — 그쪽은 이 줄을 지나가면 된다(헛걸림은 qa 재생으로 잰다)."""
-    t = text or ""
-    if "답 칸" in t:
-        return []
-    # 룰 문안 보기 · qa 검수 · 보드 그림은 물음에 답하는 그림이 아니다(qa 재생 12-09 — 사흘 51 → 33 · 남은 헛걸림이 개념정의- · 개발3- 이름) — 이름으로 뺀다
-    return [u for u in PIC_URL.findall(t) if not re.search(r"문안|%EB%AC%B8%EC%95%88|/temp/(?:qa|개념정의|개발3|%EA%B0%9C%EB%85%90%EC%A0%95%EC%9D%98|%EA%B0%9C%EB%B0%9C3)-", u)]
-
-
 def glued(text):
     """(확인란 줄 붙은 주소, 본문 줄 붙은 주소, 긴 한글 주소) — 코드블록 · 「 」 안은 뺀다."""
     from urllib.parse import unquote
@@ -457,6 +447,204 @@ def pair_missing(text):
 OPEN_MODE = os.environ.get("KJC_LINK_OPEN", "block")  # 주소 확인 갈래 — block 막음(qa 재생 헛 0 뒤 재권님 「응」) · look 알리기만 · off · 「못 잼」 만이면 알리기만
 
 
+# ── 안 읽고 말함 장치 셋 (2026-12-11 · 문안 temp/개념정의-안읽고말함-장치셋.md 셋째 판) ──
+ASK_MODE = os.environ.get("KJC_LINK_ASK", "block")     # (가) 그림 답 세 줄 · 고친 자리 표시 — block 막음 · look 알리기만 · off
+SEEN_MODE = os.environ.get("KJC_LINK_SEEN", "block")   # (나) 붙이신 그림 열었나 — block · look · off
+BOARD_MODE = os.environ.get("KJC_LINK_BOARD", "look")  # (다) 다른 창 상태를 말함 — 처음은 알리기만(qa 재생 뒤 여쭘)
+ASK_PIC = re.compile(r"https?://[^\s`]*/temp/[^\s`]+?(?:-보기\.html|-%EB%B3%B4%EA%B8%B0\.html|\.png|\.jpe?g)", re.I)
+ASK_WORDS = ("물음", "답 칸", "보이나")
+FIX_WORDS = re.compile(r"고친|바꾼|전후")
+WAIT_LINE = re.compile(r"^\s*답 기다림\(", re.M)
+SESSION_MSG = re.compile(r'<cross-session-message[^>]*from-name="([^"]+)"')
+NOT_SAID = re.compile(r"^\s*(?:Stop hook feedback|<task-notification|<system-reminder>|This session is being continued|Caveat:|<command-|<local-command|\[Request interrupted)")
+SAID_IMG = re.compile(r"(?<![\w:/.])(?:~|/)[^\s`'\"()<>]+?\.(?:png|jpe?g)\b", re.I)
+IMG_TAG = re.compile(r"\[Image #\d+\]")
+STATE_WORDS = re.compile(r"진행 중|걸려 있|기다림|끝났|하고 있")
+READ_TOOLS = re.compile(r"board-card\.py[^\"]*--(?:show|mine|piles|measure|list)|board-stale\.py|board-now|/api/board|\bgit\s|\bcurl\s|session-addr\.py|\.jsonl")
+
+
+def turn_records(path):
+    """이 턴(마지막 재권님 말씀 · 세션 메시지 뒤) — (말씀 글 목록, 그림 블록 수, 보낸 세션 이름들, [(도구 이름, 입력 글)]) · 못 읽으면 None."""
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - (2 << 20)))
+            lines = f.read().decode("utf-8", "ignore").splitlines()
+    except (OSError, TypeError):
+        return None
+    said, imgs, senders, tools = [], 0, set(), []
+    for line in lines:
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        if r.get("isSidechain"):
+            continue
+        content = (r.get("message") or {}).get("content")
+        if r.get("type") == "user":
+            blocks = [content] if isinstance(content, str) else [b for b in content or [] if isinstance(b, dict)]
+            t = "\n".join(b if isinstance(b, str) else b.get("text", "") for b in blocks
+                          if isinstance(b, str) or b.get("type") == "text")
+            if not t.strip() or NOT_SAID.match(t):
+                continue
+            said, imgs, senders, tools = [], 0, set(), []
+            who = SESSION_MSG.findall(t)
+            if who:
+                senders.update(who)
+            else:
+                said.append(t)
+                imgs += sum(1 for b in blocks if not isinstance(b, str) and b.get("type") == "image")
+            continue
+        if r.get("type") != "assistant":
+            continue
+        for b in content or []:
+            if isinstance(b, dict) and b.get("type") == "tool_use":
+                tools.append((b.get("name") or "", _hay([json.dumps(b.get("input"), ensure_ascii=False)])))
+    return said, imgs, senders, tools
+
+
+def _view_mark(u):
+    """보기 페이지의 고친 자리 표시 — 글 · 빈 글 · None(파일 못 찾음 = 못 잼)."""
+    from urllib.parse import unquote
+    m = TEMP_VIEW.search(u)
+    if not m:
+        return None
+    f = os.path.join(TEMP_DIR, unquote(m.group(1)))
+    try:
+        with open(f, encoding="utf-8", errors="ignore") as fh:
+            head = fh.read(4000)
+    except OSError:
+        return None
+    mm = re.search(r'<meta name="kjc-shot-mark" content="([^"]*)"', head)
+    return mm.group(1).strip() if mm else ""
+
+
+def ask_missing(text, turn):
+    """(가) — (빠진 낱말 목록, 표시 없는 고침 그림 주소들, 그림 주소들) · 그림 주소 없으면 빈 것."""
+    t = re.sub(r"```.*?```", "", text or "", flags=re.S)
+    pics = [u for u in ASK_PIC.findall(t) if not re.search(r"문안|%EB%AC%B8%EC%95%88", u)]
+    if not pics:
+        return [], [], []
+    hay = t + " " + " ".join(i for n, i in (turn[3] if turn else []) if "board-card" in i)
+    miss = [w for w in ASK_WORDS if w not in hay]
+    nomark = []
+    if FIX_WORDS.search(t):
+        nomark = [u for u in pics if TEMP_VIEW.search(u) and _view_mark(u) == ""]
+    return miss, nomark, pics
+
+
+def unseen_pics(turn):
+    """(나) — (말씀에 경로로 준 그림 가운데 이 턴에 안 연 것, 「[Image #N]」 글자만 있고 블록이 없나)."""
+    if not turn:
+        return [], False
+    said, imgs, _, tools = turn
+    hay = " ".join(i for n, i in tools)
+    miss = []
+    for t in said:
+        for p in SAID_IMG.findall(t):
+            full = os.path.expanduser(p)
+            if not os.path.exists(full):
+                continue
+            stem = os.path.splitext(os.path.basename(full))[0]
+            if stem not in hay:
+                miss.append(p)
+    tag_only = any(IMG_TAG.search(t) for t in said) and imgs == 0
+    return list(dict.fromkeys(miss)), tag_only
+
+
+def _session_names():
+    """세션 이름 · 줄임 이름 → 세션 이름 — 담당 파일에서 · 못 읽으면 빈 사전."""
+    try:
+        with open(os.path.join(os.path.dirname(TEMP_DIR), "docs", "자리.json"), encoding="utf-8") as fh:
+            d = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    out = {}
+    for seat in d.get("자리") or []:
+        for n in seat.get("세션") or []:
+            out[n] = n
+            m = re.match(r"주식페이지_(개발\d?)$", n)
+            if m:
+                out[m.group(1)] = n
+    if "홈페이지_정리" in out:
+        out["창구"] = "홈페이지_정리"
+    return out
+
+
+def _my_name():
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("board_card_l", os.path.join(os.path.dirname(os.path.abspath(__file__)), "board-card.py"))
+        bc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bc)
+        return bc.session_name() or ""
+    except Exception:          # 못 읽으면 자기 이름 빼기만 못 함(알리기만 갈래)
+        return ""
+
+
+def board_unread(text, turn):
+    """(다) — 다른 세션 이름과 상태 낱말이 한 줄에 있는데 이 턴에 잰 것이 없으면 그 줄들."""
+    if not turn:
+        return []
+    names = _session_names()
+    if not names:
+        return []
+    t = re.sub(r"```.*?```", "", text or "", flags=re.S)
+    t = re.sub(r"─{3,}.*?─{3,}", "", t, flags=re.S)
+    cand = []
+    for line in t.splitlines():
+        if WAIT_LINE.match(line) or not STATE_WORDS.search(line):
+            continue
+        hit = {names[k] for k in names if k in line}
+        if hit:
+            cand.append((line.strip(), hit))
+    if not cand:
+        return []
+    me = _my_name()
+    _, _, senders, tools = turn
+    if any(READ_TOOLS.search(i) for n, i in tools if n == "Bash" or n == "Read"):
+        return []
+    out = []
+    for line, hit in cand:
+        others = {h for h in hit if h != me}
+        if others and not (others & set(senders)):
+            out.append(line[:80])
+    return out
+
+
+def seen_notes(text, path, again=False):
+    """갈래 셋 — (막을 글, 알릴 글) · again 이면 막지 않는다."""
+    turn = turn_records(path) if path else None
+    block, note = [], []
+    miss, nomark, pics = ask_missing(text, turn)
+    # 물음에 답하는 그림만 막는다 — 그 턴에 재권님 말씀이 있거나 답에 ▶ 가 있을 때 · 세션 메시지 턴의 보고 그림은 알리기만(qa 재생 12-11 · 헛걸림 32/82)
+    asked = bool(turn and turn[0]) or any(CONFIRM.match(l) for l in (text or "").splitlines())
+    soft = again or bool(WAIT_LINE.search(text or "")) or not asked
+    if ASK_MODE != "off" and (miss or nomark):
+        msg = []
+        if miss:
+            msg.append("그림 주소를 드렸는데 " + " · ".join("「" + w + "」" for w in miss) + " 줄이 없습니다 — 물음 · 답 칸 · 보이나 세 줄을 그 그림 줄 위에 적어 주십시오")
+        if nomark:
+            msg.append("고친 것을 보이는 그림인데 보기 페이지에 고친 자리 표시가 없습니다 — `python3 tools/shot.py <주소> <png> --mark \"<칸>\" \"<이름>\"` 로 다시 찍어 주십시오")
+        msg = ("(가) " + " / ".join(msg) + "(업무 보여드리기 「그림으로 답할 때는 띄운 세션이 물음 칸을 대 본다」 · 룰북 보여드리기 「그림으로 드릴 때는 고친 자리를 그림 위에 표시한다」): "
+               + " · ".join((nomark or pics)[:2]))
+        (block if ASK_MODE == "block" and not soft else note).append(msg)
+    unseen, tag_only = unseen_pics(turn)
+    if SEEN_MODE != "off" and unseen:
+        msg = ("(나) 재권님이 붙여 주신 그림을 이 턴에 열지 않고 답했습니다 — 읽기 도구로 열어 본 뒤 답해 주십시오"
+               "(작게 사본 `<이름>-작게.jpg` 를 열어도 됩니다): " + " · ".join(unseen[:3]))
+        (block if SEEN_MODE == "block" and not again else note).append(msg)
+    if SEEN_MODE != "off" and tag_only:
+        note.append("(나) 말씀에 「[Image #N]」 글자만 있고 그림이 안 붙어 왔습니다 — 재권님께 「그림이 안 붙어 왔습니다」 를 알려 주십시오.")
+    if BOARD_MODE != "off":
+        bu = board_unread(text, turn)
+        if bu:
+            msg = ("(다) 다른 창 상태를 말했는데 이 턴에 잰 것(보드 읽기 · git · curl · 주소 표 · 그 창 기록 · 그 세션 메시지)이 없습니다 — "
+                   "말하기 전에 재 주십시오(루트 「총칙 — 보고」 원칙 3): " + " / ".join(bu[:2]))
+            (block if BOARD_MODE == "block" and not again else note).append(msg)
+    return block, note
+
+
 def main():
     try:
         data = json.load(sys.stdin)
@@ -467,14 +655,21 @@ def main():
     text = data.get("last_assistant_message") or last_text(data.get("transcript_path") or "")
     if data.get("stop_hook_active"):               # 다시 낸 답 — 막지 않고 전후 갈래만 알린다(앞 막음에 가려 놓치지 않게)
         pm = pair_missing(text)
-        if pm:
-            print(json.dumps({"systemMessage": pair_note(pm)}, ensure_ascii=False))
+        _, sn = seen_notes(text, data.get("transcript_path"), again=True)
+        msgs = ([pair_note(pm)] if pm else []) + sn
+        if msgs:
+            print(json.dumps({"systemMessage": "\n".join(msgs)}, ensure_ascii=False))
         return 0
     nb0 = bare(text)
     if nb0 and BARE_MODE == "block":
         reason = ("본문에 백틱 없는 주소가 있습니다 — 재권님 창에서 파랗게(누르는 주소로) 안 보입니다. 그 주소만 백틱으로 감싸고 닫는 백틱 뒤를 한 칸 띄워 "
                   "걸린 줄만 다시 내 주십시오(룰 「재권님이 확인하실 것은 맨 아래에 둔다」 5번 「주소는 백틱으로 감싸고, 닫는 백틱 뒤는 한 칸 띄우거나 줄 끝으로 둔다」).\n"
                   + "\n".join("  · " + u for u in nb0[:5]))
+        print(json.dumps({"decision": "block", "reason": _retry.add(reason) if _retry else reason}, ensure_ascii=False))
+        return 0
+    sb, sn = seen_notes(text, data.get("transcript_path"))
+    if sb:
+        reason = "\n".join(sb + sn)
         print(json.dumps({"decision": "block", "reason": _retry.add(reason) if _retry else reason}, ensure_ascii=False))
         return 0
     gbox, gbody, glong = glued(text)
@@ -510,10 +705,7 @@ def main():
             return 0
         if one:
             notes.append("그림 주소의 모바일 · 데스크탑 짝이 없습니다 — 주소 둘(`shot.py --both` 의 「-모바일-보기.html」 · 「-보기.html」)로 따로 드립니다: " + " · ".join(one[:2]))
-        pic = no_answer_cell(text)
-        if pic:
-            notes.append("그림 주소를 드렸는데 「물음 · 답 칸 · 보이나」 세 줄이 없습니다 — 물음에 그림으로 답했으면 세 줄을 적으십시오(화면 고친 그림이면 지나가도 됩니다 · "
-                         "업무 보여드리기 「그림으로 답할 때는 띄운 세션이 물음 칸을 대 본다」): " + " · ".join(pic[:2]))
+        notes += sn
         nb = bare(text)
         if nb:
             notes.append("본문에 백틱 없는 주소가 있습니다 — 재권님 창에서 파랗게(누르는 주소로) 안 보입니다. 백틱으로 감싸고 닫는 백틱 뒤를 한 칸 띄우십시오: "

@@ -170,8 +170,13 @@ def _변수색(이름):
     here = os.path.dirname(os.path.abspath(__file__))
     try:
         theme = open(os.path.join(here, "..", "assets", "css", "theme.css"), encoding="utf-8").read()
-        v = re.search(r"^\s*" + re.escape(이름) + r"\s*:\s*#([0-9a-fA-F]{6})", theme, re.M)
-        if v:
+        for _ in range(5):     # 공용 값 가리킴(var(--이름))은 따라가 푼다 — 구역 값이 공용 값을 가리키게 바뀌어도 색이 안 빔(화면 값 묶음 1)
+            v = re.search(r"^\s*" + re.escape(이름) + r"\s*:\s*(?:#([0-9a-fA-F]{6})|var\((--[\w-]+)\))", theme, re.M)
+            if not v:
+                break
+            if v.group(2):
+                이름 = v.group(2)
+                continue
             h = v.group(1)
             return "\033[38;2;%d;%d;%dm" % (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
     except Exception:
