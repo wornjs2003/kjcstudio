@@ -189,7 +189,8 @@ PLACE_HEAD = "### 무엇이 어디에 있나"     # 세션 → 자리 폴더의 
 
 
 def places():
-    """{세션 이름: 자리 폴더 이름} — 루트 설명서 「무엇이 어디에 있나」 표의 세션 줄에서 · 못 읽으면 빈 사전."""
+    """{세션 이름: (자리 폴더 경로, 창 폴더 경로)} — 루트 설명서 「무엇이 어디에 있나」 표의 세션 줄에서 · 창 폴더는 폴더 칸의
+    「창은 `<폴더>`」(없으면 자리 폴더와 같음) · 못 읽으면 빈 사전. 자리 지킴 훅 · 시작 훅도 이 셈 한 곳을 쓴다."""
     try:
         with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "CLAUDE.md"), encoding="utf-8") as f:
             text = f.read()
@@ -204,9 +205,11 @@ def places():
         if len(cells) < 4:
             continue
         paths = re.findall(r"`(/[^`]+)`", cells[3])
+        win = re.search(r"창은\s*`(/[^`]+)`", cells[3])
         for name in re.findall(r"`([^`/]+)`", cells[2]):
             if paths:
-                out[name] = os.path.basename(paths[0].rstrip("/"))
+                home = paths[0].rstrip("/")
+                out[name] = (home, win.group(1).rstrip("/") if win else home)
     return out
 
 
@@ -226,8 +229,9 @@ def main():
     print("세션 이름 → 보낼 주소 (SendMessage 의 to 에 그대로 · 재시작하면 다시 돌린다)")
     home = places()
     for name, addr, cwd, sid in rows:
-        want = home.get(name)
-        note = "  ← 창 폴더가 자리 폴더(%s)와 다름 — 그 창의 git · 훅은 이 폴더 것으로 돈다" % want if want and cwd and want != cwd else ""
+        seat, win = (os.path.basename(x) for x in (home.get(name) or ("", "")))
+        note = ("  ← 자리 밖 — 자리(%s) · 창(%s) 폴더가 아닌 곳에서 뜸 · 그 창의 git · 훅은 이 폴더 것으로 돈다" % (seat, win)
+                if seat and cwd and cwd not in (seat, win) else "")
         print("  %-18s %-30s %-12s %s%s" % (name, addr, cwd, sid, note))
     return 0
 

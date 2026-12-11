@@ -58,6 +58,7 @@ def main():
     # 재시작마다 SendMessage 이름이 바뀌어 세션끼리 주소를 잃었다(2026-10-02 지시 「재발 안하게 룰 만들어줘」)
     print("  · 세션 간 메시지는 보낼 때마다 주소를 센다 — `python3 tools/session-addr.py`(세션 이름 → 지금 주소). 기억한 이름을 쓰지 않는다 · 첫 줄에 내 세션 이름")
     playbook_head(root)
+    away_line(root, data.get("cwd") or os.getcwd())
     if src == "clear":
         clear_notice(root, data.get("session_id") or "")
     if src in ("compact", "clear"):
@@ -91,6 +92,37 @@ def playbook_head(root):
     print("\n".join(keep))
     renamed_keys()
     my_seat(root, text)
+
+
+def away_line(root, cwd):
+    """창이 자리 · 창 폴더 밖에서 떴으면 시작 글 첫머리에 한 줄 + 작업우선순위가 읽는 기록(idle.log)에 한 줄 —
+    루트 「무엇이 어디에 있나」 창 폴더 줄(구멍 24) · 표에 자리가 따로 없는 세션(개발 폴더 세션)은 대상 밖 · 못 읽으면 조용히."""
+    import time
+    import importlib.util
+    try:
+        name = _session(root)
+        spec = importlib.util.spec_from_file_location("session_addr_s", os.path.join(root, "tools", "session-addr.py"))
+        sa = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sa)
+        seat, win = sa.places().get(name) or ("", "")
+    except Exception:
+        return
+    here = os.path.normpath(cwd or "")
+    if not seat or any(here == x or here.startswith(x + "/") for x in (seat, win)):
+        return
+    print("[자리 밖 창 · %s] 이 창은 %s 에서 떴습니다 — 자리 %s%s. 자리 경로 없는 git 쓰기 · 자리 밖 서버 파일 고침은 자리 지킴 훅이 막습니다 · "
+          "창을 자리 폴더에서 다시 열지는 작업우선순위에 알리십시오(루트 「무엇이 어디에 있나」 창 폴더 줄)"
+          % (name, here, seat, (" · 창 " + win) if win != seat else ""))
+    try:
+        import hook_main_copy
+        logs_root = hook_main_copy.main_root(root) or root
+    except Exception:
+        logs_root = root
+    try:
+        with open(os.path.join(os.environ.get("KJC_IDLE_LOGDIR") or os.path.join(logs_root, "logs"), "idle.log"), "a", encoding="utf-8") as f:
+            f.write("%s %s 자리 밖 창 — %s 에서 뜸(자리 %s)\n" % (time.strftime("%Y-%m-%d %H:%M"), name, here, seat))
+    except OSError:
+        pass
 
 
 def renamed_keys():

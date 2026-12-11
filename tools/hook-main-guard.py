@@ -492,6 +492,102 @@ def measuring_note(cmd, cwd):
             "(룰 「재시작은 둘만 묻는다」 · 막지 않음)." % rows)
 
 
+# ── 자리 밖 창 — 창 폴더 ≠ 자리 폴더인 세션의 git 쓰기 · 서버 파일 고침(루트 「무엇이 어디에 있나」 창 폴더 줄 · 구멍 24) ──
+AWAY_GIT = re.compile(r"^(?:commit|add|merge|cherry-pick|revert|pull|rebase|am)$")   # 그 폴더 가지에 커밋이 생기는 git 명령
+OUR_TREES = (os.path.join(HOME, "work") + "/", os.path.join(HOME, "service"))           # 우리 작업 폴더들 — 시험 임시 저장소는 대상 밖
+AWAY_SERVER = ("/holdings/server/", "/launchd/")
+
+
+def _my_seat():
+    """(세션 이름, 자리 폴더) — 루트 표에 자리가 따로 적힌 세션만(개발 폴더 세션은 대상 밖) · 못 읽으면 ("", "")."""
+    try:
+        here = os.path.dirname(os.path.abspath(__file__))
+        spec = importlib.util.spec_from_file_location("board_card_g", os.path.join(here, "board-card.py"))
+        bc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bc)
+        spec = importlib.util.spec_from_file_location("session_addr_g", os.path.join(here, "session-addr.py"))
+        sa = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sa)
+        name = bc.session_name() or ""
+        seat = (sa.places().get(name) or ("", ""))[0]
+        return name, seat
+    except Exception:          # 못 읽으면 이 갈래는 안 막음(자리 지킴의 다른 갈래는 그대로)
+        return "", ""
+
+
+def _inside(path, root):
+    path, root = os.path.normpath(path), os.path.normpath(root)
+    return path == root or path.startswith(root + "/")
+
+
+def away_reason(tool, inp, cwd):
+    """자리 밖 쓰기면 까닭 한 줄 · 아니면 빈 글 — git 쓰기는 명령이 도는 폴더(-C · cd 따라감)가 우리 작업 폴더인데 자리 밖일 때 ·
+    고치기는 우리 작업 폴더의 서버 파일인데 자리 밖일 때. --git-dir · 자리 절대경로 인자가 있으면 지나감(창구 덧)."""
+    if tool == "Bash":
+        cmd = inp.get("command") or ""
+        if not re.search(r"\bgit\b", cmd):
+            return ""
+    elif tool in ("Edit", "Write"):
+        path = inp.get("file_path") or ""
+        if not any(x in path for x in AWAY_SERVER):
+            return ""
+    else:
+        return ""
+    name, seat = _my_seat()
+    if not seat:
+        return ""
+    if tool in ("Edit", "Write"):
+        path = os.path.normpath(inp.get("file_path") or "")
+        if path.startswith(OUR_TREES) and not _inside(path, seat):
+            return "자리 밖 서버 파일입니다 — %s 의 자리는 %s 인데 %s 를 고치려 합니다. 자리 폴더의 같은 파일을 고치십시오" % (name, seat, path)
+        return ""
+    cur = cwd or os.getcwd()
+    for kind, seg in segments(norm(cmd)):
+        if kind != "sh":
+            continue
+        ws = words(seg)
+        head, args = head_of(ws)
+        if head == "cd":
+            tgt = norm(args[0]).strip("'\"") if args else HOME
+            cur = os.path.normpath(tgt if tgt.startswith("/") else os.path.join(cur, tgt))
+            continue
+        if head != "git":
+            continue
+        where, i, verb = cur, 0, ""
+        while i < len(args):
+            a = args[i]
+            if a == "-C" and i + 1 < len(args):
+                t = norm(args[i + 1])
+                where = os.path.normpath(t if t.startswith("/") else os.path.join(where, t))
+                i += 2
+                continue
+            if a.startswith("--git-dir") or a.startswith("--work-tree"):
+                where = None
+                break
+            if a == "-c" and i + 1 < len(args):
+                i += 2
+                continue
+            if a.startswith("-"):
+                i += 1
+                continue
+            verb = a
+            break
+        if where is None or not AWAY_GIT.match(verb or ""):
+            continue
+        if any(norm(x).startswith(seat + "/") or norm(x) == seat for x in args):
+            continue
+        if where.startswith(OUR_TREES) and not _inside(where, seat):
+            return ("자리 밖 git 쓰기입니다 — %s 의 자리는 %s 인데 git %s 가 %s 에서 돕니다(그 폴더 가지에 커밋이 생김). "
+                    "`git -C %s %s …` 로 자리 경로를 붙이십시오(루트 「무엇이 어디에 있나」 창 폴더 줄)" % (name, seat, verb, where, seat, verb))
+    return ""
+
+
+def _deny_away(reason):
+    print(json.dumps({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse", "permissionDecision": "deny",
+        "permissionDecisionReason": reason}}, ensure_ascii=False))
+
+
 def main():
     try:
         data = json.load(sys.stdin)
@@ -512,6 +608,15 @@ def main():
         reason = ""
     if reason:
         _deny(reason)
+        return 0
+    away = "" if replay else away_reason(tool, inp, cwd)
+    if away:
+        try:
+            import hook_retry
+            hook_retry.log_block(away)
+        except Exception:
+            pass
+        _deny_away(away)
     elif tool == "Bash" and not replay:
         note = measuring_note(inp.get("command") or "", cwd)
         if note:
