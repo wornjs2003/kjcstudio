@@ -54,15 +54,34 @@ def main():
         data = json.load(sys.stdin)
     except Exception:
         return 0
-    cmd = (data.get("tool_input") or {}).get("command") or ""
-    if not TOOLS.search(cmd) or not due(data.get("session_id")):
+    ti = data.get("tool_input") or {}
+    cmd = ti.get("command") or ""
+    out = {"hookEventName": "PreToolUse"}
+    notes = []
+    # 갈래 둘 — 표시한 도구를 개발 폴더 판으로 부르기(tools/tool_main.py · 문안 temp/개념정의-도구최신판.md)
+    try:
+        import tool_main
+        tm = tool_main.plan(cmd, data.get("cwd")) if tool_main.MODE != "off" else None
+    except Exception:              # 이 갈래가 죽어도 명령은 그대로 돈다(바꾸기만 못 함)
+        tm = None
+    if tm:
+        new, names = tm
+        tool_main.log(names, data.get("session_id"))
+        if tool_main.MODE == "on":
+            out["updatedInput"] = dict(ti, command=new)
+            notes.append("[개발 폴더 판으로 돌림 — %s] 세션 폴더 판 대신 개발 폴더 판을 부릅니다 · 폴더 판을 일부러 돌리려면 명령 앞에 KJC_TOOL_HERE=1" % " · ".join(names))
+        else:
+            notes.append("[개발 폴더 판으로 바꿀 수 있었음 — %s] 지금은 알리기만(세션 폴더 판이 돎) · 세션 폴더가 낡았으면 개발 폴더 경로로 부르십시오" % " · ".join(names))
+    if TOOLS.search(cmd) and due(data.get("session_id")):
+        body = section()
+        if body is None:
+            notes.append("[그림 물음 칸] 업무 보여드리기에서 그 절을 못 읽었습니다 — 읽기 도구로 .claude/work/보여드리기.md 를 여십시오")
+        else:
+            notes.append("[그림 물음 칸 · 지금 이 일에 걸리는 룰] 물음에 그림으로 답하는 것이면 띄우기 전에 아래를 지킵니다(화면을 고친 그림이면 지나갑니다).\n\n" + body)
+    if not notes:
         return 0
-    body = section()
-    if body is None:
-        msg = "[그림 물음 칸] 업무 보여드리기에서 그 절을 못 읽었습니다 — 읽기 도구로 .claude/work/보여드리기.md 를 여십시오"
-    else:
-        msg = "[그림 물음 칸 · 지금 이 일에 걸리는 룰] 물음에 그림으로 답하는 것이면 띄우기 전에 아래를 지킵니다(화면을 고친 그림이면 지나갑니다).\n\n" + body
-    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": msg}}, ensure_ascii=False))
+    out["additionalContext"] = "\n\n".join(notes)
+    print(json.dumps({"hookSpecificOutput": out}, ensure_ascii=False))
     return 0
 
 
