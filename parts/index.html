@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=5.0, user-scalable=yes" />
+  <title>부품 전시 — KJC Studio</title>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&family=Roboto:ital,wght@0,300;0,400;0,500;0,700;1,400;1,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/theme.css" />
+  <link rel="stylesheet" href="../assets/css/common.css" />
+  <link rel="stylesheet" href="../assets/css/base.css" />
+  <link rel="stylesheet" href="../assets/css/layout.css" />
+  <link rel="stylesheet" href="../assets/css/nav.css" />
+  <link rel="stylesheet" href="../assets/css/parts.css" />
+  <style>
+    /* 공용 부품 전시 — 부품 모양은 parts.css · 값은 theme.css 그대로 걸고, 여기는 자리 · 배치와 견본 칸 크기만 둔다 */
+    .px { --px-max: 1180px; --px-box: 44px; --px-bar: 10px; --px-mv: 120px; --px-sw-w: 56px; --px-sw-h: 36px; --px-label: 96px; }
+    .px { max-width: var(--px-max); margin: 0 auto; padding: 0 var(--space-5) var(--space-7); }
+    .px h1 { font-size: var(--fs-5); margin: 0 0 var(--space-2); }
+    .px-lead { color: var(--text-secondary); font-size: var(--fs-3); margin: 0 0 var(--space-5); line-height: 1.6; }
+    .px-grid { display: grid; gap: var(--space-4); }
+    .px-grid > * { min-width: 0; }
+    .px-sec { padding: var(--space-5); }
+    .px-sec h2 { font-size: var(--fs-4); margin: 0 0 var(--space-3); }
+    .px-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2) var(--space-4); align-items: center;
+              padding: var(--space-3) 0; border-top: 1px solid var(--border); }
+    .px-row:first-of-type { border-top: 0; }
+    .px-nm { font-size: var(--fs-2); font-weight: 600; }
+    .px-nm small { display: block; font-weight: 400; color: var(--text-muted-ink); font-size: var(--fs-1); }
+    .px-smp { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+    .px-cap { font-size: var(--fs-1); color: var(--text-muted-ink); }
+    .px code { font-size: var(--fs-1); color: var(--accent-ink); }
+    .px-v { font-size: var(--fs-1); color: var(--text-secondary); display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+    .px-v code { word-break: break-all; }
+    .px-step { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); align-items: flex-end; }
+    .px-step > div { display: flex; flex-direction: column; gap: var(--space-1); align-items: flex-start; }
+    .px-bar { display: block; height: var(--px-bar); background: var(--accent); border-radius: var(--radius-1); }
+    .px-box { display: block; width: var(--px-box); height: var(--px-box); background: var(--bg-surface); border: 1px solid var(--border-strong); }
+    .px-sw { display: block; width: var(--px-sw-w); height: var(--px-sw-h); border-radius: var(--radius-2); border: 1px solid var(--border); }
+    /* 움직임 견본 — 마우스를 올리면 그 값의 시간으로 막대가 참 */
+    .px-mv { display: block; width: var(--px-mv); height: var(--px-bar); background: var(--bg-surface); border-radius: var(--radius-pill); position: relative; overflow: hidden; }
+    .px-mv i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--accent); border-radius: inherit; }
+    .px-mv.is-short i { transition: width var(--motion-short); }
+    .px-mv.is-normal i { transition: width var(--motion-normal); }
+    .px-mv:hover i { width: 100%; }
+    /* 누름 모습을 멈춰 보이기 — 부품 파일의 누름 값 이름 그대로 */
+    .ui-btn.is-main.is-press { background: var(--btn-main-press); }
+    .ui-btn.is-sub.is-press { background: var(--btn-sub-press); }
+    .ui-btn.is-on.is-press { background: var(--btn-on-press); }
+    .ui-btn.is-text.is-press { background: var(--btn-text-press); }
+    .ui-btn.is-danger.is-press { background: var(--btn-danger-press); }
+    .ui-chip.is-press { background: var(--btn-sub-press); }
+    .ui-tab.is-press { background: var(--btn-text-press); }
+    .px-card-smp { padding: var(--space-4) var(--space-5); border: 1px solid var(--border); font-size: var(--fs-2); color: var(--text-secondary); }
+    @media (min-width: 701px) {
+      .px-row { grid-template-columns: var(--px-label) minmax(0, 1fr); }
+      .px-v { grid-column: 2; }
+    }
+    @media (min-width: 901px) {
+      .px-grid { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body data-nav="parts" data-site-root="../">
+  <div id="site-nav"></div>
+
+  <main class="page">
+    <div class="px">
+      <h1>부품 전시</h1>
+      <p class="px-lead">모든 화면의 단추 · 칩 · 탭 · 카드와 글자 · 간격 · 모서리 · 움직임 · 색 값을 한 장에 둡니다. 값 파일이나 부품 파일에서 하나를 바꾸면 이 페이지와 그 부품을 건 모든 화면이 함께 바뀝니다. 아래 숫자는 이 페이지가 값 파일에서 읽은 값입니다.</p>
+
+      <div class="px-grid">
+        <section class="ui-card px-sec">
+          <h2>단추 — 종류 다섯</h2>
+          <div class="px-row"><div class="px-nm">주 단추<small>더하기 · 보내기</small></div>
+            <div class="px-smp"><button class="ui-btn is-main">저장</button><button class="ui-btn is-main is-press">저장</button><button class="ui-btn is-main" disabled>저장</button><span class="px-cap">보통 · 누름 · 꺼짐</span></div>
+            <div class="px-v"><code data-v="--btn-main-bg"></code><code data-v="--btn-main-ink"></code><code data-v="--btn-main-press"></code></div></div>
+          <div class="px-row"><div class="px-nm">보조 단추<small>더보기 · 거르기</small></div>
+            <div class="px-smp"><button class="ui-btn is-sub">더보기</button><button class="ui-btn is-sub is-press">더보기</button><button class="ui-btn is-sub" disabled>더보기</button></div>
+            <div class="px-v"><code data-v="--btn-sub-bg"></code><code data-v="--btn-sub-ink"></code><code data-v="--btn-sub-press"></code></div></div>
+          <div class="px-row"><div class="px-nm">고른 칩 · 탭<small>켜진 것 — 검정 칠</small></div>
+            <div class="px-smp"><button class="ui-btn is-on">1일</button><button class="ui-btn is-on is-press">1일</button><button class="ui-btn is-on" disabled>1일</button></div>
+            <div class="px-v"><code data-v="--btn-on-bg"></code><code data-v="--btn-on-ink"></code><code data-v="--btn-on-press"></code></div></div>
+          <div class="px-row"><div class="px-nm">글자만<small>바탕 없는 작은 단추</small></div>
+            <div class="px-smp"><button class="ui-btn is-text">닫기</button><button class="ui-btn is-text is-press">닫기</button><button class="ui-btn is-text" disabled>닫기</button></div>
+            <div class="px-v"><code data-v="--btn-text-bg"></code><code data-v="--btn-text-ink"></code><code data-v="--btn-text-press"></code></div></div>
+          <div class="px-row"><div class="px-nm">위험<small>지우기 · 주의</small></div>
+            <div class="px-smp"><button class="ui-btn is-danger">지우기</button><button class="ui-btn is-danger is-press">지우기</button><button class="ui-btn is-danger" disabled>지우기</button></div>
+            <div class="px-v"><code data-v="--btn-danger-bg"></code><code data-v="--btn-danger-ink"></code><code data-v="--btn-danger-press"></code></div></div>
+          <div class="px-row"><div class="px-nm">꺼짐<small>다섯 종류 한 벌</small></div>
+            <div class="px-smp"><button class="ui-btn is-sub" disabled>못 누름</button></div>
+            <div class="px-v"><code data-v="--btn-off-bg"></code><code data-v="--btn-off-ink"></code></div></div>
+        </section>
+
+        <section class="ui-card px-sec">
+          <h2>칩 · 탭 · 카드</h2>
+          <div class="px-row"><div class="px-nm">칩<small>ui-chip</small></div>
+            <div class="px-smp ui-chips"><button class="ui-chip">시총</button><button class="ui-chip is-press">시총</button><button class="ui-chip is-active">코스피</button><button class="ui-chip" disabled>꺼짐</button><span class="px-cap">보통 · 누름 · 고름 · 꺼짐</span></div>
+            <div class="px-v"><code data-v="--fs-1"></code><code data-v="--space-2"></code><code data-v="--space-3"></code><code data-v="--radius-2"></code></div></div>
+          <div class="px-row"><div class="px-nm">탭 줄<small>ui-tab</small></div>
+            <div class="px-smp"><button class="ui-tab is-active">홈</button><button class="ui-tab">국내</button><button class="ui-tab is-press">미국</button><button class="ui-tab" disabled>꺼짐</button><span class="px-cap">고름 · 보통 · 누름 · 꺼짐</span></div>
+            <div class="px-v"><code data-v="--fs-3"></code><code data-v="--space-3"></code><code data-v="--space-4"></code><code data-v="--radius-2"></code></div></div>
+          <div class="px-row"><div class="px-nm">카드<small>ui-card</small></div>
+            <div class="px-smp"><div class="ui-card px-card-smp">카드 — 바탕 · 모서리만 부품</div></div>
+            <div class="px-v"><code data-v="--bg-card"></code><code data-v="--radius-4"></code></div></div>
+        </section>
+
+        <section class="ui-card px-sec">
+          <h2>단계 값 — 글자 · 간격 · 모서리</h2>
+          <div class="px-row"><div class="px-nm">글자 다섯</div><div class="px-step">
+            <div><span style="font-size:var(--fs-1)">가나다</span><code data-v="--fs-1"></code></div>
+            <div><span style="font-size:var(--fs-2)">가나다</span><code data-v="--fs-2"></code></div>
+            <div><span style="font-size:var(--fs-3)">가나다</span><code data-v="--fs-3"></code></div>
+            <div><span style="font-size:var(--fs-4)">가나다</span><code data-v="--fs-4"></code></div>
+            <div><span style="font-size:var(--fs-5)">가나다</span><code data-v="--fs-5"></code></div></div></div>
+          <div class="px-row"><div class="px-nm">간격 일곱</div><div class="px-step">
+            <div><i class="px-bar" style="width:var(--space-1)"></i><code data-v="--space-1"></code></div>
+            <div><i class="px-bar" style="width:var(--space-2)"></i><code data-v="--space-2"></code></div>
+            <div><i class="px-bar" style="width:var(--space-3)"></i><code data-v="--space-3"></code></div>
+            <div><i class="px-bar" style="width:var(--space-4)"></i><code data-v="--space-4"></code></div>
+            <div><i class="px-bar" style="width:var(--space-5)"></i><code data-v="--space-5"></code></div>
+            <div><i class="px-bar" style="width:var(--space-6)"></i><code data-v="--space-6"></code></div>
+            <div><i class="px-bar" style="width:var(--space-7)"></i><code data-v="--space-7"></code></div></div></div>
+          <div class="px-row"><div class="px-nm">모서리 다섯</div><div class="px-step">
+            <div><i class="px-box" style="border-radius:var(--radius-1)"></i><code data-v="--radius-1"></code></div>
+            <div><i class="px-box" style="border-radius:var(--radius-2)"></i><code data-v="--radius-2"></code></div>
+            <div><i class="px-box" style="border-radius:var(--radius-3)"></i><code data-v="--radius-3"></code></div>
+            <div><i class="px-box" style="border-radius:var(--radius-4)"></i><code data-v="--radius-4"></code></div>
+            <div><i class="px-box" style="border-radius:var(--radius-pill)"></i><code data-v="--radius-pill"></code></div></div></div>
+        </section>
+
+        <section class="ui-card px-sec">
+          <h2>움직임 둘 · 색</h2>
+          <div class="px-row"><div class="px-nm">움직임</div><div class="px-step">
+            <div><span class="px-mv is-short"><i></i></span><code data-v="--motion-short"></code><span class="px-cap">누름 · 마우스 올림</span></div>
+            <div><span class="px-mv is-normal"><i></i></span><code data-v="--motion-normal"></code><span class="px-cap">열기 · 접기 · 나타남</span></div></div>
+            <div class="px-v px-cap">막대에 마우스를 올리면 그 시간으로 찹니다</div></div>
+          <div class="px-row"><div class="px-nm">바탕</div><div class="px-step">
+            <div><i class="px-sw" style="background:var(--bg)"></i><code data-v="--bg"></code></div>
+            <div><i class="px-sw" style="background:var(--bg-surface)"></i><code data-v="--bg-surface"></code></div>
+            <div><i class="px-sw" style="background:var(--bg-card)"></i><code data-v="--bg-card"></code></div>
+            <div><i class="px-sw" style="background:var(--bg-elevated)"></i><code data-v="--bg-elevated"></code></div></div></div>
+          <div class="px-row"><div class="px-nm">글자</div><div class="px-step">
+            <div><b style="color:var(--text-primary)">본문</b><code data-v="--text-primary"></code></div>
+            <div><b style="color:var(--text-secondary)">보조</b><code data-v="--text-secondary"></code></div>
+            <div><b style="color:var(--text-muted-ink)">흐린 글씨</b><code data-v="--text-muted-ink"></code></div>
+            <div><b style="color:var(--accent-ink)">강조 글씨</b><code data-v="--accent-ink"></code></div></div></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <div id="site-footer"></div>
+  <script src="../assets/js/main.js"></script>
+  <script>
+    // 값 이름 옆 숫자 — 값 파일에서 지금 읽은 값(못 읽으면 「값 없음」)
+    const cs = getComputedStyle(document.documentElement);
+    for (const el of document.querySelectorAll('[data-v]')) {
+      const name = el.dataset.v;
+      const val = cs.getPropertyValue(name).trim();
+      el.textContent = name + (val ? ' ' + val.replace(/\s+/g, ' ') : ' — 값 없음');
+    }
+  </script>
+</body>
+</html>
