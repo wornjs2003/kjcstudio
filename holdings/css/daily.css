@@ -10,26 +10,26 @@
 
 /* ── 머리말 ─────────────────────────────── */
 .kh-dl-head {
-  display: flex; align-items: flex-end; gap: 14px;
-  margin: 0 0 20px;
+  display: flex; align-items: flex-end; gap: var(--space-4);
+  margin: 0 0 var(--space-5);
 }
 .kh-dl-title {
   font-size: clamp(22px, 3vw, 27px); font-weight: 700;
   letter-spacing: -0.04em; line-height: 1.2; margin: 0;
 }
 .kh-dl-sub {
-  color: var(--kh-text-secondary); font-size: 13.5px; margin: 5px 0 0;
+  color: var(--kh-text-secondary); font-size: var(--fs-3); margin: var(--space-2) 0 0;
 }
 .kh-dl-chip {
   margin-left: auto; white-space: nowrap;
-  font-size: 12px; font-weight: 600;
-  padding: 5px 12px; border-radius: var(--kh-radius-pill, 99px);
+  font-size: var(--fs-2); font-weight: 600;
+  padding: var(--space-2) var(--space-4); border-radius: var(--kh-radius-pill, var(--radius-pill));
   background: rgb(var(--kh-ok-rgb) / 10%); color: var(--kh-tag-news);
 }
 .kh-dl-chip::before {
   content: ""; display: inline-block; width: 6px; height: 6px;
   border-radius: 50%; background: currentColor;
-  margin-right: 6px; vertical-align: 1px;
+  margin-right: var(--space-2); vertical-align: 1px;
 }
 /* 아직 안 정해진 자리 — 빨간 바탕으로 남긴다 (CLAUDE.md 2026-09-15 지시).
    **지금 이 화면에는 붙은 곳이 없다** — 「발송 예정」 이 2026-09-23 에
@@ -49,40 +49,40 @@
    거기 안에 정보들을 넣어줘야 하지 않을까 · 텔레그램은 왜 묶어논 창 밖으로 나가 있지」 하셨다.
    그래서 **카드가 흰 면 하나**이고, 일정 줄 · 문안 · 영상 줄은 그 안에 바탕 없이 놓인다 */
 .kh-dl-card {
-  background: var(--kh-bg-card); border-radius: var(--kh-radius-lg, 16px);
-  padding: 20px 22px; margin-bottom: 16px;
+  background: var(--kh-bg-card); border-radius: var(--kh-radius-lg, var(--radius-3));
+  padding: var(--space-5) var(--space-6); margin-bottom: var(--space-5);
 }
 .kh-dl-ch {
-  display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
-  margin-bottom: 15px;
+  display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap;
+  margin-bottom: var(--space-5);
 }
-.kh-dl-ch b { font-size: 15.5px; font-weight: 700; letter-spacing: -0.03em; }
-.kh-dl-why { font-size: 12px; color: var(--kh-text-muted); font-weight: 500; }
+.kh-dl-ch b { font-size: var(--fs-4); font-weight: 700; letter-spacing: -0.03em; }
+.kh-dl-why { font-size: var(--fs-2); color: var(--kh-text-muted); font-weight: 500; }
 .kh-dl-src {
-  margin-left: auto; font-size: 11.5px; color: var(--kh-text-dim); font-weight: 500;
+  margin-left: auto; font-size: var(--fs-1); color: var(--kh-text-dim); font-weight: 500;
 }
 
 /* ── ① 오늘 일정 ────────────────────────── */
-.kh-dl-sch { display: flex; flex-direction: column; gap: 9px; }
+.kh-dl-sch { display: flex; flex-direction: column; gap: var(--space-3); }
 .kh-dl-sch-row {
-  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
-  padding: 10px 0;
+  display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap;
+  padding: var(--space-3) 0;
 }
 /* 오늘·진행 중인 것만 눈에 걸리게 — 연한 주황 바탕에 진한 주황 글씨 */
 .kh-dl-sch-row.is-now { background: rgb(var(--kh-warn-rgb) / 10%); }
 .kh-dl-sch-when {
-  font-size: 12px; font-weight: 700; color: var(--kh-text-secondary);
+  font-size: var(--fs-2); font-weight: 700; color: var(--kh-text-secondary);
   width: 74px; flex-shrink: 0;
 }
 .kh-dl-sch-row.is-now .kh-dl-sch-when { color: var(--kh-tag-notice); }
 .kh-dl-sch-kind {
-  font-size: 11px; font-weight: 600; padding: 3px 9px;
-  border-radius: var(--kh-radius-pill, 99px);
+  font-size: var(--fs-1); font-weight: 600; padding: var(--space-1) var(--space-3);
+  border-radius: var(--kh-radius-pill, var(--radius-pill));
   background: var(--kh-bg-card); color: var(--kh-text-secondary); flex-shrink: 0;
 }
-.kh-dl-sch-t { font-weight: 600; font-size: 13.5px; }
+.kh-dl-sch-t { font-weight: 600; font-size: var(--fs-3); }
 .kh-dl-sch-n {
-  font-size: 12px; color: var(--kh-text-muted);
+  font-size: var(--fs-2); color: var(--kh-text-muted);
   margin-left: auto; text-align: right;
 }
 
@@ -94,31 +94,31 @@
 /* 회색 바탕 위의 흰 칸으로 둔다 — 지수 칸과 같은 방식이다 (2026-10-01 · 위 .kh-dl-card 주석) */
 .kh-dl-sec {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-  gap: 10px;
+  gap: var(--space-3);
 }
 .kh-dl-sec-col {
   background: var(--kh-bg-card); border-radius: var(--kh-radius-md);
-  padding: 13px 15px;
+  padding: var(--space-4) var(--space-5);
 }
 .kh-dl-sec-h {
-  font-size: 12px; font-weight: 600; margin-bottom: 9px;
+  font-size: var(--fs-2); font-weight: 600; margin-bottom: var(--space-3);
 }
 .kh-dl-sec-row {
-  display: flex; align-items: center; gap: 8px; padding: 5px 0;
+  display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) 0;
 }
 .kh-dl-sec-m {
-  flex: none; font-size: 10.5px; font-weight: 700; padding: 2px 6px;
-  border-radius: 5px; background: var(--kh-bg-card); color: var(--kh-text-muted);
+  flex: none; font-size: var(--fs-1); font-weight: 700; padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-1); background: var(--kh-bg-card); color: var(--kh-text-muted);
 }
 .kh-dl-sec-n {
-  font-size: 13px; font-weight: 600; min-width: 0;
+  font-size: var(--fs-2); font-weight: 600; min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .kh-dl-sec-p {
-  margin-left: auto; flex: none; font-size: 13px; font-weight: 700;
+  margin-left: auto; flex: none; font-size: var(--fs-2); font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
-.kh-dl-sec-todo { margin-top: 10px; }
+.kh-dl-sec-todo { margin-top: var(--space-3); }
 
 .kh-dl-up { color: var(--kh-up); }
 .kh-dl-down { color: var(--kh-down); }
@@ -127,15 +127,15 @@
 /* ── ③ 오늘 뉴스 ────────────────────────── */
 .kh-dl-news { display: flex; flex-direction: column; }
 .kh-dl-news-row {
-  display: flex; align-items: flex-start; gap: 11px;
-  padding: 11px 0; border-bottom: 1px solid var(--kh-border);
+  display: flex; align-items: flex-start; gap: var(--space-4);
+  padding: var(--space-4) 0; border-bottom: 1px solid var(--kh-border);
   text-decoration: none; color: inherit;
 }
 .kh-dl-news-row:last-child { border-bottom: none; }
 .kh-dl-news-row:hover { background: var(--kh-bg-hover); }
 .kh-dl-topic {
-  font-size: 11px; font-weight: 600; padding: 3px 9px;
-  border-radius: var(--kh-radius-pill, 99px);
+  font-size: var(--fs-1); font-weight: 600; padding: var(--space-1) var(--space-3);
+  border-radius: var(--kh-radius-pill, var(--radius-pill));
   flex-shrink: 0; min-width: 66px; text-align: center;
   background: var(--kh-bg-surface); color: var(--kh-text-secondary);
 }
@@ -143,21 +143,21 @@
    폰에서 오른쪽이 잘려 읽을 수 없었다 (2026-09-16). */
 .kh-dl-news-row > span { min-width: 0; }
 .kh-dl-news-t {
-  font-size: 13.5px; font-weight: 500; line-height: 1.45;
+  font-size: var(--fs-3); font-weight: 500; line-height: 1.45;
   overflow-wrap: anywhere;
 }
-.kh-dl-news-m { font-size: 11.5px; color: var(--kh-text-dim); margin-top: 3px; }
+.kh-dl-news-m { font-size: var(--fs-1); color: var(--kh-text-dim); margin-top: var(--space-1); }
 
 /* ── 아직 연결 안 된 자리 ───────────────── */
 /* 「나중에 정할 것」을 문서에만 적으면 아무도 다시 안 읽는다. 화면에 남긴다. */
 .kh-dl-todo {
-  display: flex; flex-direction: column; gap: 5px;
-  padding: 16px 18px; border-radius: var(--kh-radius-md);
+  display: flex; flex-direction: column; gap: var(--space-2);
+  padding: var(--space-5) var(--space-5); border-radius: var(--kh-radius-md);
   background: var(--kh-up-dim); color: var(--kh-up);
 }
-.kh-dl-todo b { font-size: 13.5px; font-weight: 700; }
-.kh-dl-todo span { font-size: 12.5px; font-weight: 500; line-height: 1.6; }
-.kh-dl-todo.is-wide { margin-bottom: 16px; }
+.kh-dl-todo b { font-size: var(--fs-3); font-weight: 700; }
+.kh-dl-todo span { font-size: var(--fs-2); font-weight: 500; line-height: 1.6; }
+.kh-dl-todo.is-wide { margin-bottom: var(--space-5); }
 
 /* ── 텔레그램 미리보기 ──────────────────── */
 /* 폭은 .kh-app 의 그리드 칸(316px)이 정한다. 여기서 따로 잡지 않는다. */
@@ -201,16 +201,16 @@
 
 /* 보낼 문안 — 텔레그램 흰 카드 안에 바탕 없이 (2026-10-01 · 위 .kh-dl-card 주석) */
 .kh-dl-tg-b {
-  padding: 4px 0 0; font-size: 12.5px; line-height: 1.72;
+  padding: var(--space-2) 0 0; font-size: var(--fs-2); line-height: 1.72;
   white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
 
 /* ── 지난 분석 ──────────────────────────── */
 .kh-dl-sect {
-  font-size: 17px; font-weight: 700; letter-spacing: -0.03em; margin: 26px 0 5px;
+  font-size: var(--fs-4); font-weight: 700; letter-spacing: -0.03em; margin: var(--space-6) 0 var(--space-2);
 }
-.kh-dl-sect-s { font-size: 12.5px; color: var(--kh-text-muted); margin: 0 0 13px; }
+.kh-dl-sect-s { font-size: var(--fs-2); color: var(--kh-text-muted); margin: 0 0 var(--space-4); }
 
 /* ══════════════════════════════════════════════════════════════════════
    폰 (2026-09-16 지시 — 다시 만듦)
@@ -236,7 +236,7 @@
   .kh-daily .kh-side.kh-dl-side {
     border-top: 0;
     border-bottom: 1px solid var(--kh-border);
-    padding: 14px 16px;
+    padding: var(--space-4) var(--space-5);
   }
 
   /* 탭이 페이지를 가로로 넓히고 있었다.
@@ -245,20 +245,20 @@
      그 바람에 본문도 문안도 오른쪽이 잘렸다. 문안 칸만 고쳐도 안 되던 이유다.
      home.css 는 네 화면이 함께 쓰므로 여기서만 스크롤로 바꾼다 (2026-09-16). */
   .kh-daily .kh-cat {
-    overflow-x: auto; gap: 20px;
+    overflow-x: auto; gap: var(--space-5);
     scrollbar-width: none; -ms-overflow-style: none;
   }
   .kh-daily .kh-cat::-webkit-scrollbar { display: none; }
 
   /* 머리말 — 발송 상태가 제목 옆에 끼면 둘 다 좁아진다. 아래로 내린다 */
-  .kh-dl-head { flex-wrap: wrap; gap: 9px; margin-bottom: 15px; }
+  .kh-dl-head { flex-wrap: wrap; gap: var(--space-3); margin-bottom: var(--space-5); }
   .kh-dl-chip { margin-left: 0; }
 
-  .kh-dl-card { padding: 16px 15px; margin-bottom: 12px; }
+  .kh-dl-card { padding: var(--space-5) var(--space-5); margin-bottom: var(--space-4); }
 
   /* 카드 제목 줄 — 셋이 한 줄에 들어가지 않는다.
      「무엇을 보는 칸인지」 와 「어디서 온 값인지」 를 다음 줄로 내린다 */
-  .kh-dl-ch { gap: 6px; margin-bottom: 12px; }
+  .kh-dl-ch { gap: var(--space-2); margin-bottom: var(--space-4); }
   .kh-dl-ch b { width: 100%; }
   .kh-dl-why { order: 2; }
   /* market-calendar.json 처럼 긴 이름이 잘려 「mark…」 로만 보였다.
@@ -266,7 +266,7 @@
   .kh-dl-src { display: none; }
 
   /* 일정 — when 이 74px 로 박혀 있어 옆이 밀렸다. 폭을 풀고 위아래로 쌓는다 */
-  .kh-dl-sch-row { flex-wrap: wrap; gap: 7px 9px; padding: 9px 0; }
+  .kh-dl-sch-row { flex-wrap: wrap; gap: var(--space-3) var(--space-3); padding: var(--space-3) 0; }
   .kh-dl-sch-when { width: auto; }
   .kh-dl-sch-t { width: 100%; order: 3; }
   .kh-dl-sch-n { width: 100%; order: 4; margin-left: 0; text-align: left; }
@@ -275,16 +275,16 @@
      폰에서는 두 칸으로 고정하고 여백을 줄인다 */
 
   /* 뉴스 — 주제 칩이 66px 을 차지해 제목이 두세 글자씩 끊겼다. 칩을 위로 */
-  .kh-dl-news-row { flex-direction: column; gap: 6px; padding: 12px 0; }
+  .kh-dl-news-row { flex-direction: column; gap: var(--space-2); padding: var(--space-4) 0; }
   .kh-dl-topic { min-width: 0; align-self: flex-start; }
 
-  .kh-dl-todo { padding: 14px 15px; }
-  .kh-dl-sect { margin: 20px 0 4px; font-size: 16px; }
+  .kh-dl-todo { padding: var(--space-4) var(--space-5); }
+  .kh-dl-sect { margin: var(--space-5) 0 var(--space-2); font-size: var(--fs-4); }
 }
 
 /* 아주 좁은 폰 (360px 이하) — 지수 두 칸도 빠듯해진다 */
 @media (max-width: 380px) {
-  .kh-dl-tg-b { font-size: 12px; }
+  .kh-dl-tg-b { font-size: var(--fs-2); }
 }
 
 /* ══ 뉴스를 주제별로 나눈다 (2026-09-21 지시) ═══════════════
@@ -293,17 +293,17 @@
 
    80줄을 한 줄로 늘어놓던 것을 칸으로 나눈다. 칸마다 세 줄만 펼치고
    나머지는 접어 둔다 — 한 번에 그리는 줄이 80 → 20쯤이 된다. */
-.kh-dl-topic-box { padding: 10px 0; border-bottom: 1px solid var(--kh-border); }
+.kh-dl-topic-box { padding: var(--space-3) 0; border-bottom: 1px solid var(--kh-border); }
 .kh-dl-topic-box:last-child { border-bottom: 0; }
 .kh-dl-topic-h {
-  display: flex; align-items: center; gap: 8px; padding-bottom: 6px;
+  display: flex; align-items: center; gap: var(--space-3); padding-bottom: var(--space-2);
 }
-.kh-dl-topic-h i { font-style: normal; font-size: 0.72rem; color: var(--kh-text-muted); }
+.kh-dl-topic-h i { font-style: normal; font-size: var(--fs-1); color: var(--kh-text-muted); }
 
 /* 접어 둔 나머지 */
 .kh-dl-more summary {
-  cursor: pointer; font-size: 0.75rem; color: var(--kh-text-secondary);
-  padding: 6px 0 2px;
+  cursor: pointer; font-size: var(--fs-2); color: var(--kh-text-secondary);
+  padding: var(--space-2) 0 var(--space-1);
 }
 .kh-dl-more[open] summary { color: var(--kh-text-primary); }
 
@@ -311,45 +311,45 @@
 /* 상승색(빨강)을 쓴다 — theme.css 에 `--kh-danger` 는 없다(2026-09-21 확인).
    「연한 바탕에 진한 글씨」 룰대로 `-dim` 바탕에 진한 글씨를 얹는다. */
 .kh-dl-hot {
-  font-style: normal; font-size: 0.68rem; font-weight: 700;
+  font-style: normal; font-size: var(--fs-1); font-weight: 700;
   background: var(--kh-up-dim); color: var(--kh-up);
-  border-radius: 5px; padding: 1px 5px; margin-right: 5px;
+  border-radius: var(--radius-1); padding: 1px var(--space-2); margin-right: var(--space-2);
 }
 
 /* ══ 중요 알림 규칙 — 여기서 고친다 (2026-09-21 지시) ═══════ */
 /* 알림 규칙 갈래 머리 — 즉시알림 · 모아서 (2026-11-09) */
-.kh-dl-al-g { font-size: 0.78rem; margin: 10px 0 4px; color: var(--kh-text-primary); }
+.kh-dl-al-g { font-size: var(--fs-2); margin: var(--space-3) 0 var(--space-2); color: var(--kh-text-primary); }
 .kh-dl-al-g:first-child { margin-top: 0; }
-.kh-dl-al-g span { color: var(--kh-text-muted); font-size: 0.72rem; }
-.kh-dl-al-rule { padding: 9px 0; border-bottom: 1px solid var(--kh-border); }
+.kh-dl-al-g span { color: var(--kh-text-muted); font-size: var(--fs-1); }
+.kh-dl-al-rule { padding: var(--space-3) 0; border-bottom: 1px solid var(--kh-border); }
 .kh-dl-al-rule:last-child { border-bottom: 0; }
 .kh-dl-al-rule.is-off { opacity: 0.45; }
 .kh-dl-al-h {
-  display: flex; align-items: center; gap: 8px;
-  font-size: 0.82rem; font-weight: 600; padding-bottom: 7px;
+  display: flex; align-items: center; gap: var(--space-3);
+  font-size: var(--fs-2); font-weight: 600; padding-bottom: var(--space-3);
 }
-.kh-dl-al-h label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
-.kh-dl-al-h i { font-style: normal; font-size: 0.72rem; color: var(--kh-text-muted); }
-.kh-dl-al-words { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.kh-dl-al-h label { display: flex; align-items: center; gap: var(--space-2); cursor: pointer; }
+.kh-dl-al-h i { font-style: normal; font-size: var(--fs-1); color: var(--kh-text-muted); }
+.kh-dl-al-words { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .kh-dl-al-w {
-  display: inline-flex; align-items: center; gap: 4px;
-  background: var(--kh-bg-surface); border-radius: 6px;
-  padding: 3px 4px 3px 8px; font-size: 0.75rem;
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  background: var(--kh-bg-surface); border-radius: var(--radius-1);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3); font-size: var(--fs-2);
 }
 .kh-dl-al-w button {
-  border: 0; background: none; cursor: pointer; padding: 0 3px;
-  color: var(--kh-text-muted); font-size: 0.85rem; line-height: 1;
+  border: 0; background: var(--btn-text-bg); cursor: pointer; padding: 0 var(--space-1);
+  color: var(--btn-text-ink); font-size: var(--fs-3); line-height: 1;
 }
 .kh-dl-al-w button:hover { color: var(--kh-up); }
 .kh-dl-al-add {
-  border: 1px dashed var(--kh-border-strong); border-radius: 6px;
-  padding: 3px 8px; font-size: 0.75rem; min-width: 128px;
+  border: 1px dashed var(--kh-border-strong); border-radius: var(--radius-1);
+  padding: var(--space-1) var(--space-3); font-size: var(--fs-2); min-width: 128px;
   background: none; color: var(--kh-text-primary);
 }
-.kh-dl-al-note { font-size: 0.72rem; color: var(--kh-text-muted); padding-top: 9px; }
+.kh-dl-al-note { font-size: var(--fs-1); color: var(--kh-text-muted); padding-top: var(--space-3); }
 .kh-dl-al-note code {
-  background: var(--kh-bg-surface); border-radius: 4px; padding: 1px 5px;
-  font-size: 0.72rem;
+  background: var(--kh-bg-surface); border-radius: var(--radius-1); padding: 1px var(--space-2);
+  font-size: var(--fs-1);
 }
 
 /* 가운데 두 칸 — 왼쪽 「데일리분석」 · 오른쪽 「오늘 일정 · 오늘 뉴스 · 중요 알림」 이름 탭 (2026-11-03 재권님 「세로로 길게 있으면
@@ -357,15 +357,15 @@
    전에는 아래 줄에 일정 · 알림(왼쪽 340px) + 뉴스(오른쪽)였다 — 그 줄(.kh-dl-row · .kh-dl-col)은 없어졌다.
    좁으면 한 열로 — 위 「데일리분석」 · 아래 이름 탭 칸 */
 .kh-dl-pair {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-5);
   align-items: stretch;
 }
-.kh-dl-pair > .kh-dl-card { margin-bottom: 16px; min-width: 0; }
+.kh-dl-pair > .kh-dl-card { margin-bottom: var(--space-5); min-width: 0; }
 /* 이름 탭 칸 — 칸 안의 머리줄(무엇 · 출처)은 고른 탭마다 내용 위에 둔다 */
-.kh-dl-info-card .kh-dl-ch { display: flex; align-items: center; gap: 14px; }
-.kh-dl-pane-h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 0 0 10px; }
+.kh-dl-info-card .kh-dl-ch { display: flex; align-items: center; gap: var(--space-4); }
+.kh-dl-pane-h { display: flex; align-items: baseline; gap: var(--space-3); flex-wrap: wrap; padding: 0 0 var(--space-3); }
 .kh-dl-pane-h .kh-dl-src { margin-left: auto; }
-.kh-dl-info-card .kh-dl-al-words { gap: 6px; }
+.kh-dl-info-card .kh-dl-al-words { gap: var(--space-2); }
 @media (max-width: 1100px) {
   .kh-dl-pair { grid-template-columns: minmax(0, 1fr); }
 }
@@ -402,11 +402,11 @@
 .kh-dl-wrap {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
-  gap: 14px;
+  gap: var(--space-4);
   align-items: start;
   /* 아래 44px 은 흐려지는 띠(46px)에 글이 묻히지 않게, 좌우 26px 은
      머리의 안쪽 여백과 줄을 맞춘다 (뼈대 기준값). */
-  padding: 0 26px 44px;
+  padding: 0 var(--space-6) 44px;
 }
 .kh-dl-main { min-width: 0; }
 /* 텔레그램 기둥 — 선을 긋지 않는다. 안의 흰 카드(.kh-dl-card)가 면을 나눈다 (2026-10-01) */
@@ -426,7 +426,7 @@
     order: -1;                 /* 본문보다 위 */
     border-left: 0; padding-left: 0;
     /* 위로 올라갔으니 가르는 선도 아래쪽이다 */
-    border-bottom: 1px solid var(--kh-border); padding-bottom: 14px;
+    border-bottom: 1px solid var(--kh-border); padding-bottom: var(--space-4);
   }
 }
 
@@ -435,68 +435,68 @@
 .kh-dl-video { display: flex; flex-direction: column; }
 /* 장분석 줄 — 누르면 그 자리에서 펼쳐진다(details). 줄 모양은 영상 줄과 같고 본문은 보낸 글 그대로(줄 바꿈 유지) */
 .kh-dl-video-row.kh-dl-us { display: block; padding: 0; }   /* 아래 .kh-dl-video-row 의 padding 10px 을 이긴다 — 안 그러면 줄이 20px 더 커진다(2026-10-07 check-layout 실측 43 → 63) */
-.kh-dl-us > summary { display: flex; align-items: center; gap: 10px; padding: 10px 2px; cursor: pointer; list-style: none; }
+.kh-dl-us > summary { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-1); cursor: pointer; list-style: none; }
 .kh-dl-us > summary::-webkit-details-marker { display: none; }
-.kh-dl-us-body { padding: 0 2px 12px; }
-.kh-dl-us-text { margin: 0; white-space: pre-wrap; word-break: break-word; font: inherit; font-size: 0.84rem; line-height: 1.65; color: var(--kh-text-secondary); }
+.kh-dl-us-body { padding: 0 var(--space-1) var(--space-4); }
+.kh-dl-us-text { margin: 0; white-space: pre-wrap; word-break: break-word; font: inherit; font-size: var(--fs-3); line-height: 1.65; color: var(--kh-text-secondary); }
 .kh-dl-us-text a { color: var(--kh-accent); }
 .kh-dl-video-row {
-  display: flex; align-items: center; gap: 10px; padding: 10px 2px;
+  display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-1);
   border-bottom: 1px solid var(--kh-border); text-decoration: none; color: inherit;
 }
 .kh-dl-video-row:hover { background: var(--kh-bg-hover); }
 .kh-dl-video-k {
-  font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: var(--kh-radius-pill, 99px);
+  font-size: var(--fs-1); font-weight: 600; padding: var(--space-1) var(--space-3); border-radius: var(--kh-radius-pill, var(--radius-pill));
   min-width: 66px; text-align: center; flex-shrink: 0;
   background: var(--kh-accent-dim); color: var(--kh-accent);
 }
-.kh-dl-video-t { flex: 1; min-width: 0; font-size: 0.88rem; font-weight: 600; color: var(--kh-text-primary); }
-.kh-dl-video-m { font-size: 0.75rem; color: var(--kh-text-muted); flex-shrink: 0; }
-.kh-dl-video-e { font-size: 0.8rem; color: var(--kh-text-muted); padding: 6px 2px; }
+.kh-dl-video-t { flex: 1; min-width: 0; font-size: var(--fs-3); font-weight: 600; color: var(--kh-text-primary); }
+.kh-dl-video-m { font-size: var(--fs-2); color: var(--kh-text-muted); flex-shrink: 0; }
+.kh-dl-video-e { font-size: var(--fs-2); color: var(--kh-text-muted); padding: var(--space-2) var(--space-1); }
 
 /* ── 「데일리분석」 칸 — 탭 · 텔레그램 글 · 세부 (2026-10-26 재권님 「응 그렇게 해」) ──
    두 탭은 같은 높이 칸에 갈아 끼운다 — 「보는 것을 바꿔도 자리는 그대로다」. 높이는 시안 그림(줄 열넷)에 맞춘 값 */
-.kh-dl-video-card .kh-dl-ch { display: flex; align-items: center; gap: 14px; }
+.kh-dl-video-card .kh-dl-ch { display: flex; align-items: center; gap: var(--space-4); }
 .kh-dl-video-card .kh-dl-ch .kh-dl-src { margin-left: auto; }
-.kh-dl-tabs { display: inline-flex; gap: 4px; background: var(--kh-bg-surface); border-radius: 8px; padding: 2px; }
-.kh-dl-tabs button { background: none; border: 0; font: inherit; font-size: 0.8rem; padding: 3px 10px; border-radius: 6px; color: var(--kh-text-muted); cursor: pointer; }
-.kh-dl-tabs button.is-on { background: var(--kh-bg-card); color: var(--kh-text-primary); font-weight: 700; }
+.kh-dl-tabs { display: inline-flex; gap: var(--space-2); background: var(--kh-bg-surface); border-radius: var(--radius-2); padding: var(--space-1); }
+.kh-dl-tabs button { background: var(--btn-text-bg); border: 0; font: inherit; font-size: var(--fs-2); padding: var(--space-1) var(--space-3); border-radius: var(--radius-1); color: var(--btn-text-ink); cursor: pointer; }
+.kh-dl-tabs button.is-on { background: var(--btn-on-bg); color: var(--btn-on-ink); font-weight: 700; }
 /* 텔레그램 칸 머리 — 국내 · 미국 탭과 보냄 표시가 줄을 넘기지 않게 (2026-11-07) */
 .kh-side-head [data-dl-send-tabs], .kh-side-head .kh-side-toggle { white-space: nowrap; }
 .kh-side-head [data-dl-send-tabs] { padding: 0; }
-.kh-side-head [data-dl-send-tabs] button { padding: 1px 8px; }   /* 머리줄 높이 24px 그대로 — 기본 탭이면 29 */
+.kh-side-head [data-dl-send-tabs] button { padding: 1px var(--space-3); }   /* 머리줄 높이 24px 그대로 — 기본 탭이면 29 */
 .kh-dl-tabbody { height: 540px; overflow: auto; }
 /* 전용 화면(daily.html)에는 모달의 `.kh-modal [hidden]` 규칙이 없다 — 위 `.kh-dl-video { display: flex }` 가 hidden 을 이겨 두 탭이 함께 보였다(2026-10-26 좁은 폭 실측) */
 .kh-dl-tabbody > [hidden] { display: none; }
 .kh-dl-tg-row { cursor: pointer; }
-.kh-dl-tg-row.is-pick { background: var(--kh-accent-dim); border-radius: 8px; }
+.kh-dl-tg-row.is-pick { background: var(--kh-accent-dim); border-radius: var(--radius-2); }
 .kh-dl-tg-row .kh-dl-video-t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
-.kh-dl-tg-at { width: 42px; flex-shrink: 0; font-size: 0.78rem; color: var(--kh-text-muted); font-variant-numeric: tabular-nums; }
-.kh-dl-tg-st { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: var(--kh-radius-pill, 99px); flex-shrink: 0; }
+.kh-dl-tg-at { width: 42px; flex-shrink: 0; font-size: var(--fs-2); color: var(--kh-text-muted); font-variant-numeric: tabular-nums; }
+.kh-dl-tg-st { font-size: var(--fs-1); font-weight: 700; padding: var(--space-1) var(--space-3); border-radius: var(--kh-radius-pill, var(--radius-pill)); flex-shrink: 0; }
 .kh-dl-tg-st.is-sent { background: var(--kh-accent-dim); color: var(--kh-accent); }
 .kh-dl-tg-st.is-off  { background: var(--kh-bg-surface); color: var(--kh-text-muted); }
 .kh-dl-tg-st.is-fail { background: var(--kh-down-dim); color: var(--kh-down); }
 /* 세부 — 모달 왼쪽 창(.kh-dl-tgd-side) · 그 줄 아래 펼침(.kh-dl-tgd-inline) 같은 안쪽 모양 */
 .kh-dl-tgd-side {
   position: absolute; left: 26px; bottom: 26px; width: 560px; overflow: auto; box-sizing: border-box;
-  background: var(--kh-bg-card); border-radius: var(--kh-radius-lg, 14px); padding: 22px 24px; z-index: 3;
+  background: var(--kh-bg-card); border-radius: var(--kh-radius-lg, var(--radius-3)); padding: var(--space-6) var(--space-6); z-index: 3;
 }
 .kh-dl-tgd-side.is-over { left: 0; border-radius: 0; box-shadow: var(--kh-shadow-lg); }
-.kh-dl-tgd-inline { padding: 12px 4px 16px; border-bottom: 1px solid var(--kh-border); }
-.kh-dl-tgd-h { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
-.kh-dl-tgd-at { font-size: 0.8rem; color: var(--kh-text-muted); }
-.kh-dl-tgd-x { margin-left: auto; background: none; border: 0; font-size: 1.1rem; color: var(--kh-text-muted); cursor: pointer; }
-.kh-dl-tgd-why { font-size: 0.78rem; color: var(--kh-text-muted); margin-bottom: 10px; }
-.kh-dl-tgd-l { font-size: 0.78rem; color: var(--kh-text-muted); margin: 0 0 6px; }
-.kh-dl-tgd-text { margin: 0 0 18px; white-space: pre-wrap; word-break: break-word; font: inherit; font-size: 0.9rem; line-height: 1.7;
-  background: var(--kh-bg-surface); border-radius: 10px; padding: 14px 16px; color: var(--kh-text-primary); }
-.kh-dl-tgd-stock { display: flex; align-items: center; gap: 10px; padding: 10px 2px; border-top: 1px solid var(--kh-border);
+.kh-dl-tgd-inline { padding: var(--space-4) var(--space-2) var(--space-5); border-bottom: 1px solid var(--kh-border); }
+.kh-dl-tgd-h { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
+.kh-dl-tgd-at { font-size: var(--fs-2); color: var(--kh-text-muted); }
+.kh-dl-tgd-x { margin-left: auto; background: none; border: 0; font-size: var(--fs-4); color: var(--kh-text-muted); cursor: pointer; }
+.kh-dl-tgd-why { font-size: var(--fs-2); color: var(--kh-text-muted); margin-bottom: var(--space-3); }
+.kh-dl-tgd-l { font-size: var(--fs-2); color: var(--kh-text-muted); margin: 0 0 var(--space-2); }
+.kh-dl-tgd-text { margin: 0 0 var(--space-5); white-space: pre-wrap; word-break: break-word; font: inherit; font-size: var(--fs-3); line-height: 1.7;
+  background: var(--kh-bg-surface); border-radius: var(--radius-2); padding: var(--space-4) var(--space-5); color: var(--kh-text-primary); }
+.kh-dl-tgd-stock { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-1); border-top: 1px solid var(--kh-border);
   border-bottom: 1px solid var(--kh-border); text-decoration: none; color: var(--kh-text-primary); }
-.kh-dl-tgd-stock span { font-size: 0.8rem; color: var(--kh-text-muted); }
+.kh-dl-tgd-stock span { font-size: var(--fs-2); color: var(--kh-text-muted); }
 .kh-dl-tgd-go { margin-left: auto; color: var(--kh-accent) !important; }
 
 /* 창 머리 바로 아래 줄 — 주요 지수 띠 (2026-10-01 · 전 「1」 탭 자리). 머리와 같은 흰 면에 아래 구분선 */
-.kh-dl-ixrow { flex: 0 0 auto; background: var(--kh-bg-card); box-shadow: 0 1px 0 var(--kh-border); padding: 4px 16px; }
+.kh-dl-ixrow { flex: 0 0 auto; background: var(--kh-bg-card); box-shadow: 0 1px 0 var(--kh-border); padding: var(--space-2) var(--space-5); }
 
 /* ── 모달에서는 한 화면 안에 — 바깥 스크롤 없이 칸마다 안에서 굴린다 (2026-10-27 재권님 「창 밑으로 내려간 것들 창 안에
    보여지도록 해줘」 · 「응」) ──
