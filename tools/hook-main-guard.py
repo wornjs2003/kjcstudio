@@ -499,7 +499,7 @@ AWAY_SERVER = ("/holdings/server/", "/launchd/")
 
 
 def _my_seat():
-    """(세션 이름, 자리 폴더) — 루트 표에 자리가 따로 적힌 세션만(개발 폴더 세션은 대상 밖) · 못 읽으면 ("", "")."""
+    """(세션 이름, 자리 폴더) — 루트 표에 창 폴더가 자리와 따로 적힌 세션만 · 그 밖은 자리 빈 글(대상 밖) · 못 읽으면 ("", "")."""
     try:
         here = os.path.dirname(os.path.abspath(__file__))
         spec = importlib.util.spec_from_file_location("board_card_g", os.path.join(here, "board-card.py"))
@@ -509,8 +509,9 @@ def _my_seat():
         sa = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(sa)
         name = bc.session_name() or ""
-        seat = (sa.places().get(name) or ("", ""))[0]
-        return name, seat
+        seat, win = sa.places().get(name) or ("", "")
+        # 창 폴더가 따로 적힌 세션만 대상 — 창 = 자리인 세션(창구 · 개발 폴더 세션)은 업무상 다른 폴더에서 git 을 씀(창구 main 짝 · 문안 개념정의-창폴더-자리.md 3절)
+        return (name, seat) if win and win != seat else (name, "")
     except Exception:          # 못 읽으면 이 갈래는 안 막음(자리 지킴의 다른 갈래는 그대로)
         return "", ""
 
