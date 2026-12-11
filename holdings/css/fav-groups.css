@@ -6,21 +6,21 @@
 
 .kh-fg {
   position: fixed; z-index: 250;   /* 순위표 위 · 모달(200)에서 열려도 그 위 */
-  width: 220px; max-width: calc(100vw - 16px); padding: 12px;
-  border-radius: 12px; background: var(--kh-bg-card); box-shadow: var(--kh-shadow-lg);
-  font-size: 0.82rem; color: var(--kh-text-primary);
+  width: 220px; max-width: calc(100vw - 16px); padding: var(--space-4);
+  border-radius: var(--radius-3); background: var(--kh-bg-card); box-shadow: var(--kh-shadow-lg);
+  font-size: var(--fs-2); color: var(--kh-text-primary);
 }
-.kh-fg-hd { display: block; margin-bottom: 6px; font-size: 0.85rem; }
+.kh-fg-hd { display: block; margin-bottom: var(--space-2); font-size: var(--fs-3); }
 .kh-fg-list { max-height: 220px; overflow-y: auto; }
-.kh-fg-row { display: flex; align-items: center; gap: 8px; padding: 5px 2px; cursor: pointer; }
-.kh-fg-none { padding: 4px 2px; color: var(--kh-text-secondary); }
-.kh-fg-hint { margin: 4px 2px 8px; font-size: 0.75rem; color: var(--kh-text-secondary); }
-.kh-fg-add { display: flex; gap: 6px; }
+.kh-fg-row { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-1); cursor: pointer; }
+.kh-fg-none { padding: var(--space-2) var(--space-1); color: var(--kh-text-secondary); }
+.kh-fg-hint { margin: var(--space-2) var(--space-1) var(--space-3); font-size: var(--fs-2); color: var(--kh-text-secondary); }
+.kh-fg-add { display: flex; gap: var(--space-2); }
 .kh-fg-add input {
-  flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--kh-border); border-radius: 8px;
+  flex: 1; min-width: 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--kh-border); border-radius: var(--radius-2);
   font: inherit; color: var(--kh-text-primary); background: var(--kh-bg-card);
 }
 .kh-fg-add button {
-  border: 0; border-radius: 8px; padding: 0 10px; font: inherit; font-weight: 700; cursor: pointer;
-  background: var(--kh-accent); color: var(--kh-text-on-fill);
+  border: 0; border-radius: var(--radius-2); padding: 0 var(--space-3); font: inherit; font-weight: 700; cursor: pointer;
+  background: var(--btn-main-bg); color: var(--btn-main-ink);
 }
