@@ -16,7 +16,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 26px;
+  padding: var(--space-6);
   animation: kh-veil-in 0.14s ease-out;
 }
 
@@ -197,53 +197,53 @@
 }
 
 /* ① 이름 줄 */
-.kh-mh-top { display: flex; align-items: center; gap: 9px; padding: 15px 26px 0; }
+.kh-mh-top { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-5) var(--space-6) 0; }
 .kh-mh-ic {
   width: 30px; height: 30px; flex: 0 0 30px; border-radius: 50%;
   background: var(--kh-accent-dim); color: var(--kh-accent);
-  display: grid; place-items: center; font-size: 0.86rem; font-weight: 700;
+  display: grid; place-items: center; font-size: var(--fs-3); font-weight: 700;
 }
-.kh-mh-name { font-size: 1.18rem; font-weight: 700; letter-spacing: -0.03em; }
-.kh-mh-sub { font-size: 0.86rem; color: var(--kh-text-muted); }
+.kh-mh-name { font-size: var(--fs-4); font-weight: 700; letter-spacing: -0.03em; }
+.kh-mh-sub { font-size: var(--fs-3); color: var(--kh-text-muted); }
 .kh-mh-caret { color: var(--kh-text-dim); }
-.kh-mh-act { margin-left: auto; display: flex; align-items: center; gap: 7px; }
+.kh-mh-act { margin-left: auto; display: flex; align-items: center; gap: var(--space-3); }
 /* .kh-mh-btn 은 2026-09-22 에 지웠다 — 머리 오른쪽 단추(actions)를
    없애면서 쓰는 곳이 하나도 안 남았다. 닫기(.kh-mh-x)는 아래에 있다. */
 .kh-mh-x {
   border: 0; background: none; font-family: inherit;
-  font-size: 1rem; color: var(--kh-text-muted); padding: 4px 8px; cursor: pointer;
+  font-size: var(--fs-4); color: var(--kh-text-muted); padding: var(--space-2) var(--space-3); cursor: pointer;
 }
 .kh-mh-x:hover { color: var(--kh-text-primary); }
 
 /* ② 주요 정보 — 왼쪽은 「무엇인가」, 오른쪽은 「얼마인가」.
    둘 다 없는 모달은 이 줄이 아예 안 그려진다 (modal-head.js 가 뺀다). */
-.kh-mh-main { display: flex; align-items: flex-start; gap: 34px; padding: 12px 26px 15px; }
+.kh-mh-main { display: flex; align-items: flex-start; gap: var(--space-7); padding: var(--space-4) var(--space-6) var(--space-5); }
 .kh-mh-big { font-size: 1.85rem; font-weight: 500; letter-spacing: -0.03em; }
-.kh-mh-big-s { margin-top: 3px; font-size: 0.84rem; font-weight: 600; }
-.kh-mh-big-w { margin-top: 5px; font-size: 0.78rem; color: var(--kh-text-muted); }
+.kh-mh-big-s { margin-top: var(--space-1); font-size: var(--fs-3); font-weight: 600; }
+.kh-mh-big-w { margin-top: var(--space-2); font-size: var(--fs-2); color: var(--kh-text-muted); }
 .kh-mh-stats {
   margin-left: auto;
-  display: grid; grid-template-columns: repeat(3, auto); gap: 4px 26px;
+  display: grid; grid-template-columns: repeat(3, auto); gap: var(--space-2) var(--space-6);
 }
 /* 좁은 모달은 두 열이다 — 850px 에서 세 열이면 눌려 줄바꿈된다 (재서 확인) */
-.kh-mh-stats.is-2 { grid-template-columns: repeat(2, auto); gap: 4px 30px; }
+.kh-mh-stats.is-2 { grid-template-columns: repeat(2, auto); gap: var(--space-2) var(--space-7); }
 .kh-mh-stats.is-2 .kh-mh-st > span { min-width: 78px; }
-.kh-mh-st { display: flex; align-items: baseline; gap: 9px; font-size: 0.8rem; }
+.kh-mh-st { display: flex; align-items: baseline; gap: var(--space-3); font-size: var(--fs-2); }
 .kh-mh-st > span { color: var(--kh-text-muted); min-width: 68px; }
 .kh-mh-st b {
-  margin-left: auto; font-weight: 500; font-size: 0.86rem;
+  margin-left: auto; font-weight: 500; font-size: var(--fs-3);
   font-variant-numeric: tabular-nums;
 }
 
 /* ③ 탭 줄 */
 .kh-mh-tabs {
-  display: flex; align-items: center; gap: 4px;
-  padding: 0 26px; border-top: 1px solid var(--kh-border);
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: 0 var(--space-6); border-top: 1px solid var(--kh-border);
 }
 .kh-mh-tab {
-  border: 0; background: none; font-family: inherit;
-  padding: 11px 14px 10px; font-size: 0.88rem; font-weight: 500;
-  color: var(--kh-text-muted); cursor: pointer;
+  border: 0; background: var(--btn-text-bg); font-family: inherit;
+  padding: var(--space-4) var(--space-4) var(--space-3); font-size: var(--fs-3); font-weight: 500;
+  color: var(--btn-text-ink); cursor: pointer;
   border-bottom: 2px solid transparent;
 }
 .kh-mh-tab:hover { color: var(--kh-text-secondary); }
@@ -251,7 +251,7 @@
   color: var(--kh-text-primary); font-weight: 700;
   border-bottom-color: var(--kh-text-primary);
 }
-.kh-mh-tabs-r { margin-left: auto; font-size: 0.78rem; color: var(--kh-text-muted); }
+.kh-mh-tabs-r { margin-left: auto; font-size: var(--fs-2); color: var(--kh-text-muted); }
 
 /* ⑤ 아래가 자연스럽게 잘리도록 (2026-09-22 지시 —
    "모달 하위에 약간 여유를 줘서 자연스럽게 잘리게").
@@ -270,7 +270,7 @@
   position: sticky;
   top: 0;
   z-index: 5;
-  margin: 0 -34px;
+  margin: 0 calc(-1 * var(--space-7));
   border-radius: var(--kh-radius-xl) var(--kh-radius-xl) 0 0;
   box-shadow: 0 1px 0 var(--kh-border);
 }
@@ -324,9 +324,9 @@
 .kh-modal .kh-main {
   max-width: none;
   margin: 0;
-  padding: 0 34px 22px;   /* 34 = 손잡이 5 + 22 + 틈 7 */
+  padding: 0 var(--space-7) var(--space-6);   /* 34 = 손잡이 5 + 22 + 틈 7 */
   display: grid;
-  gap: 14px;
+  gap: var(--space-4);
   /* **`min-height` 가 아니라 `height` 다** (2026-09-22). `min-height: 100%`
      면 격자가 내용에 끌려 늘어나고, 그러면 `minmax(0, 1fr)` 줄도 내용 높이를
      따라간다 — 오른쪽 서랍을 펼치자 차트칸이 646 → **1053px** 이 됐다.
@@ -430,15 +430,15 @@
   height: 92px;
   border: 0;
   border-radius: var(--kh-radius-md);
-  background: var(--kh-bg-card);
-  color: var(--kh-text-dim);
+  background: var(--btn-sub-bg);
+  color: var(--btn-sub-ink);
   cursor: pointer;
   font-family: inherit;
   display: flex;
   align-items: center;
   justify-content: center;
   box-shadow: var(--kh-shadow-md);
-  transition: color 0.14s, background 0.14s;
+  transition: color var(--motion-short), background var(--motion-short);
 }
 .kh-drawer-tab.is-left  { left: 5px; }
 .kh-drawer-tab.is-right { right: 5px; }
@@ -446,15 +446,15 @@
 
 /* 화살표만 둔다 — 접혀 있으면 밖을, 펼쳐져 있으면 안을 가리킨다.
    누르면 어느 쪽으로 움직이는지가 그대로 보인다. */
-.kh-drawer-arrow::before { font-size: 0.68rem; }
+.kh-drawer-arrow::before { font-size: var(--fs-1); }
 .kh-drawer-tab.is-left  .kh-drawer-arrow::before { content: '◀'; }
 .kh-drawer-tab.is-right .kh-drawer-arrow::before { content: '▶'; }
 .kh-drawer-tab.is-left.is-open  .kh-drawer-arrow::before { content: '▶'; }
 .kh-drawer-tab.is-right.is-open .kh-drawer-arrow::before { content: '◀'; }
 
 .kh-drawer-tab.is-open {
-  background: var(--kh-accent);
-  color: var(--kh-text-on-fill);
+  background: var(--btn-on-bg);
+  color: var(--btn-on-ink);
 }
 
 /* 차트 칸은 남은 높이를 다 쓴다.
@@ -477,7 +477,7 @@
 .kh-modal [data-p="flow"] { min-height: 210px; }
 
 /* 머리 오른쪽 — 닫기. 「전체 화면 ↗」 은 2026-09-22 에 뺐다 */
-.kh-head-act { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.kh-head-act { margin-left: auto; display: flex; align-items: center; gap: var(--space-3); }
 .kh-modal-x {
   border: 0;
   background: var(--kh-bg-active);
@@ -485,15 +485,15 @@
   width: 30px; height: 30px;
   border-radius: var(--kh-radius-sm);
   cursor: pointer;
-  font-size: 0.95rem; line-height: 1;
+  font-size: var(--fs-4); line-height: 1;
   font-family: inherit;
 }
 .kh-modal-x:hover { background: var(--kh-border-strong); }
 
 /* 머리 왼쪽 종목 이름 옆 — 종목 검색 (2026-10-14 지시 · home.js 의 addModalSearch).
    부품은 갈래 줄 검색(home.css 의 .kh-cat-search)을 그대로 쓰고, 갈래 줄용 바깥 자리만 모달 안에서 푼다 —
-   오른쪽으로 미는 margin-left:auto · 밑줄 맞춤 아래 6px. 칸 높이 28 은 닫기 30 안에 들어 머리 줄이 안 큰다 */
-.kh-modal .kh-head-top .kh-cat-search { margin-left: 4px; padding-bottom: 0; }
+   오른쪽으로 미는 margin-left:auto · 밑줄 맞춤 아래 var(--space-2). 칸 높이 28 은 닫기 30 안에 들어 머리 줄이 안 큰다 */
+.kh-modal .kh-head-top .kh-cat-search { margin-left: var(--space-2); padding-bottom: 0; }
 
 /* 좁은 폭 — 돋보기만 닫기 옆(오른쪽)에 둔다. 누르면 칸이 화면 위쪽에 펼쳐지는 것은 home.css 그대로.
    폭 700 은 그 돋보기로 바뀌는 home.css 의 폭과 맞춘다. 갈래 띠용 sticky 바탕 · 끝 가림 그림자는 흰 머리 위라 푼다 */
@@ -508,18 +508,18 @@
 
 /* 좁은 화면 — 두 칸으로 접는다 */
 @media (max-width: 1180px) {
-  .kh-veil { padding: 12px; }
+  .kh-veil { padding: var(--space-4); }
   /* 옆으로 넓힐 자리가 없으므로 미는 것도 없다 */
   .kh-stage { transform: none; width: 100%; }
   .kh-modal { width: 100%; }
-  .kh-modal .kh-head { margin: 0 -28px; }
+  .kh-modal .kh-head { margin: 0 calc(-1 * var(--space-6)); }
 
   /* 좁은 화면에서는 옆으로 넓힐 자리가 없다. 서랍을 열면 아래에 붙인다. */
   .kh-modal .kh-main,
   .kh-stage.has-left  .kh-modal .kh-main,
   .kh-stage.has-right .kh-modal .kh-main,
   .kh-stage.has-left.has-right .kh-modal .kh-main {
-    padding: 0 28px 16px;   /* 좁은 화면도 손잡이 자리를 비운다 */
+    padding: 0 var(--space-6) var(--space-5);   /* 좁은 화면도 손잡이 자리를 비운다 */
     /* 여기서는 위아래로 쌓이므로 행을 나눠 갖지 않는다. 각자 제 높이를
        쓰고 넘치면 스크롤한다 — 좁은 화면에서 창 높이에 맞추면 다 납작해진다 */
     min-height: 0;
@@ -603,13 +603,13 @@
   .kh-stage.has-left  .kh-modal .kh-main,
   .kh-stage.has-right .kh-modal .kh-main,
   .kh-stage.has-left.has-right .kh-modal .kh-main {
-    padding: 0 14px 16px;
+    padding: 0 var(--space-4) var(--space-5);
     min-height: 0;
     /* **넓은 화면의 `height: 100%` 를 푼다** (2026-10-08). 여기는 위아래로 쌓으니 각자 제 높이를 쓰고
        넘치면 스크롤한다(1180 블록 주석의 뜻). 100% 가 남아 있으면 행이 창 높이를 나눠 가져 차트 칸이
        135px 로 눌려 보조지표가 잘렸고, 투자 지표 칸은 3px 로 접혀 안 보였다(폰 390 · 005930 실측) */
     height: auto;
-    gap: 12px;
+    gap: var(--space-4);
     grid-template-rows: none;
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
@@ -622,8 +622,8 @@
   }
 
   .kh-modal .kh-head {
-    margin: 0 -14px;
-    padding: 12px 14px;
+    margin: 0 calc(-1 * var(--space-4));
+    padding: var(--space-4) var(--space-4);
     border-radius: 0;
     /* 붙은 머리가 차트 칸 이름표(.kh-pane-tag · 5) · 경계 손잡이(6) · 경고 띠(20)보다 위 — 같은 5 라 뒤에 오는
        「✕ 거래량 (20)」 이 내려 볼 때 머리 위로 올라와 「기관 순매수」 를 덮었다(2026-10-08 qa).
@@ -633,33 +633,33 @@
 
   /* 폰에서 「전체 화면 ↗」 을 숨기던 규칙이 여기 있었다. 2026-09-22 에
      그 단추를 아예 빼면서 숨길 것이 없어졌다. */
-  .kh-head-act { gap: 6px; }
+  .kh-head-act { gap: var(--space-2); }
   .kh-modal-x { width: 34px; height: 34px; }
 
   /* ── 공용 머리(modal-head.js · .kh-mh-*) — 위아래로 쌓는다 (2026-10-08 · 모바일 모달) ──
      넓은 화면은 「큰 숫자 | 통계」 옆으로 두는데, 폰에서 그대로면 통계가 모달 밖(오른끝 475)으로 나가고
      탭 글자가 한 자씩 세로로 접혀 머리만 520px 를 먹었다 — 순위 목록이 167px 만 남았다(qa 실측).
      순위 · 산업 · 뉴스 · 데일리 · Insight 가 이 머리를 함께 쓰므로 여기 한 곳에서 푼다 */
-  .kh-mh-top { padding: 12px 10px 0 14px; }
+  .kh-mh-top { padding: var(--space-4) var(--space-3) 0 var(--space-4); }
   .kh-mh-name { white-space: nowrap; }
   .kh-mh-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .kh-mh-x { min-width: 34px; min-height: 34px; }
-  .kh-mh-main { flex-direction: column; gap: 10px; padding: 10px 14px 12px; }
-  .kh-mh-big { font-size: 1.5rem; }
+  .kh-mh-main { flex-direction: column; gap: var(--space-3); padding: var(--space-3) var(--space-4) var(--space-4); }
+  .kh-mh-big { font-size: var(--fs-5); }
   .kh-mh-stats,
   .kh-mh-stats.is-2 {
     margin-left: 0; width: 100%;
-    grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 14px;
+    grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-4);
   }
-  .kh-mh-st { min-width: 0; gap: 6px; }
+  .kh-mh-st { min-width: 0; gap: var(--space-2); }
   .kh-mh-st > span,
   .kh-mh-stats.is-2 .kh-mh-st > span { min-width: 0; flex: none; white-space: nowrap; }
   /* 값이 길면(데일리 「주도 업종」 의 업종 이름) 이름표를 덮지 않고 값 쪽이 줄을 바꾼다 */
   .kh-mh-st b { min-width: 0; text-align: right; }
   /* 탭은 글자가 안 접히게 — 탭 하나는 한 줄, 다 못 들어가면 다음 줄로. 오른쪽 설명은 늘 아래 줄로 */
-  .kh-mh-tabs { flex-wrap: wrap; padding: 0 6px; gap: 0; }
-  .kh-mh-tab { white-space: nowrap; flex: 0 0 auto; padding: 11px 10px 10px; }
-  .kh-mh-tabs-r { flex: 1 0 100%; margin-left: 0; padding: 0 8px 8px; }
+  .kh-mh-tabs { flex-wrap: wrap; padding: 0 var(--space-2); gap: 0; }
+  .kh-mh-tab { white-space: nowrap; flex: 0 0 auto; padding: var(--space-4) var(--space-3) var(--space-3); }
+  .kh-mh-tabs-r { flex: 1 0 100%; margin-left: 0; padding: 0 var(--space-3) var(--space-3); }
 
   /* 모달 안 누르는 자리는 28px 이상 (2026-10-08 qa — 데일리 ‹ › 22×22 · 낱말 빼기 × 14×14).
      넓은 화면 · 홈 지수 띠는 그대로 — 모달 안에서만 키운다 */
@@ -671,21 +671,21 @@
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
-    margin-top: 10px;
+    margin-top: var(--space-3);
   }
   .kh-modal .kh-tabs::-webkit-scrollbar { display: none; }
   .kh-modal .kh-tab { white-space: nowrap; flex: 0 0 auto; }
   .kh-modal .kh-edit { display: none; }
 
   /* 머리 통계는 두 칸씩. 네 칸이면 값이 잘린다 */
-  .kh-modal .kh-head-main { flex-wrap: wrap; gap: 10px; }
+  .kh-modal .kh-head-main { flex-wrap: wrap; gap: var(--space-3); }
   .kh-modal .kh-head-stats {
     margin-left: 0;
     width: 100%;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px 14px;
+    gap: var(--space-2) var(--space-4);
   }
-  .kh-modal .kh-price { font-size: 1.5rem; }
+  .kh-modal .kh-price { font-size: var(--fs-5); }
   /* 범위 칸(값 · 막대 · 값)은 반 칸(181px)에 안 들어가 옆 칸 「거래대금」 · 「거래량」 과 겹쳤다 — 한 줄을 다 쓴다.
      dense 로 빈 반 칸은 다음 칸이 메운다 */
   .kh-modal .kh-head-stats { grid-auto-flow: row dense; }
@@ -696,13 +696,13 @@
   /* 패널 제목이 쪼개지지 않게 */
   .kh-modal .kh-w-title,
   .kh-modal .kh-bd { white-space: nowrap; }
-  .kh-modal .kh-w-head { padding: 11px 13px; gap: 6px; }
-  .kh-modal .kh-w-body { padding: 0 13px 13px; }
+  .kh-modal .kh-w-head { padding: var(--space-4) var(--space-4); gap: var(--space-2); }
+  .kh-modal .kh-w-body { padding: 0 var(--space-4) var(--space-4); }
 
   /* 기간 단추를 한 줄에 고르게 */
-  .kh-modal .kh-per { display: flex; gap: 4px; }
+  .kh-modal .kh-per { display: flex; gap: var(--space-2); }
   /* 「5분」 이 「5 / 분」 두 줄로 접혔다(2026-10-10 · qa 390). 글자 폭 밑으로는 안 줄인다 */
-  .kh-modal .kh-per button { flex: 1 0 auto; padding: 6px 8px; white-space: nowrap; }
+  .kh-modal .kh-per button { flex: 1 0 auto; padding: var(--space-2) var(--space-3); white-space: nowrap; }
   .kh-modal .kh-per-tools { display: none; }
 
   /* 차트 칸은 홈 큰 차트와 같은 303px (2026-10-08 재권님 — 「응 303으로해」 · home.css 좁은 폭 `.kh-idx-chart`).
@@ -723,16 +723,16 @@
    `.kh-nw-i` 를 그대로 쓴다. 그 파일이 페이지 클래스에 안 묶여 있어
    `index.html` 에 링크만 걸면 여기서도 먹는다 (종목 모달이 `stock.css` 를
    그렇게 쓰는 것과 같다). 그래서 여기에는 **모달 안에서만 달라지는 것**만 둔다. */
-.kh-nwm { padding: 4px 2px 8px; }
+.kh-nwm { padding: var(--space-2) var(--space-1) var(--space-3); }
 
 /* 뉴스 탭 안에서 「종목 뉴스」 와 「시장 이슈」 를 가르는 줄.
    news.html 은 칸이 나뉘어 있어 필요 없었는데, 모달은 한 줄기로
    이어 붙이므로 어디서 갈리는지 표시가 있어야 한다. */
 .kh-nw-sub-h {
-  font-size: 0.78rem; font-weight: 700; color: var(--kh-text-muted);
-  margin: 14px 2px 6px;
+  font-size: var(--fs-2); font-weight: 700; color: var(--kh-text-muted);
+  margin: var(--space-4) var(--space-1) var(--space-2);
 }
-.kh-nw-sub-h:first-child { margin-top: 2px; }
+.kh-nw-sub-h:first-child { margin-top: var(--space-1); }
 
 /* ── 재무 카드 다섯 — 모달 「투자 지표」 칸 (2026-10-02 지시 · components/finance-cards.js) ──
    카드는 칸 높이를 다섯으로 나눠 갖는다 — 값이 바뀌어도 자리가 안 움직인다.
@@ -743,21 +743,21 @@
 .kh-modal [data-p="metric"].has-fin .kh-mgrid {
   /* 똑같이 나누면 「1,612.1조원」 이 46px 칸을 넘쳤다(2026-10-02 실측) — **값 길이대로** 나눈다.
      종목마다 값 길이가 달라 비율을 박지 않는다. 남는 폭은 칸마다 고르게 붙는다 */
-  grid-template-columns: repeat(6, auto); gap: 3px; margin-bottom: 6px; flex: none;
+  grid-template-columns: repeat(6, auto); gap: var(--space-1); margin-bottom: var(--space-2); flex: none;
 }
-.kh-modal [data-p="metric"].has-fin .kh-m { padding: 4px 2px; text-align: center; min-width: 0; }
-.kh-modal [data-p="metric"].has-fin .kh-m-l { font-size: 8px; margin-bottom: 1px; white-space: nowrap; }
-.kh-modal [data-p="metric"].has-fin .kh-m-v { font-size: 9px; white-space: nowrap; letter-spacing: -0.03em; }
+.kh-modal [data-p="metric"].has-fin .kh-m { padding: var(--space-2) var(--space-1); text-align: center; min-width: 0; }
+.kh-modal [data-p="metric"].has-fin .kh-m-l { font-size: var(--fs-1); margin-bottom: 1px; white-space: nowrap; }
+.kh-modal [data-p="metric"].has-fin .kh-m-v { font-size: var(--fs-1); white-space: nowrap; letter-spacing: -0.03em; }
 .kh-modal [data-p="metric"] .kh-fin {
   flex: 1; min-height: 0;
-  display: grid; grid-template-rows: repeat(5, minmax(0, 1fr)); gap: 6px;
+  display: grid; grid-template-rows: repeat(5, minmax(0, 1fr)); gap: var(--space-2);
 }
 .kh-fin-c { display: block; width: 100%; height: 100%; min-height: 0;
   background: var(--kh-bg-surface); border-radius: var(--kh-radius-md); }
-.kh-fin-c .fc-t  { font-size: 11px; font-weight: 700; fill: var(--kh-text-primary); }
-.kh-fin-c .fc-ax { font-size: 8px; fill: var(--kh-text-muted); }
-.kh-fin-c .fc-lg { font-size: 8.5px; fill: var(--kh-text-secondary); }
-.kh-fin-c .fc-nd { font-size: 11px; font-weight: 700; fill: var(--kh-text-secondary); }
+.kh-fin-c .fc-t  { font-size: var(--fs-1); font-weight: 700; fill: var(--kh-text-primary); }
+.kh-fin-c .fc-ax { font-size: var(--fs-1); fill: var(--kh-text-muted); }
+.kh-fin-c .fc-lg { font-size: var(--fs-1); fill: var(--kh-text-secondary); }
+.kh-fin-c .fc-nd { font-size: var(--fs-1); font-weight: 700; fill: var(--kh-text-secondary); }
 .kh-fin-c .fc-grid { stroke: var(--kh-border); stroke-width: 1; }
 .kh-fin-c .fc-l { fill: none; stroke-width: 1.6; }
 .kh-fin-c .fc-dash { stroke-dasharray: 3 2; }
@@ -772,15 +772,15 @@
    모달을 창 크기(가장자리 16px 씩 남김)로 키우고 머리 · 서랍 · 다른 칸을 내려 차트 칸 하나만 남긴다. 다시 누르면 그대로 돌아간다.
    서랍을 펼친 배치(.kh-stage.has-left …)보다 앞서야 해서 칸 배치에 !important 를 쓴다 */
 .kh-only-btn {
-  border: 0; border-radius: 6px; padding: 4px 8px; margin-left: 4px;
-  font: inherit; font-size: 0.74rem; font-weight: 600; line-height: 1;
-  background: var(--kh-bg-active); color: var(--kh-text-secondary); cursor: pointer; white-space: nowrap;
+  border: 0; border-radius: var(--radius-1); padding: var(--space-2) var(--space-3); margin-left: var(--space-2);
+  font: inherit; font-size: var(--fs-2); font-weight: 600; line-height: 1;
+  background: var(--btn-sub-bg); color: var(--btn-sub-ink); cursor: pointer; white-space: nowrap;
 }
 .kh-only-btn:hover { color: var(--kh-text-primary); }
 .kh-stage.is-chart-only { --kh-mw: calc(100vw - 32px); transform: none; }
 .kh-modal.is-chart-only { height: calc(100vh - 32px); }
 .kh-modal.is-chart-only .kh-main {
-  padding-top: 22px;
+  padding-top: var(--space-6);
   grid-template-columns: minmax(0, 1fr) !important;
   grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) !important;
   grid-template-areas: "chart" "chart" !important;
