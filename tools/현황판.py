@@ -452,7 +452,8 @@ def 부하단():
         import load_gate
         k, _, why = load_gate.state()
         return k, why
-    except Exception:
+    except Exception as e:
+        print("부하 셈 못 읽음 %s" % type(e).__name__, file=sys.stderr)
         return None
 
 
@@ -518,7 +519,11 @@ def 그리기():
              + (" · 깨진 줄 %d(훅이 건너뜀 — 대기 파일을 보십시오)" % 대기[2] if 대기[2] else "") + OFF)
 
     부하 = 부하단()
-    if 부하 and 부하[0] in ("넘음", "주의"):
+    if 부하 is None:
+        적기(DIM + " 맥미니 부하 — 못 읽음(부하 셈 도구)" + OFF)
+    elif 부하[0] == "못 잼":
+        적기(DIM + " 맥미니 부하 — 못 잼 · " + 부하[1] + OFF)
+    elif 부하[0] in ("넘음", "주의"):
         적기(YEL + BOLD + " ⚠ 맥미니 부하 %s" % 부하[0] + OFF + DIM + " — " + 부하[1] + OFF)
 
     # ── 맨 위 「재권님이 하실 것」 — 몇 개 걸려 있는지 한눈에 보이는 자리 ──
