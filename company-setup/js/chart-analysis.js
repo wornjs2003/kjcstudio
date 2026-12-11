@@ -101,7 +101,7 @@ async function show(code, name) {
   let items = [];
   try { items = (await (await fetch('data/stock-report/index.json', { cache: 'no-store' })).json()).items || []; } catch (e) { /* 목록 없음 */ }
   if (!items.length) items = [{ code: '005930', name: '삼성전자' }];
-  box.innerHTML = items.map((it) => `<button type="button" class="kh-chip" data-code="${esc(it.code)}">${esc(it.name)}</button>`).join('');
+  box.innerHTML = items.map((it) => `<button type="button" class="ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip kh-chip" data-code="${esc(it.code)}">${esc(it.name)}</button>`).join('');
   box.querySelectorAll('.kh-chip').forEach((b) => b.addEventListener('click', () => show(b.dataset.code, b.textContent)));
   const q = new URLSearchParams(location.search).get('code');
   const first = items.find((it) => it.code === q) || items.find((it) => it.code === '000660') || items[0];

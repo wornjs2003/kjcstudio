@@ -164,10 +164,10 @@ function rows() {
   const tops = $('[data-gov-tops]', box), mem = $('[data-gov-group]', box), path = $('[data-gov-ring]', box);
   const shown = GROUPS.slice(0, 40); const g = GROUPS.find((x) => x.id === curTop);
   if (g && !shown.includes(g)) shown.push(g);
-  tops.innerHTML = `<b>지배구조 상위</b>${shown.map((x) => `<button type="button" class="kh-chip${x.id === curTop ? ' is-active' : ''}" data-gov-top="${esc(x.id)}">${esc(topName(x))}<span class="in-gov-n">${(x.members || []).length}</span></button>`).join('')}`
+  tops.innerHTML = `<b>지배구조 상위</b>${shown.map((x) => `<button type="button" class="ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip kh-chip${x.id === curTop ? ' is-active' : ''}" data-gov-top="${esc(x.id)}">${esc(topName(x))}<span class="in-gov-n">${(x.members || []).length}</span></button>`).join('')}`
     + (GROUPS.length > shown.length ? `<span class="in-gov-more">외 ${GROUPS.length - shown.length}곳 — 위 찾기 칸으로</span>` : '')
     + (GROUPS.length ? '' : '<span class="in-gov-more">상장사가 둘 이상 매달린 상위가 아직 없다</span>');
-  mem.innerHTML = g ? `<b>${esc(topName(g))} 아래</b>${codesOf(g).map((c) => `<button type="button" class="kh-chip${c === cur ? ' is-active' : ''}" data-gov-code="${esc(c)}">${esc(nm(c))}</button>`).join('')}` : '';
+  mem.innerHTML = g ? `<b>${esc(topName(g))} 아래</b>${codesOf(g).map((c) => `<button type="button" class="ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip kh-chip${c === cur ? ' is-active' : ''}" data-gov-code="${esc(c)}">${esc(nm(c))}</button>`).join('')}` : '';
   const cg = cur && GROUPS.find((x) => x.id === TOP.get(cur));
   path.innerHTML = cg ? `<b>위에서 이 종목까지</b> — ${cg.top ? `${esc(cg.top)} › ` : ''}${pathOf(cg, cur).map((c) => `<a href="#" data-gov-code="${esc(c)}">${esc(nm(c))}</a>`).join(' › ')}${cg.cycle && cg.cycle.length ? ' (맨 위가 서로 물린 고리)' : ''}` : '';
 }
@@ -199,7 +199,7 @@ async function draw(code) {
 
 async function start() {
   box.innerHTML = `<div class="in-gov-head"><h2>지배구조</h2>
-      <span class="in-gov-views"><button type="button" class="kh-chip is-active" data-gov-view="flow">흐름도</button><button type="button" class="kh-chip" data-gov-view="table">표</button></span>
+      <span class="in-gov-views"><button type="button" class="ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip kh-chip is-active" data-gov-view="flow">흐름도</button><button type="button" class="ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip kh-chip" data-gov-view="table">표</button></span>
       <label class="in-calc-pick in-gov-find">종목 <input type="search" list="gov-names" placeholder="이름 · 코드" data-gov-find><datalist id="gov-names"></datalist></label></div>
     <div class="in-gov-group in-gov-tops" data-gov-tops></div>
     <div class="in-gov-group" data-gov-group></div>
