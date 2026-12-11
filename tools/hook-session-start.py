@@ -238,7 +238,7 @@ def clear_notice(root, sid):
     except Exception:
         n = "못 셈"
     try:
-        with open(os.path.join(logs_root, "logs", "idle.log"), "a", encoding="utf-8") as f:
+        with open(os.path.join(os.environ.get("KJC_IDLE_LOGDIR") or os.path.join(logs_root, "logs"), "idle.log"), "a", encoding="utf-8") as f:   # 시험 손잡이(감싸개와 같음)
             f.write("%s %s %s(/clear) · 이어 갈 카드 %s — 알림만 [세션 %s]\n" % (time.strftime("%Y-%m-%d %H:%M"), name, CLEAR_MARK, n, sid or "?"))
     except Exception:
         return
@@ -262,7 +262,8 @@ def idle_line(root, bc, n, how, sid):
         logs_root = root
     try:
         name = bc.session_name() or "?"
-        with open(os.path.join(logs_root, "logs", "idle.log"), "a", encoding="utf-8") as f:
+        logs_dir = os.environ.get("KJC_IDLE_LOGDIR") or os.path.join(logs_root, "logs")   # 시험 손잡이 — 진짜 깨우기 기록에 시험 줄이 안 들게(감싸개와 같은 손잡이)
+        with open(os.path.join(logs_dir, "idle.log"), "a", encoding="utf-8") as f:
             tail = "이어 갈 카드가 있음 · 후보 여쭐 일 아님" if n else "이어 갈 카드 없음 · 다음 일 청함"
             f.write("%s %s 새로 시작(%s) · 열린 카드 %d — 깨워 주십시오(%s) [세션 %s]\n"
                     % (time.strftime("%Y-%m-%d %H:%M"), name, "/clear" if how == "clear" else "압축", n, tail, sid or "?"))
