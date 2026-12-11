@@ -51,12 +51,12 @@
     <!-- 2026-10-06 지시 — 칸 재배치. 큰 칸은 돈의 흐름(전에는 실시간 속보), 옆 칸 첫 절은 영상 분석(전에는 해외 뉴스).
          속보 · 해외 뉴스 · 많이 본 뉴스는 오른쪽 「뉴스」 칸으로. 칸의 자리 · 크기는 그대로(시안 실측 다섯 칸 전후 같음) -->
     <section class="kh-idx" aria-label="돈의 흐름">
-      <div class="ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card kh-card kh-idx-main">
+      <div class="ui-card kh-card kh-idx-main">
         <!-- 2026-10-03 지시 — 칸 이름 「돈의 흐름」. 머리를 누르면 AI 생태계의 세계 지도(지구본)가 모달로 뜬다.
              href 는 그대로 두어 새 탭 · 직접 주소도 된다(모달 룰). 글은 data/stock-analysis.json 한 곳에 쌓는다 -->
         <!-- 제목 옆 토글 — 칸 안 지도를 지구본 ↔ 세계지도 ↔ 흐름도로 (2026-10-06 재권님 「옆으로 지구본/흐름도 왔다갔다」 · 2026-10-08 「세계지도」 더함 — 지구본을 펼친 평면) -->
         <div class="kh-idx-head"><b class="kh-idx-name"><a href="flowmap.html?map=ai&view=geo" data-modal="page">돈의 흐름</a></b>
-          <span class="in-map-views" data-map-views><button class="ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip kh-chip is-active" data-view="geo">지구본</button><button class="ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip kh-chip" data-view="flat" data-tip="지구본을 펼친 평면 지도">세계지도</button><button class="ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip kh-chip" data-view="flow">흐름도</button></span>
+          <span class="in-map-views" data-map-views><button class="ui-chip kh-chip is-active" data-view="geo">지구본</button><button class="ui-chip kh-chip" data-view="flat" data-tip="지구본을 펼친 평면 지도">세계지도</button><button class="ui-chip kh-chip" data-view="flow">흐름도</button></span>
           <span class="in-asof" data-asof-map></span></div>
         <!-- 홀딩스 차트 자리 — 높이(550px)를 홀딩스 home.css 의 .kh-idx-chart 가 정한다 -->
         <!-- 2026-10-06 지시 — 지도를 칸에 바로(AI 생태계 지구본 · 손대기 전까지 멈춤). 칩으로 지도를 바꾸고 제목을 누르면 모달로 크게.
@@ -66,7 +66,7 @@
           <iframe class="in-map-frame" data-map-frame src="flowmap.html?map=ai&view=geo&embed=1" title="돈의 흐름 지도"></iframe>
         </div>
       </div>
-      <aside class="ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card kh-card kh-idxp wheel-stop" aria-label="영상 분석">
+      <aside class="ui-card kh-card kh-idxp wheel-stop" aria-label="영상 분석">
         <div class="kh-idxp-s"><div class="kh-idxp-h">영상 분석<span class="in-asof">유튜브 · 시황분석 고름</span></div><ul class="in-news in-sm" data-videos></ul></div>
         <div class="kh-idxp-s"><div class="kh-idxp-h">핵심 숫자</div></div>
         <div class="kh-idxp-s kh-idxp-dc"><div class="kh-idxp-h">관련 뉴스</div></div>
@@ -77,17 +77,17 @@
     <!-- 미정: 2026-10-06 재권님 「빈곳은 칸만 놔두고 우선 비워놔」 — 돈의 흐름 · 영상 분석이 위로 올라가 비었다.
          무엇을 넣을지는 재권님이 정하신다. 높이는 insight.css 의 .kh-rank > .kh-card(--kh-row-h)가 그대로 잡는다 -->
     <section class="kh-rank" aria-label="비워 둔 칸">
-      <div class="ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card kh-card kh-sc-card"></div>
-      <div class="ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card kh-card kh-dlm-card"></div>
+      <div class="ui-card kh-card kh-sc-card"></div>
+      <div class="ui-card kh-card kh-dlm-card"></div>
     </section>
   </main>
 
   <!-- 홀딩스 오른쪽 칸 자리 — 「뉴스」 하나. 2026-10-06 지시 — 많이 본 뉴스 → 실시간 속보 → 해외 뉴스 순서(16:1x) -->
   <aside class="kh-side" aria-label="뉴스">
     <div class="kh-side-wrap">
-      <div class="ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card kh-card kh-rank-card">
+      <div class="ui-card kh-card kh-rank-card">
         <!-- 2026-10-06 17:5x 지시 — 세로로 쌓으니 아래 둘이 안 보여 탭 셋으로(홀딩스 순위 칸의 코스피|코스닥 탭과 같은 모양). 누르면 목록만 바뀌고 칸은 그대로 -->
-        <div class="kh-tabs" data-news-tabs><button class="ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab kh-tab is-active" data-tab="rank">많이 본</button><button class="ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab kh-tab" data-tab="flash">최신</button><button class="ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab kh-tab" data-tab="world">해외</button><span class="in-asof" data-asof="네이버 뉴스"></span></div>
+        <div class="kh-tabs" data-news-tabs><button class="ui-tab kh-tab is-active" data-tab="rank">많이 본</button><button class="ui-tab kh-tab" data-tab="flash">최신</button><button class="ui-tab kh-tab" data-tab="world">해외</button><span class="in-asof" data-asof="네이버 뉴스"></span></div>
         <div class="in-scroll">
           <ul class="in-news in-rank" data-feed="rank" data-pane="rank"></ul>
           <ul class="in-news in-sm" data-feed="flash" data-pane="flash" hidden></ul>

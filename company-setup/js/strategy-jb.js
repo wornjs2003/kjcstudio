@@ -116,11 +116,11 @@ function tableHtml(d) {
 const MON_FROM = 10;
 function paintDays() {
   const box = host.querySelector('#jb-days');
-  const dayBtn = (d) => `<button type="button" class="ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip kh-chip${d === st.day ? ' is-active' : ''}" role="tab" aria-selected="${d === st.day}" data-jbday="${d}">${dayTxt(d)}</button>`;
+  const dayBtn = (d) => `<button type="button" class="ui-chip kh-chip${d === st.day ? ' is-active' : ''}" role="tab" aria-selected="${d === st.day}" data-jbday="${d}">${dayTxt(d)}</button>`;
   if (st.days.length <= MON_FROM) { box.innerHTML = st.days.map(dayBtn).join(''); return; }
   const mons = [...new Set(st.days.map((d) => d.slice(0, 6)))];
   if (!st.mon || !mons.includes(st.mon)) st.mon = String(st.day || st.days[0]).slice(0, 6);
-  box.innerHTML = mons.map((m) => `<button type="button" class="ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip kh-chip${m === st.mon ? ' is-active' : ''}" data-jbmon="${m}">${+m.slice(4)}월 <small>${st.days.filter((d) => d.startsWith(m)).length}</small></button>`).join('')
+  box.innerHTML = mons.map((m) => `<button type="button" class="ui-chip kh-chip${m === st.mon ? ' is-active' : ''}" data-jbmon="${m}">${+m.slice(4)}월 <small>${st.days.filter((d) => d.startsWith(m)).length}</small></button>`).join('')
     + '<span class="jb-sep"></span>' + st.days.filter((d) => d.startsWith(st.mon)).map(dayBtn).join('');
 }
 async function load(day) {
