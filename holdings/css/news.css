@@ -10,34 +10,34 @@
 
 .kh-nw-head {
   display: flex; align-items: flex-start; justify-content: space-between;
-  gap: 16px; margin: 4px 0 18px; padding-left: 4px;
+  gap: var(--space-5); margin: var(--space-2) 0 var(--space-5); padding-left: var(--space-2);
 }
-.kh-nw-title { font-size: 1.5rem; font-weight: 700; margin: 0 0 5px; }
-.kh-nw-sub { font-size: 0.83rem; color: var(--kh-text-secondary); margin: 0; }
+.kh-nw-title { font-size: var(--fs-5); font-weight: 700; margin: 0 0 var(--space-2); }
+.kh-nw-sub { font-size: var(--fs-3); color: var(--kh-text-secondary); margin: 0; }
 .kh-nw-when {
-  display: inline-flex; align-items: center; gap: 7px; flex: none;
+  display: inline-flex; align-items: center; gap: var(--space-3); flex: none;
   background: var(--kh-tag-news-dim); color: var(--kh-tag-news);
-  border-radius: 999px; padding: 6px 12px;
-  font-size: 0.76rem; font-weight: 500; white-space: nowrap;
+  border-radius: var(--radius-pill); padding: var(--space-2) var(--space-4);
+  font-size: var(--fs-2); font-weight: 500; white-space: nowrap;
 }
 
 /* ── 통계 4칸 ───────────────────────────────────────────── */
 
 .kh-nw-stats {
   display: grid; grid-template-columns: repeat(4, 1fr);
-  gap: 12px; margin-bottom: 16px;
+  gap: var(--space-4); margin-bottom: var(--space-5);
 }
 .kh-nw-stat {
   background: var(--kh-bg-card); border-radius: var(--kh-radius-lg);
-  padding: 16px 18px;
+  padding: var(--space-5) var(--space-5);
 }
 .kh-nw-stat-l {
-  font-size: 0.78rem; color: var(--kh-text-secondary); margin-bottom: 7px;
+  font-size: var(--fs-2); color: var(--kh-text-secondary); margin-bottom: var(--space-3);
 }
-.kh-nw-stat-v { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.5px; }
+.kh-nw-stat-v { font-size: var(--fs-5); font-weight: 700; letter-spacing: -0.5px; }
 .kh-nw-stat-v span {
-  font-size: 0.8rem; font-weight: 500;
-  color: var(--kh-text-secondary); margin-left: 4px;
+  font-size: var(--fs-2); font-weight: 500;
+  color: var(--kh-text-secondary); margin-left: var(--space-2);
 }
 
 /* ── 좌우 반반 ──────────────────────────────────────────── */
@@ -52,44 +52,44 @@
   display: grid;
   grid-template-columns: 2fr 1fr 1fr;
   grid-template-rows: 660px;
-  gap: 14px;
+  gap: var(--space-4);
   align-items: stretch;
 }
 
 /* ── 갈래 고르기 (시장 이슈 / 종목 움직임) ──────────────── */
 
 .kh-nw-seg {
-  display: inline-flex; gap: 3px; margin-bottom: 12px;
-  background: var(--kh-bg-surface); border-radius: var(--kh-radius-sm); padding: 3px;
+  display: inline-flex; gap: var(--space-1); margin-bottom: var(--space-4);
+  background: var(--kh-bg-surface); border-radius: var(--kh-radius-sm); padding: var(--space-1);
 }
 .kh-nw-seg button {
-  border: 0; background: none; cursor: pointer;
-  padding: 6px 14px; border-radius: calc(var(--kh-radius-sm) - 2px);
-  font-family: inherit; font-size: 0.8rem; font-weight: 500;
-  color: var(--kh-text-secondary);
+  border: 0; background: var(--btn-text-bg); cursor: pointer;
+  padding: var(--space-2) var(--space-4); border-radius: calc(var(--kh-radius-sm) - 2px);
+  font-family: inherit; font-size: var(--fs-2); font-weight: 500;
+  color: var(--btn-text-ink);
 }
 .kh-nw-seg button.is-on {
-  background: var(--kh-bg-card); color: var(--kh-text-primary); font-weight: 600;
+  background: var(--btn-on-bg); color: var(--btn-on-ink); font-weight: 600;
 }
 
 /* ── 필터 칩 ────────────────────────────────────────────── */
 
 .kh-nw-chips {
-  display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px;
+  display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-4);
 }
 .kh-nw-chips:empty { display: none; }
 .kh-nw-chips button {
-  display: inline-flex; align-items: center; gap: 5px;
-  border: 0; background: var(--kh-bg-surface); cursor: pointer;
-  padding: 6px 11px; border-radius: 999px;
-  font-family: inherit; font-size: 0.76rem; font-weight: 500;
-  color: var(--kh-text-secondary); white-space: nowrap;
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  border: 0; background: var(--btn-sub-bg); cursor: pointer;
+  padding: var(--space-2) var(--space-4); border-radius: var(--radius-pill);
+  font-family: inherit; font-size: var(--fs-2); font-weight: 500;
+  color: var(--btn-sub-ink); white-space: nowrap;
 }
 .kh-nw-chips button i {
-  font-style: normal; font-size: 0.72rem; opacity: 0.75;
+  font-style: normal; font-size: var(--fs-1); opacity: 0.75;
 }
 .kh-nw-chips button.is-on {
-  background: var(--kh-text-primary); color: var(--kh-bg-card);
+  background: var(--btn-on-bg); color: var(--btn-on-ink);
 }
 
 /* ── 목록 ───────────────────────────────────────────────── */
@@ -126,7 +126,7 @@
 #kh-nw-sched { flex: none; }
 .kh-nw-i {
   display: block; text-decoration: none; color: inherit;
-  padding: 11px 10px; border-radius: var(--kh-radius-md);
+  padding: var(--space-4) var(--space-3); border-radius: var(--kh-radius-md);
 }
 .kh-nw-i:hover { background: var(--kh-bg-surface); }
 
@@ -135,14 +135,14 @@
 .kh-nw-i.is-mine:hover { background: var(--kh-up-dim); filter: brightness(0.97); }
 
 .kh-nw-i-top {
-  display: flex; align-items: center; gap: 7px;
-  margin-bottom: 5px; font-size: 0.73rem;
+  display: flex; align-items: center; gap: var(--space-3);
+  margin-bottom: var(--space-2); font-size: var(--fs-1);
 }
 .kh-nw-i-top i { font-style: normal; }
 
 .kh-nw-topic {
   background: var(--kh-bg-surface); color: var(--kh-text-secondary);
-  border-radius: var(--kh-radius-sm); padding: 2px 7px; font-weight: 500;
+  border-radius: var(--kh-radius-sm); padding: var(--space-1) var(--space-3); font-weight: 500;
   flex: none;
   /* 공시 종류는 "임원ㆍ주요주주특정증권등소유상황" 처럼 길다.
      자르지 않으면 종목명을 밀어내고 시각과 겹친다 (2026-09-15). */
@@ -177,21 +177,21 @@
 .kh-nw-code { color: var(--kh-text-muted); }
 .kh-nw-mine {
   background: var(--kh-up-dim); color: var(--kh-up);
-  border-radius: var(--kh-radius-sm); padding: 2px 7px; font-weight: 600;
+  border-radius: var(--kh-radius-sm); padding: var(--space-1) var(--space-3); font-weight: 600;
 }
 /* 시각은 오른쪽 끝에 붙인다 */
 .kh-nw-at { margin-left: auto; color: var(--kh-text-muted); flex: none; }
 
 .kh-nw-i-t {
-  display: block; font-size: 0.86rem; line-height: 1.45;
+  display: block; font-size: var(--fs-3); line-height: 1.45;
   /* 제목이 길어도 두 줄에서 끊는다. 종목명과 겹쳐 보이던 것을 막는다 */
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
   overflow: hidden;
 }
 .kh-nw-i-t .kh-dc-tag {
-  font-style: normal; font-size: 0.74rem; font-weight: 600;
+  font-style: normal; font-size: var(--fs-2); font-weight: 600;
   color: var(--kh-tag-notice); background: var(--kh-tag-notice-dim);
-  border-radius: var(--kh-radius-sm); padding: 1px 6px; margin-right: 5px;
+  border-radius: var(--kh-radius-sm); padding: 1px var(--space-2); margin-right: var(--space-2);
 }
 
 /* ── 좁은 화면 ──────────────────────────────────────────── */
@@ -210,7 +210,7 @@
 }
 @media (max-width: 560px) {
   .kh-nw-stats { grid-template-columns: 1fr 1fr; }
-  .kh-nw-head { flex-direction: column; gap: 10px; }
+  .kh-nw-head { flex-direction: column; gap: var(--space-3); }
 }
 
 /* ── 새 머리를 쓰는 모달 안에서 ───────────────────────────────────
@@ -222,4 +222,4 @@
 
    `modal.css` 의 `.kh-nwm` 을 이기려고 클래스를 하나 더 얹었다.
    그 파일은 뼈대(주식페이지_개발3) 것이라 건드리지 않는다. */
-.kh-modal .kh-nwm { padding: 0 26px 44px; }
+.kh-modal .kh-nwm { padding: 0 var(--space-6) 44px; }
