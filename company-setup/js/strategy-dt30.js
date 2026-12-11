@@ -963,7 +963,7 @@ function pyrCalc(top, times) {
     const buyAmt = qty * px, sellAmt = qty * y.sellPx, back = outOf(y.T, sellAmt), gain = back - buyAmt;
     y.pnl.adds.push({ from: x.r.name, k, qty, px, buyAmt, sellAmt, back, gain });
     y.pnl.pyr += gain; if (y.pnl.net != null) y.pnl.net += gain;
-    x.pyrTo = { name: y.r.name, k };
+    x.pyrTo = { name: y.r.name, code: y.r.code, k };
   });
 }
 
@@ -1106,8 +1106,8 @@ function paint0(d) {
     const fl = (x.r.flow || {})[times[k]];
     const flT = !fl ? '' : `<small style="display: block; font-size: 10px; line-height: 1.3; white-space: nowrap; font-weight: 400;">${[['외', fl.fr, shr], ['기', fl.inst, shr], ['프', fl.pg, wonS], ['창', fl.ff, shr]].map(([t, n, f]) => { const c = n == null ? '' : signClass(n, NUM); return `${t}${n == null ? '—' : `<span class="${c || ''}">${n > 0 ? '+' : n < 0 ? '−' : ''}${f(Math.abs(n))}</span>`}`; }).join(' ')}</small>`;   // 줄 높이를 좌우 두 줄 칸(51px)에 맞춤 — 그대로 두 줄이면 56px 라 10번째 줄이 잘림(qa 11-20) · strategy.css 는 남의 미커밋이 있어 여기 둠
     // 봉으로 판 줄(x.s.px · x.s.at)은 그 칸 시각 값이 아니라 판 값 · 판 시각을 보임(11-23 — 칸 시각 값을 두면 % 와 안 맞아 보임)
-    if (x.s.k >= 0 && k === x.s.k && x.s.px != null) return `<td class="dt-sold"><span style="display: block; line-height: 1.25;">${num(x.s.px)}</span>${pct(v)}<em>${hmTxt(x.s.at)} ${x.s.why}</em>${flT}${x.pyrTo ? `<small class="dt-pyr"> → ${esc(x.pyrTo.name || '—')} 불타기</small>` : ''}</td>`;
-    if (x.s.k >= 0 && k === x.s.k) return `<td class="dt-sold">${pxT}${pct(v)}<em>${x.s.why}</em>${flT}${x.pyrTo ? `<small class="dt-pyr"> → ${esc(x.pyrTo.name || '—')} 불타기</small>` : ''}</td>`;
+    if (x.s.k >= 0 && k === x.s.k && x.s.px != null) return `<td class="dt-sold"><span style="display: block; line-height: 1.25;">${num(x.s.px)}</span>${pct(v)}<em>${hmTxt(x.s.at)} ${x.s.why}</em>${flT}${x.pyrTo ? `<small class="dt-pyr"> → <span data-co="${esc(x.pyrTo.code || '')}">${esc(x.pyrTo.name || '—')}</span> 불타기</small>` : ''}</td>`;
+    if (x.s.k >= 0 && k === x.s.k) return `<td class="dt-sold">${pxT}${pct(v)}<em>${x.s.why}</em>${flT}${x.pyrTo ? `<small class="dt-pyr"> → <span data-co="${esc(x.pyrTo.code || '')}">${esc(x.pyrTo.name || '—')}</span> 불타기</small>` : ''}</td>`;
     { const ad = x.pnl && (x.pnl.adds || []).filter((o) => o.k === k); if (ad && ad.length) return `<td class="${k === L ? 'dt-last' : ''}">${pxT}${pct(v)}${flT}<small class="dt-pyr"> ← ${ad.map((o) => esc(o.from || '—')).join(' · ')} 손절 돈 불타기</small></td>`; }
     if (x.s.k >= 0 && k > x.s.k) return `<td class="dt-after">${v == null ? '—' : sgn(v)}${flT}</td>`;   // 판 뒤 칸도 외 · 기 · 프 · 창 줄(11-25 재권님 「단타에 칩 걸려서 보여지는 종목들은 외기창 다 나오게 해줘」)
     return `<td class="${k === L ? 'dt-last' : ''}">${pxT}${v == null && pxT ? '' : pct(v)}${flT}</td>`;
@@ -1966,7 +1966,7 @@ function stPaint(rows) {
   const big = hasTh && TH.map ? grp((r) => [...new Set(thOf(r).map((t) => t.big))]) : [];
   const bigOf = (name) => { for (const t of (TH.map ? TH.map.values() : [])) if (t.name === name) return t.big; return ''; };
   const on = (k, v) => st.grp && st.grp.k === k && st.grp.v === v;
-  const names = (v) => v.slice(0, 3).map((r) => `${esc(r.name)} ${pct(r.pct == null ? null : Number(r.pct))}`).join(' · ') + (v.length > 3 ? ' …' : '');
+  const names = (v) => v.slice(0, 3).map((r) => `<span data-co="${esc(r.code || '')}">${esc(r.name)}</span> ${pct(r.pct == null ? null : Number(r.pct))}`).join(' · ') + (v.length > 3 ? ' …' : '');
   const tr = (k, g, extra = '') => `<tr class="dt-st-row${on(k, g.k) ? ' is-active' : ''}" data-stg="${k}" data-stv="${esc(g.k)}"><td class="dw-l">${esc(g.k)}</td>${extra}<td>${num(g.v.length)}</td><td>${pct(g.avg)}</td><td class="dw-l dw-top">${names(g.v)}</td></tr>`;
   const thBox = !hasTh ? '<div class="st-err">종목별 테마 — 서버 값 못 받음(판 줄에 테마 번호가 아직 없음 · 개발2)</div>'
     : !TH.map ? `<div class="st-err">테마 이름 — ${TH.busy ? '받는 중' : '못 받음'}</div>`
