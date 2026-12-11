@@ -30,7 +30,7 @@ async function getJson(u) {
 // 볼린저 줄 시각 — 그날(day) 것이 아니면 날짜를 붙인다(장 뒤 신호가 다음 날 목록에 남는 때 · ts = YYYYMMDDHHMM)
 const bbWhen = (x, day) => { const t = String(x.ts || ''); return t.length >= 12 && day && t.slice(0, 8) !== day ? `${t.slice(4, 6)}-${t.slice(6, 8)} ${t.slice(8, 10)}:${t.slice(10, 12)}` : (x.t || '—'); };
 const tb = (head, rows) => `<div class="st-scroll"><table class="aw-tb"><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.join('')}</table></div>`;
-const nm = (x) => `<td class="st-name"><b>${esc(x.name || '—')}</b> <small>${esc(x.code || '')}</small></td>`;
+const nm = (x) => `<td class="st-name"><b data-co="${esc(x.code || '')}">${esc(x.name || '—')}</b> <small>${esc(x.code || '')}</small></td>`;
 
 // 칩마다 — 이름 · 받을 주소(없으면 null) · 룰 줄(meta → [[머리, 글]]) · 목록(응답 → { cap, html })
 const RULES = {
