@@ -39,7 +39,6 @@ import { worldExtraCells, loadWorldExtra, stopWorldExtra } from './components/wo
 import { mountStockPanel } from './components/stock-panel.js';
 import { mountStockDetail } from './components/stock-detail.js';
 import { mountMobileFold } from './components/mobile-fold.js';
-import { mountCompanyTip } from './components/company-tip.js';
 import { mountClaudeRail } from '../../assets/js/claude-rail.js';
 import { paintFlowFoot } from './components/flow-foot.js';
 /* fetchIndexMinutes · fetchIndexCandles 는 여기서 안 쓴다 (2026-09-17).
@@ -3999,9 +3998,7 @@ $('kh-rank-more')?.addEventListener('click', openRankModal);
    **맨 끝에서 부른다.** 위에서 칸들을 다 그린 뒤라야 단추를 붙일 자리가 있다.
    나중에 다시 그려지는 칸은 그 모듈이 스스로 다시 붙인다. */
 mountMobileFold();
-
-/* 종목 이름에 섹터 · 주요 매출원 풍선 (2026-10-26 · components/company-tip.js) — 이름 글자의 data-co 를 본다 */
-mountCompanyTip();
+/* 종목 이름 회사 풍선은 공용 메뉴 코드(assets/js/main.js)가 모든 화면에 한 번 건다 — 여기서는 이름 글자에 data-co 만 단다 */
 
 /* 오른쪽 Claude 줄 · 창 (2026-11-03 · 공용 assets/js/claude-rail.js · 11-12 옮김) — 창 맞춤보다 먼저 붙여 그 폭을 빼고 배율을 푼다 */
 mountClaudeRail();

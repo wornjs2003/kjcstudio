@@ -3,8 +3,9 @@
  *
  *   값      서버 /api/dart/profile?code= 하나(server/company_profile.py) — 네이버(FnGuide) 기업개요 + DART 정기보고서 매출 표.
  *           화면은 셈하지 않고 받은 것을 그대로 보인다. 받은 값은 이 탭에서만 들고 있는다(언제 다시 받을지는 서버가 정한다)
- *   자리    이름 글자에 `data-co="<종목코드>"` 를 단다 — 순위 표 · 「자세히」 모달 표 · 큰 차트 머리 · 종목 모달 제목.
- *           풍선은 document 에 한 번만 건다(나중에 그린 칸도 그대로 걸린다)
+ *   자리    이름 글자에 `data-co="<종목코드>"` 만 단다 — 어느 구역 화면이든 그 표시면 걸린다(화면 룰 「설명 풍선」 5번).
+ *           켜는 부름은 공용 메뉴 코드(assets/js/main.js) 한 곳 — 화면마다 켜는 줄을 두지 않는다.
+ *           풍선은 document 에 한 번만 건다(나중에 그린 칸도 그대로 걸린다 · 두 번 불러도 한 번)
  *   모양    공용 용어 풍선(assets/css/glossary.css 의 .gl-tip · .gl-h · .gl-short · .gl-kv · .gl-src)을 그대로 쓴다 — 세 번째 풍선
  *           모양을 만들지 않는다. 그 파일은 용어집 코드(assets/js/glossary.js)가 걸어 두므로 여기서는 없을 때만 건다.
  *           **자리만 다르다** — 순위 표는 스크롤 칸 안이라 칸 안에 붙이면 잘린다. 그래서 body 에 붙이고 화면 좌표(fixed)로 둔다.
@@ -12,7 +13,7 @@
  *   뜨는 때  마우스를 이름에 1초(공용 HOVER_DELAY_MS) 올려 두면 — 그 전에 벗어나면 안 뜬다 (2026-11-07 룰)
  *   터치    짧게 누르면 지금처럼 줄 고르기 · **길게 누르면**(공용 LONG_MS) 풍선(그때 뒤따르는 누르기는 삼킨다) · 다른 곳을 누르면 닫힘
  */
-import { apiFetch } from '../data/api.js';
+import { apiFetch } from '/holdings/js/data/api.js';
 /* 1초 머무르기 · 길게 누르기 값은 공용 풍선 한 곳(2026-11-07 「설명 풍선은 … 1초 올려 두면 뜬다」) — 여기 숫자를 두지 않는다 */
 import { HOVER_DELAY_MS, LONG_MS } from '/assets/js/glossary.js';
 
@@ -26,7 +27,7 @@ const OWN = `.kh-cotip{position:fixed;z-index:300;top:0;left:0;max-height:calc(1
 .kh-cotip-t td.n{white-space:nowrap}
 .kh-cotip-t tr:first-child td{color:var(--text-muted);border-top:0}`;
 const got = new Map();                   // code -> 받은 값(또는 받는 중 Promise)
-let tip = null, anchor = null, swallowClick = false, pending = null, hoverTimer = null;
+let tip = null, anchor = null, nameEl = null, swallowClick = false, pending = null, hoverTimer = null;
 
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -72,7 +73,7 @@ function html(name, d) {
 
 function place() {
   if (!tip || !anchor) return;
-  const a = anchor.getBoundingClientRect();
+  const a = (nameEl && nameEl.isConnected ? nameEl : anchor).getBoundingClientRect();   // 이름 글자 바로 밑에 — 칸 전체 밑이 아니라
   const w = tip.offsetWidth, h = tip.offsetHeight;
   let left = Math.min(a.left, window.innerWidth - 8 - w);
   left = Math.max(8, left);
@@ -93,7 +94,9 @@ async function show(el) {
   tip = document.createElement('div');
   tip.className = 'gl-tip kh-cotip';
   tip.setAttribute('role', 'tooltip');
-  const name = el.textContent.trim();
+  /* 표시가 이름 칸 전체(칩 · 시각 글이 함께 든 칸)에 달렸으면 그 안 첫 굵은 글자가 이름이다 — 칸 글 전체를 이름으로 쓰지 않는다 */
+  nameEl = el.querySelector('b') || el;
+  const name = (el.dataset.coName || nameEl.textContent).trim();
   const now = got.get(code);
   tip.innerHTML = html(name, now instanceof Promise ? null : now);
   document.body.appendChild(tip);
@@ -104,9 +107,11 @@ async function show(el) {
   place();
 }
 
-function hide() { if (tip) { tip.remove(); tip = null; } anchor = null; }
+function hide() { if (tip) { tip.remove(); tip = null; } anchor = null; nameEl = null; }
 
 export function mountCompanyTip() {
+  if (window.__kjcCompanyTip) return;              // 한 화면에 한 번만 — 두 번 걸면 풍선이 둘 뜬다
+  window.__kjcCompanyTip = true;
   if (!document.querySelector(`link[href="${CSS}"]`)) {
     const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = CSS; document.head.appendChild(l);
   }
@@ -117,6 +122,8 @@ export function mountCompanyTip() {
     if (anchor && !anchor.isConnected) hide();         // 표를 다시 그려 이름 칸이 바뀌었다 — mouseout 이 안 온다
     const el = e.target.closest('[data-co]');
     if (!el || el === anchor || el === pending) return;
+    const own = e.target.closest('[data-tip],[data-term],[data-tip-ref]');
+    if (own && own !== el && el.contains(own)) return;   // 칸 안 칩 · 낱말에 제 풍선이 있으면 그 풍선만 — 둘이 겹쳐 뜨지 않게
     clearTimeout(hoverTimer);
     pending = el;
     hoverTimer = setTimeout(() => { if (pending === el && el.isConnected) show(el); pending = null; }, HOVER_DELAY_MS);
