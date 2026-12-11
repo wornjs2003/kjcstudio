@@ -7,6 +7,9 @@
               seat_names.seat_all("참모", ("토론",))               → 세션 이름 전부(튜플)
 
     담당 파일을 못 읽거나 · 자리가 없거나 · 그 자리 세션이 비면 옛 값(부르는 쪽이 넘긴 것)을 돌려준다.
+    seat_names.fill(글)                                   → 「{세션:<열쇠>}」 · 「{팀:<열쇠>}」 를 지금 이름으로 끼운 글(모르는 열쇠는 그대로)
+    seat_names.unknown_keys(글)                           → 담당 파일에 없는 열쇠 목록(가리킴 검사가 막는 재료)
+
     바꾸는 손은 tools/seat.py(원천) — 이 파일은 읽기만 한다.
 """
 import json
@@ -40,3 +43,46 @@ def seat_all(part, old):
 def seat_who(part, old):
     """자리 이름 → 그 자리 첫 세션 이름 — 못 읽음 · 자리 없음 · 세션 빔이면 old 의 첫 값."""
     return seat_all(part, old)[0]
+
+
+SKEY = "세션 열쇠"                 # tools/seat.py 와 같은 칸 — 세션 열쇠 → 지금 세션 이름
+KEY_RE = None
+
+
+def _doc():
+    try:
+        with open(SEAT_FILE, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def _name(doc, kind, key):
+    """열쇠 → 지금 이름 · 모르면 None. 세션 열쇠 표가 아직 없으면 세션 열쇠는 그 이름 그대로(처음 이름 = 열쇠)."""
+    if kind == "세션":
+        m = doc.get(SKEY)
+        if m is None:
+            return key if any(key in (r.get("세션") or []) for r in doc.get("자리") or [] if isinstance(r, dict)) else None
+        return m.get(key)
+    for r in doc.get("자리") or []:
+        if isinstance(r, dict) and (r.get(KEY) == key or (not r.get(KEY) and r.get("자리") == key)):
+            return r.get("자리")
+    return None
+
+
+def fill(text):
+    """글 속 「{세션:<열쇠>}」 · 「{팀:<열쇠>}」 를 지금 이름으로 — 담당 파일을 못 읽거나 모르는 열쇠는 그대로 둔다(안내 글 재료라 막지 않음)."""
+    import re
+    doc = _doc()
+    if doc is None or "{" not in text:
+        return text
+    return re.sub(r"\{(세션|팀):([^{}]+)\}", lambda m: _name(doc, m.group(1), m.group(2).strip()) or m.group(0), text)
+
+
+def unknown_keys(text):
+    """글 속 열쇠 가운데 담당 파일에 없는 것 [(갈래, 열쇠)] — 담당 파일을 못 읽으면 None."""
+    import re
+    doc = _doc()
+    if doc is None:
+        return None
+    return [(k, v.strip()) for k, v in re.findall(r"\{(세션|팀):([^{}]+)\}", text) if _name(doc, k, v.strip()) is None]

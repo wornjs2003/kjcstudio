@@ -15,6 +15,7 @@
     python3 tools/seat.py --rename <옛 세션> <새 세션> "<말씀 · 시각>"         세션 이름 바꾸기(모든 자리) — 작업우선순위만
     python3 tools/seat.py --rename-seat <옛 자리> <새 자리> "<말씀 · 시각>"   자리 보이는 이름 바꾸기 — 열쇠 그대로(도구 · 훅 안 깨짐) · 4장 표 · 카드 「<자리>의 쉬는 세션」 · 룰 본문은 셈만 — 작업우선순위만
     KJC_SEAT_CARD="<카드 제목 일부>" 를 앞에 두면 바꾸는 커밋 메시지에 「카드: …」 줄(옮기기 문턱이 담당 카드를 찾음)
+    python3 tools/seat.py --keys                       열쇠 → 지금 이름(세션 · 팀) · 이름 이력 — 룰 글의 「{세션:<열쇠>}」 「{팀:<열쇠>}」 를 끼우는 표
     python3 tools/seat.py --table                      플레이북 4장 표를 파일에서 다시 뽑음(작업 트리)
     python3 tools/seat.py --check                      플레이북 4장 표가 파일과 같은가(종료 0 같음 · 1 다름 · 2 못 잼)
 """
@@ -33,6 +34,8 @@ DATA = os.path.join(ROOT, "docs", "자리.json")
 PLAYBOOK = os.path.join(ROOT, "docs", "플레이북.md")
 TABLE_HEAD = "| 자리 | 하는 일 | 세션 | 늘 하는 업무 |"
 KEY = "열쇠"                       # 자리마다 바뀌지 않는 열쇠 — seat_names 와 같은 칸
+SKEY = "세션 열쇠"                # 세션 열쇠 → 지금 세션 이름 — 룰 글은 「{세션:<열쇠>}」 로 쓰고 보일 때 끼움(seat_names.fill) · 열쇠는 처음 이름
+HIST = "이름 이력"                 # 이름 바꿈마다 한 줄(때 · 갈래 · 옛 · 새 · 열쇠 · 근거) — 룰 책이 그날 이름 옆에 지금 이름을 보일 재료
 SETTER = "작업우선순위"           # 담당을 바꾸는 손 — 문안 2절 (가) · 「작업우선순위는 저장소 파일을 고치지 않는다」 의 한 줄 예외
 
 
@@ -42,6 +45,25 @@ def load():
         return json.load(open(DATA, encoding="utf-8"))
     except (OSError, ValueError):
         return None
+
+
+def ensure_keys(doc):
+    """세션 열쇠 표가 없으면 지금 세션 이름 그대로 열쇠로 굳힌다(처음 이름 = 열쇠) · 새로 보이는 세션도 더함 · 돌려줌: 더한 수."""
+    m = doc.setdefault(SKEY, {})
+    now = set(m.values())
+    n = 0
+    for s in doc["자리"]:
+        for x in s.get("세션") or []:
+            if x not in now:
+                m.setdefault(x, x)
+                now.add(x)
+                n += 1
+    doc.setdefault(HIST, [])
+    return n
+
+
+def history(doc, kind, old, new, key, why):
+    doc.setdefault(HIST, []).append({"때": time.strftime("%Y-%m-%d %H:%M"), "갈래": kind, "옛": old, "새": new, "열쇠": key, "근거": why.strip()})
 
 
 def save(doc):
@@ -148,6 +170,11 @@ def cmd_rename(doc, old, new, why):
     for x in hit:
         x["세션"] = [new if n == old else n for n in x["세션"]]
         x["바뀐 때"] = "%s — 세션 이름 %s → %s · %s" % (time.strftime("%Y-%m-%d %H:%M"), old, new, why.strip())
+    ensure_keys(doc)
+    keys = [k for k, v in doc[SKEY].items() if v == old]
+    for k in keys:
+        doc[SKEY][k] = new                 # 열쇠는 그대로 · 지금 이름만 — 룰 글의 「{세션:<열쇠>}」 가 새 이름으로 보임
+    history(doc, "세션", old, new, keys[0] if keys else old, why)
     code, h = write_commit(doc, "세션 이름 바꿈 — %s → %s(자리 %d)\n\n%s" % (old, new, len(hit), why.strip()))
     print("세션 이름 바꿈 — %s → %s · 자리 %d · 커밋 %s · 창 이름 · 보드 담당 라벨은 따로(세션 창 /rename · 작업우선순위)" % (old, new, len(hit), h)) if not code else None
     return code
@@ -165,6 +192,7 @@ def cmd_rename_seat(doc, old, new, why):
     s.setdefault(KEY, old)
     s["자리"] = new
     s["바뀐 때"] = "%s — 자리 이름 %s → %s(열쇠 %s 그대로) · %s" % (time.strftime("%Y-%m-%d %H:%M"), old, new, s[KEY], why.strip())
+    history(doc, "팀", old, new, s[KEY], why)
     moved = []
     names = {old, old.split("· ")[-1].strip()}
 
@@ -234,6 +262,15 @@ def main(argv):
         return cmd_rename_seat(doc, argv[1], argv[2], argv[3])
     if argv[:1] == ["--rename"] and len(argv) > 3:
         return cmd_rename(doc, argv[1], argv[2], argv[3])
+    if argv[:1] == ["--keys"]:
+        ensure_keys(doc)
+        for k, v in doc[SKEY].items():
+            print("세션  %s → %s" % (k, v))
+        for s in doc["자리"]:
+            print("팀    %s → %s" % (s.get(KEY) or s["자리"], s["자리"]))
+        for h in doc.get(HIST) or []:
+            print("이력  %s %s %s → %s(열쇠 %s)" % (h["때"], h["갈래"], h["옛"], h["새"], h["열쇠"]))
+        return 0
     if argv[:1] in (["--table"], ["--check"]):
         got = playbook_table()
         if not got:
