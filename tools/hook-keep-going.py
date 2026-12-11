@@ -143,6 +143,7 @@ def mine(bc, t, who):
 
 
 ASK_VERBS = r"(?:시뮬레이션|시뮬|재생|검수|재현)"   # 남의 카드에 「<나> … 청」 으로 남는 일의 낱말
+ASK_WAIT = re.compile(r"기다림|기다리|끝나면|뒤에 진행|뒤 다음")   # 「qa 통과 기다림」 · 「qa 재생 끝나면 다음 묶음」 — 판정이 아니라 기다리는 줄(qa 덧 04b4581)
 ASK_DAYS = 2                                       # 이 날 수 안에 움직인 카드의 청만 — 묵은 청으로 이어 가기를 막지 않게(묵은 것은 멈춘 카드 셈 몫)
 
 
@@ -162,7 +163,7 @@ def asked_of(bc, cards, who):
             continue
         ls = [x for x in (t.get("memo") or "").splitlines() if x.strip()]
         last = max((i for i, x in enumerate(ls) if ask.search(x)), default=None)
-        if last is not None and not any(done.search(x) for x in ls[last + 1:]):
+        if last is not None and not any(done.search(x) and not ASK_WAIT.search(x) for x in ls[last + 1:]):
             out.append(("남의 카드에 온 청", t.get("text", "")[:50]))
     return out
 
