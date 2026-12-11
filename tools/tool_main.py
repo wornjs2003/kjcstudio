@@ -18,7 +18,8 @@ MODE = os.environ.get("KJC_TOOL_MAIN", "look")
 MARK = "# 어디서: 개발 폴더 판"
 MARK_LINES = 5                      # 머리 몇 줄 안에서 표시를 찾나
 HERE_FLAG = "KJC_TOOL_HERE=1"
-REL = re.compile(r"(?<![\w/.~-])((?:\./)?tools/([\w가-힣.-]+\.py))(?![\w/])")
+# 부르는 자리만 — 파이썬 · run-py.sh 바로 다음 첫 인자(-u 같은 깃발은 건너뜀). sed · cat · git 경로 · 글 안 토막은 안 바꿈(qa 시뮬 12-11 · 9 중 9 헛바꿈)
+REL = re.compile(r"((?<![\w-])(?:\S*/)?(?:python3?(?:\.\d+)?|run-py\.sh)['\"]?\s+(?:-[A-Za-z]\S*\s+)*)((?:\./)?tools/([\w가-힣.-]+\.py))(?![\w/])")
 
 
 def _root():
@@ -47,11 +48,11 @@ def plan(cmd, cwd):
     names = []
 
     def sub(m):
-        target = os.path.join(root, "tools", m.group(2))
+        target = os.path.join(root, "tools", m.group(3))
         if os.path.exists(target) and _marked(target):
-            names.append(m.group(2))
-            return target
-        return m.group(1)
+            names.append(m.group(3))
+            return m.group(1) + target
+        return m.group(0)
     new = REL.sub(sub, cmd)
     return (new, names) if names else None
 
