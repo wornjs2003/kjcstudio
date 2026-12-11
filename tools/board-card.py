@@ -21,6 +21,7 @@
     python3 tools/board-card.py "<카드 제목 일부>" --assign [<담당>]              제목의 담당 라벨을 바꾼다 — [미배분] 을 받을 때.
                                                                            값을 비우면 내 세션. 메모에 「담당 … → …」 한 줄
     python3 tools/board-card.py --merged [--dry]                            post-merge 용 — ORIG_HEAD..HEAD 의 해시가 적힌 review 카드를 done 으로
+    python3 tools/board-card.py --sweep [--dry]                             검수 칸 쓸기 — 머지 없이도(직행 커밋): 제 커밋이 다 개발 서버에 · 마지막 판정 통과 · 서비스 파일은 메인에도 → done(매일 점검이 부름)
                                                                            + 쓸기: 적힌 커밋이 다 main 에 든 review 카드도 done 으로
     python3 tools/board-card.py "<카드 제목 일부>" --title "<새 제목>"                 제목 뒤쪽(무엇)만 바꾼다 — [갈래] [담당] 은 그대로.
                                                                            메모에 「제목 … → …」 한 줄
@@ -924,6 +925,85 @@ def cmd_commit(dry):
     return 0
 
 
+# 마지막 「커밋 …」 줄 뒤에 이 꼴이 아닌 메모(「남은 것: …」)가 붙었으면 일이 이어지는 카드다 — 쓸지 않는다
+# (qa 12-03 시뮬 — 쓸기 148 중 넷이 그 꼴 · board-stale (ㄷ) 과 같은 거르기) · qa 시뮬 맞음 줄은 룰 · 도구 직행 카드의 검수 줄(「검수해」 정의 표 셋째 줄)
+REVIEW_TAIL = re.compile(r"검수 (통과|걸림)|확인\(작업우선순위\)|열 \w+ → \w+|^\s*(\d{1,2}:\d{2}\s+)?답:|qa (다시 )?시뮬[^\n]*맞음")
+PASS_LINE = re.compile(r"검수 통과|qa (다시 )?시뮬[^\n]*맞음")
+FAIL_LINE = re.compile(r"검수 걸림")
+
+
+def own_commits(memo):
+    """카드가 든 제 커밋 해시 — 「(추정) 커밋 X」 · 「(누구 의 커밋) 커밋 X」 줄은 뺀다(엉뚱한 카드에 적힌 남의 커밋일 수 있어 · qa 시뮬 10-03)."""
+    return sorted({h for ln in (memo or "").splitlines() if "(추정)" not in ln and "의 커밋)" not in ln
+                   for h in re.findall(r"커밋 ([0-9a-f]{7,40})\b", ln)})
+
+
+def after_last_commit(memo):
+    """마지막 「커밋 …」 줄 뒤의 메모 줄들 — 커밋 줄이 없으면 None."""
+    ls = [x for x in (memo or "").splitlines() if x.strip()]
+    last = max((i for i, x in enumerate(ls) if re.search(r"커밋 [0-9a-f]{7,40}\b", x)), default=None)
+    return None if last is None else ls[last + 1:]
+
+
+def _touches_served(h):
+    """그 커밋이 서비스에 닿는 파일을 담았나 — 셈은 옮기기 문턱(tools/deploy-gate.py served) 한 곳 · 못 읽으면 True(닿는 쪽으로 봐 메인 옮김을 기다림)."""
+    try:
+        spec = importlib.util.spec_from_file_location("deploy_gate", os.path.join(os.path.dirname(os.path.abspath(__file__)), "deploy-gate.py"))
+        dg = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(dg)
+        names = subprocess.run(["git", "show", "--name-only", "--format=", h], capture_output=True, text=True).stdout.split()
+        return any(dg.served(n) for n in names)
+    except Exception:
+        return True
+
+
+def cmd_sweep(dry):
+    """검수 칸 쓸기(구멍 8) — 머지가 없어도 돈다: 적힌 제 커밋이 다 개발 서버(main)에 있고 · 마지막 커밋 뒤 줄이 검수 · 열 줄뿐이고 ·
+    그 가운데 마지막 판정이 통과(검수 통과 · qa 시뮬 맞음)이고 · 서비스에 닿는 커밋은 메인(service)에도 들었고 · 열린 물음이 없으면 done.
+    룰팀 직행 커밋은 main 에 합치는 머지가 없어 --merged 쓸기가 안 돌았다(12-11 qa 잼 · 검수 칸 27 중 4)."""
+    g = lambda *a: subprocess.run(["git"] + list(a), capture_output=True, text=True).stdout
+    CP = re.compile(r"\(cherry picked from commit ([0-9a-f]{7,40})\)")
+    picked = {b: {m[:7] for m in CP.findall(g("log", "-n", "3000", "--format=%B", b))} for b in ("main", MAIN_BRANCH)}
+
+    def has(h, b):
+        return h[:7] in picked[b] or subprocess.run(["git", "merge-base", "--is-ancestor", h, b], capture_output=True).returncode == 0
+
+    swept = []
+
+    def change(doc):
+        swept.clear()
+        for t in tasks(doc):
+            memo = t.get("memo") or ""
+            own, tail = own_commits(memo), after_last_commit(memo)
+            if t.get("column") != "review" or not own or tail is None or open_question(memo):
+                continue
+            if not all(REVIEW_TAIL.search(x) for x in tail):
+                continue
+            verdict = [x for x in tail if PASS_LINE.search(x) or FAIL_LINE.search(x)]
+            if not verdict or not PASS_LINE.search(verdict[-1]):
+                continue
+            if not all(has(h, "main") for h in own):
+                continue
+            if any(_touches_served(h) and not has(h, MAIN_BRANCH) for h in own):
+                continue
+            t["column"] = "done"
+            t["memo"] = memo.rstrip() + "\n  %s 적힌 커밋이 다 개발 서버에 있고 마지막 판정 통과(%s) · 쓸기 · 열 review → done" % (now(), ",".join(own))
+            touch(t)
+            swept.append(t["text"])
+    try:
+        if dry:
+            doc, _ = read()
+            change(doc)
+        else:
+            apply(change)
+        print("  보드: %s검수 칸 쓸기 %d" % ("(시험) " if dry else "", len(swept)))
+        for m in swept:
+            print("     ·", m)
+    except Unseen as e:
+        print("  보드에 못 적었다(%s) — 돌아오면: python3 tools/board-card.py --sweep" % e)
+    return 0
+
+
 def cmd_merged(dry):
     """main 에 합쳐진 커밋들의 해시가 적힌 review 카드를 done 으로. fast-forward 도 ORIG_HEAD..HEAD 로 잡힌다."""
     g = lambda *a: subprocess.run(["git"] + list(a), capture_output=True, text=True).stdout.strip()
@@ -966,15 +1046,9 @@ def cmd_merged(dry):
                 continue
             if t.get("column") != "review":
                 continue
-            # 「(추정) 커밋 X」 · 「(누구 의 커밋) 커밋 X」 줄은 빼고 센다 — 엉뚱한 카드에 적힌 남의 커밋일 수 있어,
-            # 그것이 main 에 들면 이 카드가 done 이 된다(qa 시뮬 · 10-03 개발3 넷)
-            own = sorted({h for ln in memo.splitlines() if "(추정)" not in ln and "의 커밋)" not in ln
-                          for h in re.findall(r"커밋 ([0-9a-f]{7,40})\b", ln)})
-            # 마지막 「커밋 …」 줄 뒤에 검수 · 열 줄이 아닌 메모(「남은 것: …」)가 붙었으면 일이 이어지는 카드다 — 쓸지 않는다
-            # (qa 12-03 시뮬 — 쓸기 148 중 넷이 그 꼴 · board-stale (ㄷ) 과 같은 거르기)
-            ls = [x for x in memo.splitlines() if x.strip()]
-            last = max((i for i, x in enumerate(ls) if re.search(r"커밋 [0-9a-f]{7,40}\b", x)), default=None)
-            if last is not None and not all(re.search(r"검수 (통과|걸림)|확인\(작업우선순위\)|열 \w+ → \w+|^\s*(\d{1,2}:\d{2}\s+)?답:", x) for x in ls[last + 1:]):
+            own = own_commits(memo)
+            tail = after_last_commit(memo)
+            if tail is not None and not all(REVIEW_TAIL.search(x) for x in tail):
                 continue
             if own and all(in_main(h) for h in own) and not open_question(memo):
                 t["column"] = "done"
@@ -1044,7 +1118,7 @@ def design_parent(doc, t):
     return None
 
 
-KNOWN_FLAGS = {"--force", "--label", "--help", "--mine", "--gate", "--measuring-list", "--commit", "--merged", "--dry", "--new",
+KNOWN_FLAGS = {"--force", "--label", "--help", "--mine", "--gate", "--measuring-list", "--commit", "--merged", "--sweep", "--dry", "--new",
                "--todo", "--measured", "--ask", "--answer", "--after", "--measuring", "--sub", "--rank", "--tag", "--title",
                "--assign", "--done", "--doing", "--review", "--done-when", "--done-check", "--kind", "--way", "--revert", "--check", "--check-run", "--work", "--show", "--design", "--fix", "--today", "--today-off", "--today-table", "--piles", "--allow", "--take", "--sub-who", "--verified", "--ledger", "--say", "--pair"}
 KINDS = ("가", "나", "다")   # 「일은 셋으로 가른다」 — 묻지 않음 · 하고 보인다 · 먼저 묻는다
@@ -1077,6 +1151,8 @@ def main(argv):
         return cmd_commit("--dry" in argv)
     if argv[0] == "--merged":
         return cmd_merged("--dry" in argv)
+    if argv[0] == "--sweep":
+        return cmd_sweep("--dry" in argv)
     if argv[0] == "--check-run":
         return cmd_check_run()
     if argv[0] == "--ledger":
