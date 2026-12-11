@@ -2224,7 +2224,7 @@ def sub_count_check(key, line):
 # ── 갈림 ① ② 지킴 (2026-12-10 재권님 「응 좋아」 · 룰북 일하는방식 「업무 종류 셋 — 갈림길 셋 표 한 장」) ──
 BRANCH_MODE = os.environ.get("KJC_BRANCH_MODE", "block")   # block 멈춤 · look 알리기만 — 재권님 여쭌 글 「멈추게」(12:0x) · qa 재생 ② 헛걸림 0 · ① 은 옛 카드 다시 배분만 알리기(아래)
 WAY_GIVEN = False                                        # 이번 부름에 --way 를 함께 줬나(main 이 채움)
-OK_TIME = re.compile(r"「응」[^\n]{0,12}?\d{1,2}:\d{2}|응[」\s]*\(?\d{1,2}:\d{2}")
+OK_TIME = re.compile(r"「응(?: [^」\n]{0,10})?」[^\n]{0,20}?\d{1,2}:\d[\dx]|응[」\s]*\(?\d{1,2}:\d[\dx]")   # 「응」 · 「응 만들어」 · 날짜 앞붙음 · 「11:2x」 꼴
 
 
 def branch_note(msg, soft=False):
