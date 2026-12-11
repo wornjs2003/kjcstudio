@@ -173,7 +173,7 @@ def root_dup_lines():
                 core = l.startswith("<!-- 핵심 줄:")
                 continue
             if not core and len(norm(l)) >= DUP_MIN and not skip(norm(l)):
-                root.add(norm(l))                 # 핵심 줄 덩어리는 일부러 둔 복제라 뺌(check-rules 「루트 핵심 줄이 원본과 갈림」 이 지킴)
+                root.add(norm(l))                 # 핵심 줄 덩어리는 일부러 둔 복제라 뺌(12-11 루트에서 다 닫힘 · 그 대조 검사는 걷음 — 다시 생기면 이 거름이 받음)
     except OSError:
         return None
     out = []
