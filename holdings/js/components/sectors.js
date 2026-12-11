@@ -99,7 +99,7 @@ export function spanChipsHtml(cur = 'd', mkt = 'kr') {
   const ready = SPAN_READY[mkt] || ['d'];
   return SPANS.map((s) => {
     const ok = ready.includes(s.id);
-    return `<button class="kh-chip${s.id === cur ? ' is-active' : ''}${
+    return `<button class="ui-chip kh-chip${s.id === cur ? ' is-active' : ''}${
       ok ? '' : ' kh-todo-chip'}" data-span="${s.id}"${
       ok ? '' : ` disabled data-tip="${SPAN_NOT_READY}"`}>${s.label}</button>`;
   }).join('');
