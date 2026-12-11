@@ -7,7 +7,7 @@
           herdr 로 WAKE_MARK 로 시작하는 한 줄을 넣는다
 남기는 것 logs/wake.log 에 넣음 · 기다림 · 그만둠과 그 까닭 · logs/wake-state.json 에 읽은 자리 · 기다리는 줄 · 마지막으로 돈 시각
 덧 일(KJC_WAKE=send 일 때만) — 1분마다 기록기 한 줄(logs/load/<날짜>.log · 부하 · 스왑 · 처리 장치 큰 셋) · 07:10 뒤 그날 한 번 매일 점검 → 점검 알림을 띄움
-          · 04:30 뒤 그날 한 번 새벽 정리(tools/headless-sweep.py — 주인 없이 남은 헤드리스 크롬 닫기)
+          · 04:30 뒤 그날 한 번 새벽 정리(tools/headless-sweep.py — 주인 없이 남은 헤드리스 크롬 닫기) → 시안 자리 날마다 사본(tools/mockup-keep.py --backup)
           (새 주기 작업 등록 없이 이 바퀴에 얹음)
 
 세션 안에서 돌지 않는 까닭 — 깨울 쪽이 세션이면 그 세션이 멈췄을 때 아무도 안 깨운다(작업우선순위 자기 /clear).
@@ -462,7 +462,8 @@ def once_after(state, key, at, tools, out_name, name):
     if state.get(key) == day or (now.tm_hour, now.tm_min) < at:
         return False
     with open(os.path.join(LOGS, out_name), "a", encoding="utf-8") as out:
-        chain = "import subprocess, sys\nfor t in %r:\n    subprocess.run([sys.executable, '-u', t])" % ([os.path.join(HERE, t) for t in tools],)
+        cmds = [[os.path.join(HERE, t.split()[0])] + t.split()[1:] for t in tools]   # 「도구 인자」 꼴도 받음(시안 사본 --backup)
+        chain = "import subprocess, sys\nfor t in %r:\n    subprocess.run([sys.executable, '-u'] + t)" % (cmds,)
         subprocess.Popen([sys.executable, "-c", chain], cwd=os.path.dirname(HERE), stdout=out, stderr=out,
                          stdin=subprocess.DEVNULL, start_new_session=True)
     state[key] = day
@@ -476,8 +477,9 @@ def sweep_daily(state):
 
 
 def sweep_dawn(state):
-    """04:30 이 지나면 그날 한 번 새벽 정리(tools/headless-sweep.py — 주인 없이 남은 헤드리스 크롬만 닫음 · 개발 · 메인 자리 데이터는 안 건드림)."""
-    return once_after(state, "dawn_day", DAWN_AT, ["headless-sweep.py"], "headless-sweep.out", "새벽 정리")
+    """04:30 이 지나면 그날 한 번 새벽 정리(tools/headless-sweep.py — 주인 없이 남은 헤드리스 크롬만 닫음 · 개발 · 메인 자리 데이터는 안 건드림)
+    → 시안 자리 날마다 사본(tools/mockup-keep.py --backup · 그날 것 있으면 안 함 · 같은 디스크)."""
+    return once_after(state, "dawn_day", DAWN_AT, ["headless-sweep.py", "mockup-keep.py --backup"], "headless-sweep.out", "새벽 정리")
 
 
 def _run(cmd):
