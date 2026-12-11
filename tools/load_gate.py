@@ -121,6 +121,27 @@ def hog():
     return sorted(seen or [])
 
 
+# 무거운 일 — 한 번에 1분 넘게 돌거나 화면 여러 장 · 기록 여러 날을 통째로 도는 일(목록은 작업우선순위 12-11 13:5x · 룰북 그 절 6번)
+HEAVY = ("단타 판 검증 재생", "qa 기록 재생", "하루 되짚기 뽑기", "check-all", "지난 판 다시 짓기")
+
+
+def heavy_head(name):
+    """무거운 일 머리 줄 — 넘음이면 「부하 넘음 — 기다림」 을 내고 2 · 주의면 알리고 0 · 보통 · 못 잼 · 끔(KJC_LOAD_GATE=off)이면 0."""
+    if os.environ.get("KJC_LOAD_GATE", "block") == "off":
+        return 0
+    try:
+        kind, _, why = state()
+    except Exception as e:
+        print("부하 못 읽음 %s — 그대로 돎" % type(e).__name__, file=sys.stderr)
+        return 0
+    if kind == "넘음" and os.environ.get("KJC_LOAD_GATE", "block") == "block":
+        print("부하 넘음 — 기다림 · %s 안 돌림 · %s(룰북 자리와서버 「맥미니 부하 기준」 6번)" % (name, why))
+        return 2
+    if kind in ("넘음", "주의"):
+        print("부하 %s — 알림 · %s 돎 · %s" % (kind, name, why), file=sys.stderr)
+    return 0
+
+
 def main():
     kind, _, why = state()
     print("부하 %s — %s" % (kind, why))
