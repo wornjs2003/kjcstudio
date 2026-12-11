@@ -212,7 +212,7 @@ def reader(event):
     parts = [relay_part(relay)] if relay else []
     if dead:
         parts.append("[훅 고장 · 알림 실패 — tools/hook_guard.py · tools/sweep-notify.py] 아래 세션이 막는 훅의 고장으로 그 자리에서 멈췄거나 매일 점검 알림 보내기가 실패했습니다. 재권님께 바로 보고하고 룰팀(개념정의)에 고침을 청합니다 · "
-                     "고친 뒤 깨우기가 그 세션을 다시 돌립니다(루트 「총칙 — 일하는 절차」 막는 훅 고장 줄).\n  · " + "\n  · ".join(dead))
+                     "고친 뒤 깨우기가 그 세션을 다시 돌립니다(룰 「막는 훅 고장」).\n  · " + "\n  · ".join(dead))
     if cleared:
         parts.append("[비운 세션 — 알림만 · tools/hook-session-start.py] 아래 세션이 /clear 로 비워져 새로 시작했습니다 — 그 창 상태를 말할 때 이 줄을 먼저 봅니다"
                      "(그 창에 /clear 를 다시 청하지 않습니다 · 깨우기는 세션 밖 주기 작업 몫).\n  · " + "\n  · ".join(cleared))

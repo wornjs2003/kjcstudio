@@ -35,7 +35,7 @@ TOOLS = [
     ("멈춘 카드", ["tools/board-stale.py"]),
     ("대조 전체", ["tools/check-all.py"]),
     ("문서 검사", ["debugging/check.py", "--auto"]),
-    ("훅 쌍", ["tools/hook-pairs.py"]),        # 막는 훅마다 걸려야 · 안 걸려야 한 쌍 — 「총칙 — 일하는 절차」 훅 날마다 검증
+    ("훅 쌍", ["tools/hook-pairs.py"]),        # 막는 훅마다 걸려야 · 안 걸려야 한 쌍 — 룰 「막는 훅 고장」 날마다 검증
     ("룰 색인", ["tools/rulebook-extract.py", "--index", "--check"]),   # 이름표 색인 낡음 · 같은 이름표 두 절 — rule-docs 덩어리 절 7번
     ("검수 칸 쓸기", ["tools/board-card.py", "--sweep"]),   # 머지 없이 직행한 커밋 카드도 마지막 판정 통과면 done — 구멍 8(시험 판이면 --dry 를 붙임)
 ]

@@ -104,7 +104,7 @@ def board_read(bc, sid):
 def wait_block(n_left=None):
     """답 끝 훅이 재시작 기다림으로 돌려보낼 때 낼 글."""
     return {"decision": "block", "reason": "재시작 중 — 보드를 잠시 못 읽습니다(고장 아님). `python3 tools/restart-window.py --wait` 를 한 번 돌린 뒤 같은 끝줄만 다시 내십시오"
-            " — 루트 「총칙 — 일하는 절차」 막는 훅 고장 줄의 재시작 토막"}
+            " — 룰 「막는 훅 고장」 재시작 토막"}
 
 
 def note_skip(name, why):
