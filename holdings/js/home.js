@@ -234,7 +234,7 @@ function paintMkt() {
 
   el.innerHTML = `
     <span><i class="kh-pdot ${live ? '' : 'off'}"></i>국내
-      <span class="kh-chip ${live ? 'live' : ''}">${phase.label}</span>
+      <span class="ui-chip kh-chip ${live ? 'live' : ''}">${phase.label}</span>
       <b class="kh-mkt-note">${phase.note}</b></span>
     ${counts}${futures}`;
 }
@@ -509,7 +509,7 @@ async function showMarket(key) {
   if (name) { name.textContent = h.name; setMkTerm(MK_TERM[key]); }
   if (v) { v.className = 'kh-idx-v kh-num ' + h.dirClass; v.textContent = h.value; }
   if (yr) { yr.textContent = h.range; yr.dataset.stamp = ''; }   // 종목으로 돌아오면 52주 줄을 다시 칠하게(paintYearRange 의 stamp)
-  if (per) per.innerHTML = `<span class="kh-chip live" style="cursor:default">${h.per}</span>`;
+  if (per) per.innerHTML = `<span class="ui-chip kh-chip live" style="cursor:default">${h.per}</span>`;
   if (foot) { foot.innerHTML = `<span data-tip="${h.footTitle}">${h.foot[0]}</span><span${j.source ? ` data-tip="${j.source}"` : ''}>${h.foot[1]}</span>`; paintFlowFoot(foot, null); }
   if (host) {
     if (mkDrop) mkDrop();
@@ -544,7 +544,7 @@ async function enterMkSide() {
   if (!mkSide) {
     if (getComputedStyle(card).position === 'static') card.style.position = 'relative';
     mkSide = document.createElement('div');
-    mkSide.className = 'kh-card kh-rank-card kh-mk-side';
+    mkSide.className = 'ui-card kh-card kh-rank-card kh-mk-side';
     mkSide.style.cssText = 'position:absolute;inset:0;margin:0;z-index:6;overflow:hidden';
     /* 칸 사이 틈 · 배치는 카드가 받은 것을 그대로 — 판은 카드 안이라 같은 클래스여도 카드 바깥 규칙(order 등)과 갈린다 */
     const cs = getComputedStyle(card);
@@ -1245,10 +1245,10 @@ function themeList() {
 
 /* 위 줄 · 아래 줄 칩 */
 function themeBigChipsHtml() {
-  const flow = `<button class="kh-chip kh-flow-chip${themeBig === FLOW ? ' is-active' : ''}" type="button" data-tbig="${FLOW}">${FLOW}</button>`
+  const flow = `<button class="ui-chip kh-chip kh-flow-chip${themeBig === FLOW ? ' is-active' : ''}" type="button" data-tbig="${FLOW}">${FLOW}</button>`
     + '<span class="kh-chip-bar"></span>';
   if (!themeGroups) return flow + `<span class="kh-mut">${themeGroupsFail ? '테마 목록을 못 받았습니다' : '테마 목록을 받는 중'}</span>`;
-  return flow + themeGroups.map((g) => `<button class="kh-chip${g.name === themeBig ? ' is-active' : ''}" type="button"
+  return flow + themeGroups.map((g) => `<button class="ui-chip kh-chip${g.name === themeBig ? ' is-active' : ''}" type="button"
     data-tbig="${escT(g.name)}" data-tip="작은 테마 ${g.themes.length}">${escT(g.name)}</button>`).join('');   // 숫자는 안 붙인다(재권님 「반도체나 다른 테마도 숫자는 빼고」)
 }
 
@@ -1258,7 +1258,7 @@ function themeSubChipsHtml() {
     if (!d) return `<span class="kh-mut">${flowFail ? '수급을 못 받았습니다' : '수급을 받는 중'}</span>`;
     if (!d.prevDay) return '<span class="kh-mut">넥스트 5분 거래량을 쌓는 중 — 어제 값이 생기는 다음 거래일부터 견줍니다</span>';
     if (!d.compared) return '<span class="kh-mut">어제 같은 구간 값이 없어 아직 견줄 수 없습니다 — 어제 값이 있는 구간이 오면 견줍니다</span>';
-    const one = (sel, label, n, title) => `<button class="kh-chip kh-sub-chip${flowSel === sel ? ' is-on' : ''}" type="button"
+    const one = (sel, label, n, title) => `<button class="ui-chip kh-chip kh-sub-chip${flowSel === sel ? ' is-on' : ''}" type="button"
       data-flow="${sel}"${title ? ` data-tip="${escT(title)}"` : ''}>${escT(label)}${n == null ? '' : ` <b class="kh-chip-hit">${n}</b>`}</button>`;
     return one('all', `전체 ${(d.hits || []).length}`, null)
       + (d.themes || []).map((t) => one(t.no, themeLabel(t, d.themes), t.n, `${t.name} · ${t.total ?? '—'}종목 중 ${t.n}`)).join('')
@@ -1266,7 +1266,7 @@ function themeSubChipsHtml() {
   }
   const list = bigThemes();
   if (!list.length) return '<span class="kh-mut">이 큰 테마에 작은 테마가 없습니다</span>';
-  return list.map((t) => `<button class="kh-chip kh-sub-chip${t.no === themeNo ? ' is-on' : ''}" type="button" data-theme="${t.no}"
+  return list.map((t) => `<button class="ui-chip kh-chip kh-sub-chip${t.no === themeNo ? ' is-on' : ''}" type="button" data-theme="${t.no}"
     data-tip="${escT(t.name)} · ${t.pct == null ? '—' : fmtPct(t.pct)} · ${t.count ?? '—'}종목">${escT(themeLabel(t, list))}</button>`).join('');
 }
 
@@ -1359,7 +1359,7 @@ const marketDef = (m) => marketsOf(m).find((x) => x.id === m) || MARKETS[0];
 const usRows = {};          // { NDX100: [{code, name, rank, cap, market}], SPX500: [...] } — 시총 순 · cap 은 달러
 
 function marketChipsHtml(cur) {
-  return marketsOf(cur).map((m) => `<button class="kh-chip${m.id === cur ? ' is-active' : ''}" type="button"
+  return marketsOf(cur).map((m) => `<button class="ui-chip kh-chip${m.id === cur ? ' is-active' : ''}" type="button"
     data-mkt="${m.id}">${m.label}</button>`).join('');
 }
 
@@ -1817,7 +1817,7 @@ function sstsNote() {
   return `${span} · ${(SSTS_SORTS.find(([id]) => id === sstsSort) || [])[1]} 순 · ${m.count}종목`;
 }
 function sstsSubChipsHtml() {
-  const one = (k, id, label, on) => `<button class="kh-chip kh-sub-chip${on ? ' is-on' : ''}" type="button" data-ss-${k}="${id}">${label}</button>`;
+  const one = (k, id, label, on) => `<button class="ui-chip kh-chip kh-sub-chip${on ? ' is-on' : ''}" type="button" data-ss-${k}="${id}">${label}</button>`;
   return SSTS_SORTS.map(([id, l]) => one('sort', id, l, id === sstsSort)).join('')
     + '<span class="kh-mut" aria-hidden="true">·</span>'
     + SSTS_PERIODS.map(([id, l]) => one('per', id, l, id === sstsPeriod)).join('');
@@ -2304,7 +2304,7 @@ function favGroupCodes(grp) {
 function favGroupChipsHtml() {
   const groups = favGroups();
   if (favGroup !== 'all' && favGroup !== 'none' && !groups.some((g) => g.id === favGroup)) favGroup = 'all';
-  const one = (id, label, n) => `<button class="kh-chip kh-sub-chip${favGroup === id ? ' is-on' : ''}" type="button"
+  const one = (id, label, n) => `<button class="ui-chip kh-chip kh-sub-chip${favGroup === id ? ' is-on' : ''}" type="button"
     data-fg="${escT(id)}">${escT(label)} <b class="kh-chip-hit">${n}</b></button>`;
   /* 「전체」 · 「미분류」 칩은 뺐다(2026-11-11 재권님 「전체랑 미분류 지우고」) — 아무 묶음도 안 고르면 전체이고,
      켜진 묶음을 한 번 더 누르면 전체로 돌아간다(아래 kh-sorts2 누름). 'none' 은 칩이 없어 고를 길이 없다 */
@@ -2465,7 +2465,7 @@ function paintSortChips() {
   if (!host) return;
   const th = market === 'THEME';
   host.classList.toggle('kh-theme-strip', th);
-  const chip = ([id, x], on) => `<button class="kh-chip${on ? ' is-active' : ''}" type="button"
+  const chip = ([id, x], on) => `<button class="ui-chip kh-chip${on ? ' is-active' : ''}" type="button"
       data-sort="${id}"${id === 'fav' ? ` data-tip="${escT(SORT_TIPS.fav + '\n' + autoTip())}" data-tip-h="관심"` : sortTipAttr(id)}>${x.label}</button>`;
   const favOpen = !th && (sortBy === 'fav' || FAV_SUB.has(sortBy));
   host.innerHTML = th ? themeBigChipsHtml() : Object.entries(SORTS).filter(([id]) => !FAV_SUB.has(id))

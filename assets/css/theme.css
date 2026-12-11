@@ -119,30 +119,30 @@
   --space-6: 24px;
   --space-7: 32px;
 
-  --radius-sm:   4px;
-  --radius-md:   8px;
-  --radius-lg:   12px;
-  --radius-xl:   20px;
+  --radius-1:   4px;
+  --radius-2:   8px;
+  --radius-3:   12px;
+  --radius-4:   20px;
   --radius-pill: 999px;   /* 끝까지 둥글게 */
 
   /* ── 단추 값 — 종류 다섯(주 · 보조 · 고른 칩과 탭 · 글자만 · 위험) × 바탕 · 글자 · 누름 + 꺼짐 한 벌
      단추 부품이 거는 이름이다. 값은 이미 있는 홀딩스 변수를 가리키고, 새 색은 위험 누름 하나다. ── */
-  --btn-main-bg:      var(--kh-accent);
+  --btn-main-bg:      var(--accent);
   --btn-main-ink:     var(--kh-text-on-fill);
-  --btn-main-press:   var(--kh-accent-hover);
-  --btn-sub-bg:       var(--kh-bg-surface);
-  --btn-sub-ink:      var(--kh-text-secondary);
-  --btn-sub-press:    var(--kh-bg-active);
-  --btn-on-bg:        var(--kh-text-primary);   /* 고른 칩 · 탭은 검정 칠 */
+  --btn-main-press:   var(--accent-hover);
+  --btn-sub-bg:       var(--bg-surface);
+  --btn-sub-ink:      var(--text-secondary);
+  --btn-sub-press:    var(--bg-elevated);
+  --btn-on-bg:        var(--text-primary);   /* 고른 칩 · 탭은 검정 칠 */
   --btn-on-ink:       var(--kh-text-on-fill);
-  --btn-on-press:     var(--kh-text-secondary);
+  --btn-on-press:     var(--text-secondary);
   --btn-text-bg:      transparent;              /* 글자만 — 바탕 없음 */
-  --btn-text-ink:     var(--kh-text-secondary);
-  --btn-text-press:   var(--kh-bg-active);
+  --btn-text-ink:     var(--text-secondary);
+  --btn-text-press:   var(--bg-elevated);
   --btn-danger-bg:    var(--kh-danger-faint);
   --btn-danger-ink:   var(--kh-danger);
   --btn-danger-press: rgb(var(--kh-danger-rgb) / 18%);   /* 위험 누름 — 위험 빨강 18% */
-  --btn-off-bg:       var(--kh-bg-surface);     /* 꺼짐은 다섯 종류가 한 벌 */
+  --btn-off-bg:       var(--bg-surface);     /* 꺼짐은 다섯 종류가 한 벌 */
   --btn-off-ink:      var(--kh-text-dim);
 
   /* ══════════════════════════════════════════════════════════════════
@@ -373,9 +373,9 @@
 
      이 값이 theme.css 에 있어야 하는 이유: base.css 에만 두면 theme.css 만 읽는
      화면에서 값을 못 찾아 모서리가 0px(각진 사각형)이 된다. */
-  --kh-radius-sm: 8px;    /* 버튼 · 칩 · 탭 */
-  --kh-radius-md: 12px;   /* 작은 카드 · 입력칸 */
-  --kh-radius-lg: 20px;   /* 카드 */
+  --kh-radius-sm: var(--radius-2);    /* 버튼 · 칩 · 탭 */
+  --kh-radius-md: var(--radius-3);   /* 작은 카드 · 입력칸 */
+  --kh-radius-lg: var(--radius-4);   /* 카드 */
   --kh-radius-xl: 24px;   /* 아주 큰 면 */
 
   /* ── 글꼴 ─────────────────────────────── */
@@ -384,10 +384,10 @@
   --kh-font-mono: "JetBrains Mono", "SF Mono", Menlo, Monaco, Consolas, monospace;
   /* 홈 글자 단계 넷 (2026-11-09 재권님 「화면에 보이는 폰트 크기가 큰거 작은거 섞여있는데 이거 정리해줘」 → 그림 「응」).
      홈 CSS(holdings/css/home.css)의 글자 크기는 이 넷만 쓴다 — 큰 가격 · 큰 제목(18px 넘는 것)과 좁은 폭 바닥(11px)은 밖 */
-  --kh-fs-sm: 11px;     /* 작게 — 둘째 줄 · 출처 · 시각 · 이름표 */
-  --kh-fs-md: 12.5px;   /* 본문 — 종목 이름 · 뉴스 제목 · 표 숫자 */
-  --kh-fs-lg: 14px;     /* 강조 — 칸 제목 · 탭 · 가격 */
-  --kh-fs-xl: 16px;     /* 제목 */
+  --kh-fs-sm: var(--fs-1);     /* 작게 — 둘째 줄 · 출처 · 시각 · 이름표 */
+  --kh-fs-md: var(--fs-2);   /* 본문 — 종목 이름 · 뉴스 제목 · 표 숫자 */
+  --kh-fs-lg: var(--fs-3);     /* 강조 — 칸 제목 · 탭 · 가격 */
+  --kh-fs-xl: var(--fs-4);     /* 제목 */
 
   /* ── 서브 페이지(analysis·roadmap)가 쓰는 이름 ──
      값은 위와 같고 이름만 다르다. h-page.css 계열에서 참조한다. */
