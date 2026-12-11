@@ -49,18 +49,66 @@ def body(name):
     """업무 파일 본문 — main 판 · 없으면 폴더 판 · 없으면 None. 룰 글 속 이름 열쇠(「{세션:<열쇠>}」 · 「{팀:<열쇠>}」)는
     여기 한 곳에서 지금 이름으로 끼운다 — 시작 훅 · 카드 도구 두 길이 다 이 본문을 읽는다(qa 검수 걸림 5bd82a0 — 카드 도구 길이 날글)."""
     rel = "%s/%s.md" % (WORK_DIR, name)
-    t = _git("show", "main:" + rel)
+    t = _read(rel)
     if t is None:
-        try:
-            t = open(os.path.join(ROOT, rel), encoding="utf-8").read()
-        except OSError:
-            return None
+        return None
+    t = t.rstrip() + path_rules(t)
     try:
         import seat_names
         t = seat_names.fill(t)
     except Exception:          # 안내 글 재료라 막지 않음 — 못 부르면 글 그대로
         pass
     return t
+
+
+def _read(rel):
+    """저장소 파일 글 — main 판 · 없으면 폴더 판 · 없으면 None."""
+    t = _git("show", "main:" + rel)
+    if t is None:
+        try:
+            t = open(os.path.join(ROOT, rel), encoding="utf-8").read()
+        except OSError:
+            return None
+    return t
+
+
+PATH_HEAD = "함께 넣는 경로 룰:"
+# 2026-12-11 구멍 3 — 파일을 안 여는 일(그림 · 검수 · 배분)에는 경로 룰(.claude/rules/*.md)이 안 실린다 · 업무 파일 머리(앞 여덟 줄)에
+# 「함께 넣는 경로 룰: screen.md 「총칙 — 화면」 · code.md 「총칙 — 코딩 기본」」 꼴로 적으면 그 절만 업무 본문 뒤에 붙인다
+# (재권님 「구멍 넷을 먼저 메우고 검증하고 줄이고 검증한다」 15:16 · 안 temp/토론-루트설명서-줄이기안.md 3절)
+
+
+def section(text, title):
+    """룰 글에서 제목에 title 이 든 절 — 머리 줄부터 같은 단 이상의 다음 머리 앞까지 · 없으면 None."""
+    lines = text.split("\n")
+    for i, ln in enumerate(lines):
+        m = re.match(r"^(#{2,4}) ", ln)
+        if m and title in ln:
+            lv, out = len(m.group(1)), [ln]
+            for l2 in lines[i + 1:]:
+                m2 = re.match(r"^(#{1,4}) ", l2)
+                if m2 and len(m2.group(1)) <= lv:
+                    break
+                out.append(l2)
+            return "\n".join(out).rstrip()
+    return None
+
+
+def path_rules(text):
+    """업무 파일 머리의 「함께 넣는 경로 룰」 줄 → 붙일 글(앞 빈 줄 포함) · 줄이 없으면 빈 글 · 못 찾은 절은 「못 넣음」 한 줄(0 으로 안 냄)."""
+    out = []
+    for ln in text.split("\n")[:8]:
+        if not ln.startswith(PATH_HEAD):
+            continue
+        for m in re.finditer(r"([\w.-]+\.md)\s*「([^」]+)」", ln[len(PATH_HEAD):]):
+            rel = ".claude/rules/%s" % m.group(1)
+            src = _read(rel)
+            sec = section(src, m.group(2)) if src else None
+            if sec is None:
+                out.append("[함께 넣는 경로 룰] 못 넣음 — %s 「%s」 절을 못 찾음 · 읽기 도구(Read)로 여십시오" % (rel, m.group(2)))
+            else:
+                out.append("[함께 넣는 경로 룰 · %s 「%s」] — 이 업무는 그 파일을 안 열어도 이 절을 따른다\n%s" % (rel, m.group(2), sec))
+    return ("\n\n" + "\n\n".join(out)) if out else ""
 
 
 def standing(session):
@@ -146,20 +194,49 @@ def paged(items, budget=LIMIT, expand_it=True):
             cur.append("[업무 룰 · %s] 못 넣음 — 파일 없음(%s/%s.md) · 업무 이름을 확인하십시오" % (n, WORK_DIR, n))
             continue
         piece = "[업무 룰 · %s] %s/%s.md — 이 업무를 하는 동안 따른다\n%s" % (n, WORK_DIR, n, b.strip())
-        full = True
         if len(piece) > budget:
-            piece = "[업무 룰 · %s] 넘침 — 한 파일이 한도를 넘는다 · 읽기 도구(Read)로 %s/%s.md 를 여십시오" % (n, WORK_DIR, n)
-            full = False
+            # 한 파일이 한 쪽을 넘으면 줄 경계에서 나눠 쪽마다 싣는다 — 「넘침 — Read」 한 줄만 넣으면 본문이 문맥에 안 든다
+            if cur:
+                out.append(("\n\n".join(cur), names))
+                cur, names, used = [], [], 0
+            parts = split_body(n, b.strip(), budget)
+            out.extend((part, []) for part in parts[:-1])
+            cur, names, used = [parts[-1]], [n], len(parts[-1])   # 마지막 쪽은 뒤 업무와 한 쪽에 — 쪽(설정 등록 수)을 아낀다
+            continue
         if used + len(piece) > budget and cur:
             out.append(("\n\n".join(cur), names))
             cur, names, used = [], [], 0
         cur.append(piece)
-        if full:
-            names.append(n)
+        names.append(n)
         used += len(piece)
     if cur:
         out.append(("\n\n".join(cur), names))
     return out
+
+
+def split_body(name, text, budget=LIMIT):
+    """한 쪽을 넘는 업무 본문 → 쪽 글 목록 — 절 머리(「#」) 앞을 먼저, 없으면 빈 줄 · 줄 끝에서 끊는다. 쪽마다 「(N/M)」 머리."""
+    room = budget - 120                              # 쪽 머리 줄 몫
+    chunks, cur = [], []
+    size = 0
+    for line in text.split("\n"):
+        while len(line) > room:                      # 한 줄이 쪽보다 긴 드문 경우 — 글자로 자른다
+            if cur:
+                chunks.append("\n".join(cur))
+                cur, size = [], 0
+            chunks.append(line[:room])
+            line = line[room:]
+        heading = line.startswith("#") and size > room * 2 // 3   # 절 머리는 쪽 셋에 둘을 넘겼으면 새 쪽에서 시작
+        if cur and (size + len(line) + 1 > room or heading):
+            chunks.append("\n".join(cur))
+            cur, size = [], 0
+        cur.append(line)
+        size += len(line) + 1
+    if cur and "\n".join(cur).strip():
+        chunks.append("\n".join(cur))
+    m = len(chunks)
+    return ["[업무 룰 · %s (%d/%d)] %s/%s.md — 이 업무를 하는 동안 따른다%s\n%s"
+            % (name, i + 1, m, WORK_DIR, name, "" if i == 0 else " · 앞 쪽에서 이어짐", c) for i, c in enumerate(chunks)]
 
 
 def pages(items, budget=LIMIT, expand_it=True):

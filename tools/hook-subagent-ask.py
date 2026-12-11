@@ -30,6 +30,7 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 MODE = os.environ.get("KJC_SUBAGENT_HOOK", "block")    # block | look | off
+LOAD_MODE = os.environ.get("KJC_LOAD_GATE", "block")   # 부하 머리 줄 — block(넘음이면 막음 · 기본 · 지나가는 길은 --load-pass) | look(알리기만) | off
 # 읽기만 하는 하위는 「일을 나누는 것」 이 아니라 빼다 — 파일 검색 · 공식 문서 찾기 (2026-10-03 재권님 「해줘」).
 # qa 재생에서 기록의 Agent 호출 18건 중 7건이 이 둘이었다.
 READ_ONLY = {"Explore", "claude-code-guide"}
@@ -67,6 +68,50 @@ def live_allow():
         return None
 
 
+def load_pass():
+    """이 세션에 오늘 부하 지나감 표시(카드 도구 --load-pass · logs/load-pass.json)가 있으면 그 까닭 · 없거나 못 읽으면 None."""
+    try:
+        here = os.path.dirname(os.path.abspath(__file__))
+        sys.path.insert(0, here)
+        import hook_main_copy
+        root = hook_main_copy.main_root(here) or os.path.dirname(here)
+        d = json.load(open(os.path.join(root, "logs", "load-pass.json"), encoding="utf-8"))
+        me = os.environ.get("KJC_BOARD_LABEL") or ""
+        if not me:
+            spec = __import__("importlib.util").util.spec_from_file_location("bc_p", os.path.join(here, "board-card.py"))
+            bc = __import__("importlib.util").util.module_from_spec(spec)
+            spec.loader.exec_module(bc)
+            me = bc.label_of(bc.session_name()) or ""
+        got = d.get(me) or {}
+        return got.get("why") if got.get("day") == time.strftime("%Y-%m-%d") else None
+    except Exception:          # 못 읽으면 표시 없음 — 막기가 켜져 있으면 막힘 쪽(지나감은 표시가 있어야만)
+        return None
+
+
+def load_head(desc):
+    """무거운 일 머리 줄 — 부하가 넘음 · 주의면 알림(block 이면 넘음에 막음) · 룰북 자리와서버 「맥미니 부하 기준」 6번 · 못 읽으면 조용히 지나감."""
+    if LOAD_MODE == "off":
+        return
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import load_gate
+        kind, _, why = load_gate.state()
+    except Exception:
+        return
+    if kind not in ("넘음", "주의"):
+        return
+    msg = ("부하 %s — %s · 하위 작업자(%s)를 새로 띄우는 것은 무거운 일입니다 — 넘음이면 기다리고, 오늘 우선 일 · 작업우선순위가 표시한 일만 지나갑니다"
+           "(룰북 자리와서버 「맥미니 부하 기준」 6번)" % (kind, why, desc))
+    passed = load_pass()
+    if passed:
+        msg += " · 오늘 지나감 표시 있음(작업우선순위 — %s)" % passed
+    if kind == "넘음" and LOAD_MODE == "block" and not passed:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                                 "permissionDecisionReason": "부하 넘음 — 기다림 · " + msg}}, ensure_ascii=False))
+    else:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": msg}}, ensure_ascii=False))
+
+
 def main():
     if MODE == "off":
         return 0
@@ -88,6 +133,7 @@ def main():
         ok = m.group(1).splitlines()[0].strip()
         log(root, "\t".join([time.strftime("%Y-%m-%d %H:%M:%S"), os.path.basename(root),
                              os.environ.get("CLAUDE_CODE_SESSION_ID", "")[:8], ok[:120], desc]))
+        load_head(desc)
         return 0
     near = [l for l in prompt.splitlines() if re.search(r"재권님.{0,20}허락\s*\**\s*[:：]|허락.{0,6}[:：].{0,6}재권님", l)]   # 허락 줄을 쓰려 한 줄만 — 본문 낱말은 「없음」 으로
     head = ("허락 줄의 꼴이 다릅니다 — 지시문 첫 줄 맨 앞이 「재권님 허락: 「말씀」(시각)」 이어야 지나갑니다(받은 줄: 「%s」)\n"

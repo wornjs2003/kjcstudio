@@ -32,7 +32,7 @@ import seat_names  # noqa: E402 — 담당 이름 읽기(자리 → 세션) 한 
 
 
 MODE = os.environ.get("KJC_KEEPGO_HOOK", "look")
-SKIP = seat_names.seat_all("참모", ("토론",)) + seat_names.seat_all("총관리", ("작업우선순위",)) + seat_names.seat_all("총관리 직속 · 창구", ("홈페이지_정리",)) + seat_names.seat_all("qa팀", ("qa",))   # 담당 파일 못 읽으면 옛 이름 · 대화만 하는 창 · 상시 카드로 받는 쪽 · 창구 · qa — 빈 창 알림 훅도 이 목록을 가져다 쓴다
+SKIP = seat_names.seat_all("총관리", ("작업우선순위",)) + seat_names.seat_all("총관리 직속 · 창구", ("홈페이지_정리",)) + seat_names.seat_all("qa팀", ("qa",))   # 담당 파일 못 읽으면 옛 이름 · 상시 카드로 받는 쪽 · 창구 · qa(참모는 12-11 「응 넣어」 로 공통에 듦) — 빈 창 알림 훅도 이 목록을 가져다 쓴다
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOGS = os.environ.get("KJC_KEEPGO_LOGDIR") or os.path.join(os.path.dirname(HERE), "logs")
 LOG = os.path.join(LOGS, "keep-going.log")

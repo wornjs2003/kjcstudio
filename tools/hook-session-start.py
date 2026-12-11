@@ -288,7 +288,7 @@ def clear_notice(root, sid):
         return
 
 
-NO_CARD_SKIP = seat_names.seat_all("참모", ("토론",)) + seat_names.seat_all("총관리", ("작업우선순위",))   # 담당 파일 못 읽으면 옛 이름 · 카드 0 장 /clear 에도 안 깨우는 창 — 대화 창 · 배분 자리 자신(다음 일을 청할 곳이 자기라서)
+NO_CARD_SKIP = seat_names.seat_all("총관리", ("작업우선순위",))   # 담당 파일 못 읽으면 옛 이름 · 카드 0 장 /clear 에도 안 깨우는 창 — 배분 자리 자신(다음 일을 청할 곳이 자기라서) · 참모는 12-11 「응 넣어」 로 공통에 듦
 
 
 def idle_line(root, bc, n, how, sid):

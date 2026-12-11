@@ -33,7 +33,13 @@ def section():
     if i < 0:
         return None
     j = t.find("\n## ", i + len(HEAD))
-    return t[i:j if j > 0 else len(t)].strip()
+    body = t[i:j if j > 0 else len(t)].strip()
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import seat_names
+        return seat_names.fill(body)          # 이름 열쇠를 지금 이름으로 — 업무 파일 본문을 읽는 다른 길(work_rules.body)과 같게
+    except Exception:
+        return body
 
 
 def due(sid):

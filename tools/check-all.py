@@ -31,6 +31,10 @@ CHECKS = [
 
 
 def main():
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import load_gate
+    if load_gate.heavy_head("check-all"):
+        return 2
     failed = []
     for label, script, *args in CHECKS:
         path = os.path.join(HERE, script)

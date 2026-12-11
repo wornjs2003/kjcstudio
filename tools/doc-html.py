@@ -32,6 +32,10 @@ def block(lines):
     out, i = [], 0
     while i < len(lines):
         l = lines[i]
+        if l.strip().startswith("```"):          # 코드 덩어리 — 고정 폭 · 들여쓰기 그대로 · 안의 「#」 · 「-」 를 꼴로 안 읽는다
+            j = i + 1
+            while j < len(lines) and not lines[j].strip().startswith("```"): j += 1
+            out.append("<pre class='doc-pre'>%s</pre>" % html.escape("\n".join(lines[i + 1:j]), quote=False)); i = j + 1; continue
         if not l.strip() or l.strip() == "---" or l.strip().startswith("<!--"):
             i += 1; continue
         if l.startswith("|"):
@@ -78,8 +82,11 @@ src = open(sys.argv[1], encoding="utf-8").read().splitlines()
 out_path = sys.argv[2] if len(sys.argv) > 2 else sys.argv[1].rsplit(".", 1)[0] + ".html"
 title = src[0].lstrip("# ").strip()
 parts, cur, name = [], [], None
+fence = False
 for l in src[1:]:
-    if l.startswith("## "):
+    if l.strip().startswith("```"):
+        fence = not fence
+    if l.startswith("## ") and not fence:            # 코드 덩어리 안 「## 」 는 절이 아니다
         parts.append((name, cur)); name, cur = l[3:].strip(), []
     else:
         cur.append(l)
@@ -107,6 +114,7 @@ body{background:var(--bg);color:var(--text-primary);margin:0}
 .doc li ul{margin:2px 0;padding-left:20px}             /* 아래 단은 한 단 더 */
 .doc strong{color:var(--text-primary)}
 .doc-table td,.doc-table th{padding:6px 8px;border-bottom:1px solid var(--border)}
+.doc-pre{font-family:ui-monospace,Menlo,monospace;font-size:var(--kh-fs-md);line-height:1.6;background:var(--bg-surface);border-radius:var(--kh-radius-md);padding:12px 14px;overflow-x:auto;white-space:pre;color:var(--text-primary)}
 .doc code{font-size:var(--kh-fs-md);background:var(--bg-surface);border-radius:var(--kh-radius-sm);padding:1px 6px}
 </style></head><body><main class="doc"><h1>%s</h1>%s</main></body></html>""" % (html.escape(title), inline(title), body)
 open(out_path, "w", encoding="utf-8").write(page)

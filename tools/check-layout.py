@@ -687,19 +687,29 @@ def main():
         if old is None or new is None:
             return 2
         moved = []
+        lone = []                      # 한쪽에만 있는 칸 — 말없이 건너뛰면 높이 합 차이가 어느 칸 몫인지 안 보인다
         for page, cells in (old or {}).items():
             cur = (new or {}).get(page)
             if not cells or not cur:
                 print("  %s — 한쪽을 못 쟀습니다" % page)
                 return 2
             for key, v in cells.items():
-                if key == "(주소)" or key not in cur:
+                if key == "(주소)":
+                    continue
+                if key not in cur:
+                    lone.append((page, key, args.against, v[1]))
                     continue
                 if abs(v[1] - cur[key][1]) > TOL:
                     moved.append((page, key, v[1], cur[key][1]))
+            for key, v in cur.items():
+                if key != "(주소)" and key not in cells:
+                    lone.append((page, key, args.port, v[1]))
+        for page, key, port, h in lone:
+            print("(알림) %s  %s   %d 에만 있음 · 높이 %d" % (page, key, port, h))
         if not moved:
-            print("%d 과 %d 이 같습니다 — 화면 %d장"
-                  % (args.against, args.port, len(old)))
+            print("%d 과 %d 이 같습니다 — 화면 %d장%s"
+                  % (args.against, args.port, len(old),
+                     " · 한쪽에만 있는 칸 %d(위 알림)" % len(lone) if lone else ""))
             return 0
         for page, key, a, b in moved:
             print("%s  %s   %d  →  %d   (%+d)" % (page, key, a, b, b - a))

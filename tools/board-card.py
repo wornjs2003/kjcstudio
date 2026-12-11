@@ -6,6 +6,7 @@
     python3 tools/board-card.py --new "[갈래] 무엇" "<첫 줄>" [--todo]     담당 라벨은 자동
     python3 tools/board-card.py "<카드 제목 일부>" --today                         오늘 우선 표 달기(작업우선순위만 · 옛 표는 거둠 · 12-10)
     python3 tools/board-card.py --allow <세션> "재권님 허락: 「…」(시각)"         하위 작업자 허락 줄을 한 곳에(작업우선순위 · 줄 선 일 셋 이상인 동안 삶)
+    python3 tools/board-card.py --load-pass <세션> "<일 · 까닭>"                  부하 넘음에도 지나갈 세션을 그날 하루 적음(작업우선순위 · 오늘 우선 일 · 재권님이 기다리시는 일)
     python3 tools/board-card.py --take "<카드>"                                    팀 몫 카드(담당 「<팀>의 쉬는 세션」)를 쉬는 내가 가져감 · 서버 일 카드는 거름
     python3 tools/board-card.py --piles                                             세션별 줄 선 일 수 · 셋 이상이면 하위 작업자 켤 후보(작업우선순위 상시 체크)
     python3 tools/board-card.py --today-off | --today-table ["<카드>"]              오늘 우선 표 거두기 · 진행사항 표 뽑기(상태 넷 · 하위 항목에서 · 카드를 주면 그 카드)
@@ -948,6 +949,19 @@ SWEEP_PASS = re.compile(r"검수 통과|qa (다시 )?시뮬[^\n]*맞음")
 SWEEP_FAIL = re.compile(r"검수 걸림")
 
 
+def unfinished(t):
+    """카드가 아직 안 끝났나 — 남은 하위 항목 · 끝의 정의 덜 참(loop_state) · 마지막 커밋 줄 뒤 「더 옴」 · 「남은 항목」 이면 True(끝남으로 옮기는 세 자리가 같이 씀)."""
+    memo = t.get("memo") or ""
+    if any(not x.get("done") for x in (t.get("subs") or [])):
+        return True
+    if loop_state(memo):
+        return True
+    last = [x for x in memo.splitlines() if re.search(r"커밋 [0-9a-f]{7,40}\b", x)
+            and "(추정)" not in x and "의 커밋)" not in x and not SWEEP_PASS.search(x) and not SWEEP_FAIL.search(x)
+            and "확인(작업우선순위)" not in x]          # 만든 쪽 커밋 줄만 — 창구 짝 줄 · 검수 · 대조 줄이 「더 옴」 을 덮지 않게(qa 8b54ce0 걸림)
+    return bool(last) and bool(re.search(r"남은 항목 [1-9]|더 옴", last[-1]))
+
+
 def own_commits(memo):
     """카드가 든 제 커밋 해시 — 「(추정) 커밋 X」 · 「(누구 의 커밋) 커밋 X」 줄은 뺀다(엉뚱한 카드에 적힌 남의 커밋일 수 있어 · qa 시뮬 10-03)."""
     return sorted({h for ln in (memo or "").splitlines() if "(추정)" not in ln and "의 커밋)" not in ln
@@ -991,7 +1005,7 @@ def cmd_sweep(dry):
         for t in tasks(doc):
             memo = t.get("memo") or ""
             own, tail = own_commits(memo), after_last_commit(memo)
-            if t.get("column") != "review" or not own or tail is None or open_question(memo):
+            if t.get("column") != "review" or not own or tail is None or open_question(memo) or unfinished(t):
                 continue
             if not all(REVIEW_TAIL.search(x) for x in tail):
                 continue
@@ -1025,11 +1039,12 @@ def cmd_merged(dry):
     g = lambda *a: subprocess.run(["git"] + list(a), capture_output=True, text=True).stdout.strip()
     if g("rev-parse", "--abbrev-ref", "HEAD") != "main":
         return 0
-    hashes = [x for x in g("log", "--format=%h", "ORIG_HEAD..HEAD").split() if x]
+    base = "HEAD@{1}" if g("rev-parse", "-q", "--verify", "HEAD@{1}") else "ORIG_HEAD"   # 머지 직전 자리 — ORIG_HEAD 는 낡아 지난 커밋까지 듦(crosscheck 541 줄 · qa 시뮬 12-10)
+    hashes = [x for x in g("log", "--format=%h", base + "..HEAD").split() if x]
     # 옮겨 심은 커밋(cherry-pick -x)은 해시가 바뀌어 세션이 카드에 적은 해시로는 못 찾았다 — 끝났는데 안 닫힌 카드 72(12-03 작업우선순위 잼).
     # 원래 해시도 함께 찾는다 · 쓸기도 「main 에 옮겨 심어진 원래 해시」 를 든 것으로 센다(재권님 「응 해」 12-03 룰 기초 바닥 셋)
     CP = re.compile(r"\(cherry picked from commit ([0-9a-f]{7,40})\)")
-    hashes += [m[:7] for m in CP.findall(g("log", "--format=%B", "ORIG_HEAD..HEAD"))]
+    hashes += [m[:7] for m in CP.findall(g("log", "--format=%B", base + "..HEAD"))]
     picked = {m[:7] for m in CP.findall(g("log", "-n", "3000", "--format=%B", "main"))}
     moved, seen, swept = [], set(), []
     inmain = {}
@@ -1054,6 +1069,8 @@ def cmd_merged(dry):
                 seen.update(hit)
                 if t.get("column") == "review" and open_question(memo):
                     continue                    # 열린 물음이 있으면 done 으로 안 옮긴다 — 현황판에서 숨는다(12-08)
+                if t.get("column") == "review" and unfinished(t):
+                    continue                    # 남은 하위 항목 · 끝의 정의 덜 참 · 「더 옴」 이면 안 닫음(작업우선순위 셈 12-11 — 오늘 손 되돌림 여덟)
                 if t.get("column") == "review":
                     t["column"] = "done"
                     t["memo"] = memo.rstrip() + "\n  %s main 에 합쳐짐(%s) · 열 review → done" % (now(), ",".join(hit))
@@ -1066,7 +1083,7 @@ def cmd_merged(dry):
             tail = after_last_commit(memo)
             if tail is not None and not all(REVIEW_TAIL.search(x) for x in tail):
                 continue
-            if own and all(in_main(h) for h in own) and not open_question(memo):
+            if own and all(in_main(h) for h in own) and not open_question(memo) and not unfinished(t):
                 t["column"] = "done"
                 t["memo"] = memo.rstrip() + "\n  %s 적힌 커밋이 다 main 에 있음(%s) · 쓸기 · 열 review → done" % (now(), ",".join(own))
                 touch(t)
@@ -1144,7 +1161,7 @@ def design_parent(doc, t):
 
 KNOWN_FLAGS = {"--force", "--label", "--help", "--mine", "--gate", "--measuring-list", "--commit", "--merged", "--sweep", "--dry", "--new",
                "--todo", "--measured", "--ask", "--answer", "--after", "--measuring", "--sub", "--rank", "--tag", "--title",
-               "--assign", "--done", "--doing", "--review", "--done-when", "--done-check", "--kind", "--way", "--revert", "--check", "--check-run", "--work", "--show", "--design", "--fix", "--today", "--today-off", "--today-table", "--piles", "--allow", "--take", "--sub-who", "--verified", "--ledger", "--say", "--pair"}
+               "--assign", "--done", "--doing", "--review", "--done-when", "--done-check", "--kind", "--way", "--revert", "--check", "--check-run", "--work", "--show", "--design", "--fix", "--today", "--today-off", "--today-table", "--piles", "--allow", "--load-pass", "--take", "--sub-who", "--verified", "--ledger", "--say", "--pair"}
 KINDS = ("가", "나", "다")   # 「일은 셋으로 가른다」 — 묻지 않음 · 하고 보인다 · 먼저 묻는다
 
 
@@ -1197,6 +1214,10 @@ def main(argv):
         if len(argv) < 3:
             sys.exit("--allow <세션> \"재권님 허락: 「말씀」(시각 · 창 · 장부 번호)\"")
         return cmd_allow(argv[1], argv[2])
+    if argv[0] == "--load-pass":
+        if len(argv) < 3:
+            sys.exit("--load-pass <세션> \"<일 · 까닭>\" — 부하 넘음에도 지나갈 세션(그날 하루)")
+        return cmd_load_pass(argv[1], argv[2])
     if argv[0] == "--piles":
         return cmd_piles()
     if argv[0] == "--take":
@@ -1502,7 +1523,6 @@ WORK_DONE = "[작업 끝]"
 VERIFY_DONE = re.compile(r"\[검증 끝 ([^\]]+)\]")
 BY_JK = "재권님 확인"          # 재권님이 직접 보고 「응」 하신 것 — 검증 칸에 갈라 적는다
 JK_WHY = re.compile(r"^재권님\s*「[^」]+」.*?\b\d{1,2}:\d{2}")   # 재권님 근거 꼴 — 말씀 인용 + 시각(qa 시뮬 12-10 「재권님」 머리만으로 지나감)
-NO_CARD_SEATS = seat_names.seat_all("참모", ("토론",))      # 담당 파일 못 읽으면 옛 이름 · 카드를 안 만지는 자리 — 그 자리가 작업 담당이면 작업우선순위가 작업 끝을 대신 적는다
 SUB_MARKS = re.compile(r"^\s*(?:\[됨\]|\[작업 끝\]|\[검증 끝 [^\]]+\])\s*")
 
 
@@ -1577,7 +1597,7 @@ def cmd_sub_work_done(s, me):
     a, _ = sub_owner(s)
     if not a:
         sys.exit("담당 꼬리표가 없는 하위 — 작업우선순위가 먼저 `--sub-who \"<하위>\" \"<작업>/<검증>\"` 로 답니다")
-    if me != a and not (a in NO_CARD_SEATS and is_taskpriority()):
+    if me != a:   # 참모도 제 카드는 직접 쓴다(플레이북 4장 · 12-11 「응 넣어」 — 「카드 안 만지는 자리」 갈래 걷음)
         sys.exit("이 하위의 작업 담당은 %s 입니다 — 작업 끝은 그 세션이 적습니다" % a)
     if WORK_DONE not in s["text"]:
         s["text"] = WORK_DONE + " " + s["text"]
@@ -1802,6 +1822,32 @@ def cmd_allow(label, line):
     d[lab] = {"line": line, "at": time.strftime("%Y-%m-%d %H:%M")}
     allow_save(d)
     print("하위 허락 적음 — %s · 줄 선 일이 셋 이상인 동안 삶 · 시작 훅이 비우기 · 압축 뒤 다시 넣음" % lab)
+    return 0
+
+
+LOAD_PASS_LOG = "load-pass.json"   # 부하 넘음에도 지나갈 세션 — 세션 라벨 → {까닭 · 날} · 그날만 삶(룰북 자리와서버 「맥미니 부하 기준」 6번)
+
+
+def cmd_load_pass(label, why):
+    """--load-pass <세션> "<까닭>" — 작업우선순위가 오늘 우선 일 · 재권님이 기다리시는 일을 부하 넘음에도 지나가게 표시(그날 하루)."""
+    if not is_taskpriority():
+        sys.exit("부하 지나감 표시는 작업우선순위가 적습니다(세션이 스스로 「기다리시는 일」 이라 해서 지나가지 않음)")
+    lab = own_label(label)
+    known = {own_label(x) for r in seat_rows() for x in (r.get("세션") or []) if isinstance(x, str)}
+    if known and lab not in known:
+        sys.exit("담당 파일에 없는 세션 — %s" % lab)
+    p = os.path.join(os.path.dirname(allow_path()), LOAD_PASS_LOG)
+    try:
+        d = json.load(open(p, encoding="utf-8"))
+        d = d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        d = {}
+    d[lab] = {"why": why.strip(), "day": time.strftime("%Y-%m-%d"), "at": time.strftime("%H:%M")}
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, p)
+    print("부하 지나감 적음 — %s · 오늘 하루 · %s" % (lab, why.strip()))
     return 0
 
 
@@ -2193,7 +2239,7 @@ def sub_count_check(key, line):
 # ── 갈림 ① ② 지킴 (2026-12-10 재권님 「응 좋아」 · 룰북 일하는방식 「업무 종류 셋 — 갈림길 셋 표 한 장」) ──
 BRANCH_MODE = os.environ.get("KJC_BRANCH_MODE", "block")   # block 멈춤 · look 알리기만 — 재권님 여쭌 글 「멈추게」(12:0x) · qa 재생 ② 헛걸림 0 · ① 은 옛 카드 다시 배분만 알리기(아래)
 WAY_GIVEN = False                                        # 이번 부름에 --way 를 함께 줬나(main 이 채움)
-OK_TIME = re.compile(r"「응」[^\n]{0,12}?\d{1,2}:\d{2}|응[」\s]*\(?\d{1,2}:\d{2}")
+OK_TIME = re.compile(r"「응(?: [^」\n]{0,10})?」[^\n]{0,20}?\d{1,2}:\d[\dx]|응[」\s]*\(?\d{1,2}:\d[\dx]")   # 「응」 · 「응 만들어」 · 날짜 앞붙음 · 「11:2x」 꼴
 
 
 def branch_note(msg, soft=False):

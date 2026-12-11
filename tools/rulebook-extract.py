@@ -729,7 +729,19 @@ def _fill(t):
         return t
 
 
+KNOWN_ARGS = {"--index", "--check"}
+
+
 def main():
+    if any(a in ("-h", "--help") for a in sys.argv[1:]):
+        print("python3 tools/rulebook-extract.py            룰 책 데이터(projects/data/rulebook-docs.js)를 다시 뽑아 씀\n"
+              "python3 tools/rulebook-extract.py --check    쓰지 않고 낡음만 잼(같음 0 · 낡음 1)\n"
+              "python3 tools/rulebook-extract.py --index    색인 .claude/룰색인.json (--check 와 함께면 낡음만)")
+        return 0
+    odd = [a for a in sys.argv[1:] if a not in KNOWN_ARGS]
+    if odd:
+        print("모르는 인자 %s — 아무것도 안 씀 · --help 로 쓰는 법" % " ".join(odd))   # 모르는 인자로 불려 데이터를 다시 쓰던 일(qa 12-11 13:5x)
+        return 2
     if "--index" in sys.argv:
         return main_index()
     try:

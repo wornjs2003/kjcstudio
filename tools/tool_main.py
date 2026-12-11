@@ -6,7 +6,7 @@
 표시는 개발 폴더 판에서 읽으므로 세션 폴더에 파일이 없거나 낡아도 걸린다. 작업 폴더(cwd)는 그대로라 도구 안 git 셈은 그 폴더 것이다.
 
     plan(cmd, cwd)   → (바꾼 명령, [도구 이름]) · 바꿀 것이 없으면 None
-    MODE             KJC_TOOL_MAIN — look 알리기만(기본 · qa 시뮬 전) · on 바꿈 · off
+    MODE             KJC_TOOL_MAIN — on 바꿈(기본) · look 알리기만 · off
 안 바꾸는 것 — 표시 없는 도구(찍기 · 칸 견줌처럼 이 폴더 temp · 화면을 다룸) · 개발 폴더에서 부른 것 · 절대 경로 · 「KJC_TOOL_HERE=1」 을 붙인 명령.
 본문 — 문안 temp/개념정의-도구최신판.md.
 """
@@ -14,7 +14,7 @@ import os
 import re
 import time
 
-MODE = os.environ.get("KJC_TOOL_MAIN", "look")
+MODE = os.environ.get("KJC_TOOL_MAIN", "on")
 MARK = "# 어디서: 개발 폴더 판"
 MARK_LINES = 5                      # 머리 몇 줄 안에서 표시를 찾나
 HERE_FLAG = "KJC_TOOL_HERE=1"

@@ -378,6 +378,10 @@ def build(day):
 
 
 def main():
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import load_gate
+    if load_gate.heavy_head("하루 되짚기 뽑기"):
+        return 2
     argv = sys.argv[1:]
     day = datetime.datetime.now(KST).date()
     known = {"--dry"}

@@ -42,7 +42,6 @@ NOW_S = 30                          # --now 가 그 세션 줄을 보는 길이(
 NOW_STEP = 2                        # --now 가 처음 기다림 · 다시 보는 간격(초)
 TODAY_EVERY_MIN = 15                # 오늘 우선 표가 있으면 이 간격으로 작업우선순위를 깨워 상시 체크(분) — 짐작 값 · 재권님께 다음에 여쭘(룰북 일하는 방식 「오늘 우선」)
 TODAY_WHO = seat_names.seat_who("총관리", ("작업우선순위",))   # 담당 파일 못 읽으면 옛 이름
-NO_WAKE = seat_names.seat_all("참모", ("토론",))   # 카드를 안 쓰는 대화 자리 — 비움 · 압축 뒤 깨우지 않음(토론 카드 줄은 작업우선순위가 대신 씀) · 담당 파일 못 읽으면 옛 이름
 ALIVE_S = 180                       # 마지막으로 돈 뒤 이만큼 안이면 「돌고 있다」(초) — 빈 창 알림 훅이 깨우기 줄을 넘길지 가른다
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOGS = os.environ.get("KJC_WAKE_LOGDIR") or os.path.join(os.path.dirname(HERE), "logs")
@@ -237,8 +236,6 @@ def step(p, panes, send, now=False):
     """기다리는 줄 하나를 본다 — 「끝」 이면 목록에서 뺀다 · 「기다림」 이면 남긴다.
     now — /clear 직후 판: 기록 시각 대신 「조용해진 뒤 다시 바빠졌나」 로 움직였는지 가른다
     (/clear 직후에는 시작 훅 글이 기록에 붙어 고친 시각이 늘어 「움직였음」 으로 잘못 읽힌다)."""
-    if p.get("name") in NO_WAKE:
-        return "끝", "안 깨움 — 카드를 안 쓰는 대화 자리"
     age_min = (time.time() - time.mktime(time.strptime(p["at"], "%Y-%m-%d %H:%M"))) / 60
     if age_min > GIVEUP_MIN:
         return "끝", "그만둠 — %d분 넘게 못 넣음" % GIVEUP_MIN
@@ -359,6 +356,10 @@ def run_once(send, only=None):
         limit_wake(state, panes, send)
     except Exception as e:
         log("한도 깨우기 못 셈 %s" % type(e).__name__)
+    try:
+        load_wake(state, panes, send)
+    except Exception as e:
+        log("부하 알림 못 셈 %s" % type(e).__name__)
     if send:
         try:
             record_load()
@@ -372,6 +373,10 @@ def run_once(send, only=None):
             sweep_dawn(state)
         except Exception as e:
             log("새벽 정리 못 부름 %s" % type(e).__name__)
+        try:
+            dt30_night(state)
+        except Exception as e:
+            log("단타 밤 검증 못 부름 %s" % type(e).__name__)
     state["ran"] = time.time()
     jsave(STATE, state)
     return 0
@@ -450,6 +455,7 @@ SWEEP_AT = (7, 10)                  # 매일 점검을 부르는 시각 — 이 
 LOAD_DIR = os.path.join(LOGS, "load")   # 기록기 — 날짜마다 한 파일 · 1분 한 줄
 
 
+DT30_AT = (23, 0)                   # 단타 밤 검증을 부르는 시각 — 밤 창 안 · 02:30 서버 백업 앞에 끝나게(룰북 자리와서버 「맥미니 부하 기준」 5번)
 DAWN_AT = (4, 30)                   # 새벽 정리를 부르는 시각 — 옛 예약(launchd/kr.kjcstudio.headless-sweep.plist)과 같은 시각 · 이 뒤 첫 바퀴에 그날 한 번
 
 
@@ -480,6 +486,53 @@ def sweep_dawn(state):
     """04:30 이 지나면 그날 한 번 새벽 정리(tools/headless-sweep.py — 주인 없이 남은 헤드리스 크롬만 닫음 · 개발 · 메인 자리 데이터는 안 건드림)
     → 시안 자리 날마다 사본(tools/mockup-keep.py --backup · 그날 것 있으면 안 함 · 같은 디스크)."""
     return once_after(state, "dawn_day", DAWN_AT, ["headless-sweep.py", "mockup-keep.py --backup"], "headless-sweep.out", "새벽 정리")
+
+
+LOAD_EVERY_MIN = 30                 # 부하 넘음 알림 사이 — 한 번 넣으면 이 분 안에는 다시 안 넣음(룰북 자리와서버 「맥미니 부하 기준」 3번)
+LOAD_ALERT_LOG = os.path.join(LOGS, "load-alert.log")
+
+
+def load_wake(state, panes, send):
+    """부하가 넘음이면 LOAD_EVERY_MIN 마다 작업우선순위 창에 한 줄 · logs/load-alert.log 에 한 줄(주의는 기록만 · 넣기 실패면 다음 바퀴에 다시)."""
+    sys.path.insert(0, HERE)
+    import load_gate
+    kind, _, why = load_gate.state()
+    if kind not in ("넘음", "주의"):
+        return
+    day_kind = "%s %s" % (time.strftime("%Y-%m-%d"), kind)
+    if kind == "주의":
+        if state.get("load_warn_day") != time.strftime("%Y-%m-%d %H"):   # 주의는 한 시간에 한 줄만 적는다
+            state["load_warn_day"] = time.strftime("%Y-%m-%d %H")
+            with open(LOAD_ALERT_LOG, "a", encoding="utf-8") as f:
+                f.write("%s 주의 — %s\n" % (time.strftime("%Y-%m-%d %H:%M"), why))
+        return
+    if time.time() - float(state.get("load_last", 0)) < LOAD_EVERY_MIN * 60:
+        return
+    msg = ("%s · %s] 부하 넘음 — %s · 무거운 셋 %s · 지금 도는 무거운 일(하위 작업자 · 검증 재생 · 전수 읽기)을 돌리는 창에 「새로 띄우지 마십시오 — 부하 넘음」 을 전하고 세운 일을 카드에 적습니다 · 주의 아래로 10분 내려가면 다시 잇습니다"
+           "(룰북 자리와서버 「맥미니 부하 기준」 3번 · 세션 밖 주기 작업 tools/wake-sessions.py 가 넣은 줄 · 재권님이 치신 말이 아닙니다)"
+           % (WAKE_MARK, time.strftime("%H:%M"), why, load_gate.heavy()))
+    if not send:
+        log("부하 넘음 — 넣을 것(시험) %s" % why[:40])
+        return
+    sid = sid_by_name(TODAY_WHO)
+    hit = [a for a in panes if sid and (a[0] == sid or a[0].startswith(sid))]
+    if not hit:
+        log("부하 넘음 — %s 창 못 찾음" % TODAY_WHO)
+        return
+    _, pane, status, focused = hit[0]
+    if status not in QUIET or input_empty(pane) is not True:
+        return                                   # 일하는 중이거나 치는 중이면 다음 바퀴에(현황판 맨 위 줄은 그사이에도 보임)
+    ok = herdr(["agent", "prompt", pane, msg]) is not None
+    if ok:
+        state["load_last"] = time.time()
+        with open(LOAD_ALERT_LOG, "a", encoding="utf-8") as f:
+            f.write("%s 넘음 — %s · 넣음\n" % (time.strftime("%Y-%m-%d %H:%M"), why))
+    log("부하 넘음 — %s" % ("넣음" if ok else "넣기 실패(herdr) — 다음 바퀴에 다시"))
+
+
+def dt30_night(state):
+    """23:00 이 지나면 그날 한 번 단타 밤 검증(tools/dt30-night.py — 그날 단타 커밋이 있을 때만 중간서버에 검증 도구 · 끝 한 줄을 카드에)."""
+    return once_after(state, "dt30_day", DT30_AT, ["dt30-night.py"], "dt30-night.out", "단타 밤 검증")
 
 
 def _run(cmd):

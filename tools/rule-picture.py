@@ -58,10 +58,17 @@ def tail_miss(text, path, title):
 
 
 def rule_text(path):
+    """룰 문서 글(이름 열쇠를 지금 이름으로 끼운 것) · 못 읽으면 빈 글."""
     try:
-        return subprocess.run(["git", "-C", ROOT, "show", ("%s:" % REV if REV else ":") + path], capture_output=True, text=True, timeout=10).stdout
+        t = subprocess.run(["git", "-C", ROOT, "show", ("%s:" % REV if REV else ":") + path], capture_output=True, text=True, timeout=10).stdout
     except Exception:
         return ""
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import seat_names
+        return seat_names.fill(t)
+    except Exception:
+        return t
 
 
 def table_rows(text):

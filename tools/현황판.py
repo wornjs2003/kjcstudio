@@ -445,6 +445,18 @@ def 뒤에진행(카드):
     return ""
 
 
+def 부하단():
+    """맥미니 부하 단 · 까닭(tools/load_gate.py 한 곳) · 못 읽으면 None — 넘음 · 주의일 때만 맨 위에 보인다."""
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import load_gate
+        k, _, why = load_gate.state()
+        return k, why
+    except Exception as e:
+        print("부하 셈 못 읽음 %s" % type(e).__name__, file=sys.stderr)
+        return None
+
+
 def 말씀대기():
     """보드 장부에 아직 못 넣은 재권님 말씀 — (줄 수, 가장 이른 「MM-DD HH:MM」, 깨진 줄 수) · 못 읽으면 None.
     방금 1분 안에 들어온 줄은 넣는 훅이 아직 도는 중일 수 있어 안 센다(말씀 넣기 훅은 먼저 대기에 적고 넣은 뒤 지움).
@@ -505,6 +517,14 @@ def 그리기():
         적기(YEL + BOLD + " ⚠ 말씀 장부 대기 %d" % 대기[0] + OFF + YEL
              + (" — 보드에 못 적은 말씀 · 가장 이른 %s · 다음 훅이 넣음" % 대기[1] if 대기[0] else "")
              + (" · 깨진 줄 %d(훅이 건너뜀 — 대기 파일을 보십시오)" % 대기[2] if 대기[2] else "") + OFF)
+
+    부하 = 부하단()
+    if 부하 is None:
+        적기(DIM + " 맥미니 부하 — 못 읽음(부하 셈 도구)" + OFF)
+    elif 부하[0] == "못 잼":
+        적기(DIM + " 맥미니 부하 — 못 잼 · " + 부하[1] + OFF)
+    elif 부하[0] in ("넘음", "주의"):
+        적기(YEL + BOLD + " ⚠ 맥미니 부하 %s" % 부하[0] + OFF + DIM + " — " + 부하[1] + OFF)
 
     # ── 맨 위 「재권님이 하실 것」 — 몇 개 걸려 있는지 한눈에 보이는 자리 ──
     물음 = []

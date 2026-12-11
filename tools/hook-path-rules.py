@@ -3,7 +3,7 @@
 """경로 조건 룰을 명령줄로 바로 고칠 때도 넣어 준다 (2026-11-24).
 
 루트 CLAUDE.md 가 너무 커져 화면 · 서버 전용 절을 `.claude/rules/*.md`(frontmatter `paths:`)로 옮겼다
-(재권님 「응 그렇게 해」 11-24 19:1x · CLAUDE.md 「어디를 보나 — 이 문서의 지도」). Claude Code 는 그 파일을 **맞는 파일을 읽거나
+(재권님 「응 그렇게 해」 11-24 19:1x · 룰 「루트 지도」(이름표 — CLAUDE.md 맨 위 「어디를 보나」 절)). Claude Code 는 그 파일을 **맞는 파일을 읽거나
 고칠 때** 넣는데, qa 시뮬(11-24)에서 — Read · Edit 도구 · Bash cat · head · grep 은 들어오고 **Bash sed -i · 파이썬 쓰기는
 안 들어왔다.** 자동 모드 세션은 그 길로 자주 고쳐 그 룰을 못 본 채 고칠 수 있다. 이 훅이 그 틈을 메운다.
 
@@ -204,7 +204,7 @@ def main():
             # 한 번 멈춘다(재권님 「응 해」 11-24 19:2x) — 알림만 주면 그 명령이 돈 뒤에 읽혀 첫 고침 전에 룰을 못 봤다(qa 실제 세션 두 판).
             # 룰 파일을 cat 하라고 하면 출력이 잘려(4.5만 자) 그 범위 파일을 읽기 도구로 열게 한다 — 그러면 Claude Code 가 룰을 통째로 넣는다
             text = ("[경로 룰 · 한 번 멈춤] 명령줄로 바로 고치면 경로 조건 룰이 저절로 안 들어옵니다. 고치기 전에 아래대로 연 뒤 같은 명령을 다시 돌리면 지나갑니다"
-                    "(이 세션에 룰 파일마다 한 번 · CLAUDE.md 「어디를 보나 — 이 문서의 지도」).\n\n" + "\n\n".join(give))[:NOTE_MAX]
+                    "(이 세션에 룰 파일마다 한 번 · 룰 「루트 지도」(이름표 — CLAUDE.md 맨 위 「어디를 보나」 절)).\n\n" + "\n\n".join(give))[:NOTE_MAX]
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": text}}, ensure_ascii=False))
     except Exception as e:
         log(top, "못 잼 (%s)" % type(e).__name__)

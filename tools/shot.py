@@ -20,6 +20,7 @@
     python3 tools/shot.py <주소> <저장할 png> --webgl               3D · 지구본처럼 WebGL 로 그리는 화면
     python3 tools/shot.py <주소> <저장할 png> --wait 8              다 그려지기를 더 기다린다(초 · 기본 3)
     python3 tools/shot.py <주소> <저장할 png> --at "#dt-box"        그 칸으로 내려가 찍는다(창 크기는 그대로 · 못 찾으면 종료 2)
+    python3 tools/shot.py <주소> <저장할 png> --click "<선택자>" [--at …]   그 칸을 누른 뒤 찍는다(여러 번 · 차례대로 · 못 찾으면 종료 2)
     python3 tools/shot.py <주소> <저장할 png> --mark "#dt-box" "칸 높이"   그 칸에 테두리 · 이름표를 그려 찍는다(고친 자리 표시 · 여러 번 · 못 찾으면 종료 2)
     python3 tools/shot.py --size                                    지금 기준 크기만 보기
 
@@ -356,6 +357,20 @@ def main(argv):
                 still = 0
             last = st
         time.sleep(wait)
+        for sel in [argv[i + 1] for i, a in enumerate(argv) if a == "--click" and i + 1 < len(argv)]:
+            # 누른 뒤 찍기 — 눌러야 펴지는 칸(좁은 폭 홈 큰 차트 등) · 못 찾으면 안 누른 화면을 대신 찍지 않는다(종료 2)
+            got = js("(()=>{let e;try{e=document.querySelector(%s)}catch(x){return 'bad'}if(!e)return null;e.scrollIntoView({block:'center'});e.click();return 1})()" % json.dumps(sel))
+            if got != 1:
+                print("✗ 못 찍음 — 누를 칸을 %s(--click %s) · 안 누른 화면을 대신 찍지 않는다" % ("꼴이 틀렸다" if got == "bad" else "못 찾았다", sel))
+                return 2
+            t0, last, still = time.time(), None, 0          # 누른 뒤 다시 그려질 때까지 — 위와 같은 셈(최대 10초)
+            while time.time() - t0 < 10:
+                time.sleep(0.25)
+                st = js("document.querySelectorAll('canvas,img,svg').length + '|' + document.body.scrollHeight")
+                still = still + 1 if st == last else 0
+                last = st
+                if still >= 4:
+                    break
         if at:
             # 그 칸이 창 맨 위에 오게 — 못 찾으면 맨 위로 대신 찍지 않는다(종료 2)
             # 맨 위에 붙은 고정 · 끈끈한 줄(메뉴 등 · 그 칸 바깥)만큼 더 올린다 — 안 그러면 칸 머리가 그 밑에 가린다(qa 11-20 시뮬 · 메뉴 이름을 박지 않고 센다)

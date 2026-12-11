@@ -14,7 +14,7 @@
          창구가 옮겨 심은 것은 `cherry picked from commit <해시>` 줄로 거슬러 찾는다(세션 해시만 보면 영영 안 걸린다 · 창구 11-11 잼)
     (ㅈ) 마지막 줄이 「뒤에 진행:」 인데 뒤가 사슬 차례 낱말(AFTER_STEPS — 끝 보고 · 검수 · 대조)이면 미룸이 아니라 차례 — 하루 넘게 메모가 안 늘면 셈
     (ㅇ) 막음 걸림 줄(「검수 걸림 … <해시>」)에 같은 해시의 재현 줄(「재현(<세션>) <해시> 됨 | 안 됨」)이 없음 — 첫 셈에 이미 있던 걸림 줄은 바탕으로 담고 안 냄
-    (ㅋ) 열린 카드 제목 앞 SAME_KEY 자가 끝난 카드 · 끝난 하위 제목에 듦 — 한 일이 두 집(구멍 1) · 닫거나 남은 몫 한 줄
+    (ㅋ) 열린 카드 제목이 끝난 카드 · 끝난 하위 제목에 통째로 들거나 SAME_RATIO 넘게 닮음(「—」 뒤 토막이 다르면 다른 몫) — 한 일이 두 집(구멍 1) · 닫거나 남은 몫 한 줄
     (ㅊ) 커밋 줄도 검수 줄도 없는데 검수 칸 — 커밋 없는 결과는 진행 칸 + 「검수 대기(qa)」 로 둔다(업무 검수 「업무 흐름 — 3-2번」)
     마지막 메모 줄에 「홀딩」 이나 「뒤에 진행:」 이 있으면 뺀다 — 재권님이 미루신 것이다 · 다만 (ㅈ) 의 차례 낱말이면 안 뺌
 
@@ -28,6 +28,7 @@
 **돌리는 쪽** — 작업우선순위가 아침 한 번 돌려 담당 세션에 돌린다. 닫을지 · 이어 갈지는 그 세션 · 재권님이 정한다.
 이 도구는 카드를 고치지 않는다(--standing 표시만 예외).
 """
+import difflib
 import importlib.util
 import json
 import os
@@ -79,12 +80,36 @@ def _after_step(memo):
     return None
 
 
-SAME_KEY = 16                       # 같은 일로 볼 제목 앞 글자 수(띄어쓰기 · 꾸밈표 뺌) — 짧으면 헛걸림이 늘어 열 자 아래 제목은 안 셈
+SAME_KEY = 16                       # 이보다 짧은 제목(띄어쓰기 · 꾸밈표 뺀 글자 수)은 안 셈 — 짧으면 헛걸림이 늚
+SAME_RATIO = 0.8                    # 같은 일로 볼 제목 닮음(0~1)
+TAIL_DIFF = 0.6                     # 두 제목 다 「—」 뒤 토막이 있고 그 닮음이 이보다 낮으면 다른 몫(「— 서버 몫 / 기록 몫」) — 닮음 하나로는 못 가름(qa 재생 12-11)
 
 
 def _title_key(text):
     """카드 · 하위 제목의 견줄 꼴 — 앞 대괄호 꼬리표 · 띄어쓰기 · 꾸밈표를 뺌."""
     return re.sub(r"[\s·「」()\[\]]+", "", re.sub(r"^(\[[^\]]+\]\s*)+", "", text or ""))
+
+
+AREA = re.compile(r"(\S+)\s*구역")   # 몫 카드 제목의 구역 이름 — 「—」 뒤 토막에서만 셈
+
+
+def _tail_key(text):
+    """제목 「—」 뒤 토막의 견줄 꼴 — 없으면 빈 글."""
+    t = re.sub(r"^(\[[^\]]+\]\s*)+", "", re.sub(r"^하위: ", "", text or ""))
+    return _title_key(t.partition("—")[2])
+
+
+def _same_work(text, k, other, d):
+    """열린 카드 제목(text · 견줄 꼴 k)과 끝난 쪽(other · d)이 같은 일인가 — 통째로 듦 · 뒤 토막이 다르면 다른 몫 · 그 밖은 닮음."""
+    if k in d:
+        return True
+    a1, a2 = AREA.findall((text or "").partition("—")[2]), AREA.findall((other or "").partition("—")[2])
+    if a1 and a2 and set(a1) != set(a2):
+        return False                     # 뒤 토막이 구역 이름만 다른 몫 카드(「홀딩스 구역」 ↔ 「보드 구역」)는 다른 일 — qa 덧 d98202e
+    t1, t2 = _tail_key(text), _tail_key(other)
+    if t1 and t2 and difflib.SequenceMatcher(None, t1, t2).ratio() < TAIL_DIFF:
+        return False
+    return difflib.SequenceMatcher(None, k, d).ratio() >= SAME_RATIO
 
 
 def _done_keys(bc, tasks):
@@ -279,10 +304,10 @@ def main(argv):
             if first_jam or x.strip() in jam_base or m.group(1) in repro:
                 continue
             why.append("(ㅇ) 막음 걸림 %s 에 재현 줄 없음 — 검수 둘 중 다른 쪽이 「재현(<세션>) %s 됨 | 안 됨」" % (m.group(1), m.group(1)))
-        # (ㅋ) 같은 일이 끝난 카드 · 끝난 하위에 있음 — 한 일이 두 집(구멍 1) · 열린 카드 제목 앞 SAME_KEY 자가 끝난 쪽 제목에 듦 · 알리기만
+        # (ㅋ) 같은 일이 끝난 카드 · 끝난 하위에 있음 — 한 일이 두 집(구멍 1) · 통째로 듦 또는 닮음 SAME_RATIO 이상 · 알리기만
         if col in ("todo", "doing") and not bc.is_ledger(t):
             k = _title_key(t.get("text"))
-            twin = next((w for d, w in done_keys if len(k) >= SAME_KEY and k[:SAME_KEY] in d and w != t.get("text")), None)
+            twin = next((w for d, w in done_keys if len(k) >= SAME_KEY and w != t.get("text") and _same_work(t.get("text"), k, w, d)), None)
             if twin:
                 why.append("(ㅋ) 같은 일이 끝난 쪽에 있음 「%s」 — 이 카드를 닫거나 남은 몫 한 줄" % twin[:50])
         # (ㅊ) 커밋 줄도 검수 줄도 없는데 검수 칸 — 커밋 없는 결과는 검수 칸에 두지 않는다(업무 검수 「업무 흐름 — 3-2번」 · 구멍 8) · 알리기만
