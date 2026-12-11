@@ -61,8 +61,7 @@ def main():
     away_line(root, data.get("cwd") or os.getcwd())
     if src == "clear":
         clear_notice(root, data.get("session_id") or "")
-    if src in ("compact", "clear"):
-        open_work(root, src, data.get("session_id") or "")
+    open_work(root, src, data.get("session_id") or "")   # 새로 연 창(startup · resume)도 열린 일을 받음 — 기억 줄이 「위 [열린 일]」 을 가리킴(12-11 개발2 새 창에서 빠짐) · 깨우기 줄은 안에서 비움 · 압축 때만
     memory_index(root)
     sweep_line(root)
     return 0
