@@ -73,4 +73,9 @@ def where(reason):
 
 def add(reason):
     log_block(reason)
+    try:                                   # 룰 글 속 열쇠를 지금 이름으로(담당 이름 읽기 fill · 이름 열쇠 계획 끼우는 자리 3)
+        import seat_names
+        reason = seat_names.fill(reason)
+    except Exception:          # 안내 글 재료라 막지 않음
+        pass
     return reason + where(reason) + NOTE

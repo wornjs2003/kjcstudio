@@ -89,7 +89,20 @@ def playbook_head(root):
             keep.append(line)
     print("[플레이북 — 회사 맨 위 한 장 · 루트 설명서도 이긴다 · 본문 %s] 목표 · 판정 규칙 두 장" % PLAYBOOK)
     print("\n".join(keep))
+    renamed_keys()
     my_seat(root, text)
+
+
+def renamed_keys():
+    """이름이 바뀐 열쇠가 있으면 「열쇠 → 지금 이름」 한 줄 — 룰 파일을 직접 읽을 때 열쇠를 지금 이름으로 읽게(이름 열쇠 계획 · 경로 룰은 끼울 수 없어 이 줄이 대비). 없으면 안 찍음."""
+    try:
+        doc = seat_names._doc() or {}
+        pairs = ["세션 %s → %s" % (k, v) for k, v in (doc.get("세션 열쇠") or {}).items() if k != v]
+        pairs += ["팀 %s → %s" % (r["열쇠"], r["자리"]) for r in doc.get("자리") or [] if isinstance(r, dict) and r.get("열쇠") and r["열쇠"] != r.get("자리")]
+    except Exception:          # 안내 글이라 못 읽으면 안 찍음
+        return
+    if pairs:
+        print("[이름 열쇠] 룰 글의 「{세션:<열쇠>}」 · 「{팀:<열쇠>}」 는 지금 이렇게 읽습니다 — " + " · ".join(pairs))
 
 
 def my_seat(root, text):

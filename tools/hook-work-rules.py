@@ -28,6 +28,15 @@ PAGE = int(sys.argv[1]) - 1 if len(sys.argv) > 1 and sys.argv[1].isdigit() else 
 PAGES = 4                                            # 설정에 등록한 쪽 수 — .claude/settings.json 과 맞춘다
 
 
+def _fill(t):
+    """룰 글 속 「{세션:<열쇠>}」 「{팀:<열쇠>}」 를 지금 이름으로(담당 이름 읽기 fill) — 못 부르면 글 그대로."""
+    try:
+        import seat_names
+        return seat_names.fill(t)
+    except Exception:          # 안내 글 재료라 막지 않음
+        return t
+
+
 def main():
     try:
         json.load(sys.stdin)
@@ -83,7 +92,7 @@ def main():
               % " · ".join("%s(`.claude/work/%s.md`)" % (w, w) for w in pts))
     if PAGE >= len(ps):
         return 0                                    # 이 쪽에 넣을 것이 없다
-    print(ps[PAGE][0])
+    print(_fill(ps[PAGE][0]))
     if PAGE == 0:
         got = [n for t, ns in ps[:PAGES] for n in ns]          # 넣는 쪽에 실제로 든 업무만 「받음」 — 넘친 업무는 카드 도구가 뒤에 찍게(qa 시뮬)
         wr.mark(session, got)
