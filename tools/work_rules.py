@@ -146,20 +146,49 @@ def paged(items, budget=LIMIT, expand_it=True):
             cur.append("[업무 룰 · %s] 못 넣음 — 파일 없음(%s/%s.md) · 업무 이름을 확인하십시오" % (n, WORK_DIR, n))
             continue
         piece = "[업무 룰 · %s] %s/%s.md — 이 업무를 하는 동안 따른다\n%s" % (n, WORK_DIR, n, b.strip())
-        full = True
         if len(piece) > budget:
-            piece = "[업무 룰 · %s] 넘침 — 한 파일이 한도를 넘는다 · 읽기 도구(Read)로 %s/%s.md 를 여십시오" % (n, WORK_DIR, n)
-            full = False
+            # 한 파일이 한 쪽을 넘으면 줄 경계에서 나눠 쪽마다 싣는다 — 「넘침 — Read」 한 줄만 넣으면 본문이 문맥에 안 든다
+            if cur:
+                out.append(("\n\n".join(cur), names))
+                cur, names, used = [], [], 0
+            parts = split_body(n, b.strip(), budget)
+            out.extend((part, []) for part in parts[:-1])
+            cur, names, used = [parts[-1]], [n], len(parts[-1])   # 마지막 쪽은 뒤 업무와 한 쪽에 — 쪽(설정 등록 수)을 아낀다
+            continue
         if used + len(piece) > budget and cur:
             out.append(("\n\n".join(cur), names))
             cur, names, used = [], [], 0
         cur.append(piece)
-        if full:
-            names.append(n)
+        names.append(n)
         used += len(piece)
     if cur:
         out.append(("\n\n".join(cur), names))
     return out
+
+
+def split_body(name, text, budget=LIMIT):
+    """한 쪽을 넘는 업무 본문 → 쪽 글 목록 — 절 머리(「#」) 앞을 먼저, 없으면 빈 줄 · 줄 끝에서 끊는다. 쪽마다 「(N/M)」 머리."""
+    room = budget - 120                              # 쪽 머리 줄 몫
+    chunks, cur = [], []
+    size = 0
+    for line in text.split("\n"):
+        while len(line) > room:                      # 한 줄이 쪽보다 긴 드문 경우 — 글자로 자른다
+            if cur:
+                chunks.append("\n".join(cur))
+                cur, size = [], 0
+            chunks.append(line[:room])
+            line = line[room:]
+        heading = line.startswith("#") and size > room * 2 // 3   # 절 머리는 쪽 셋에 둘을 넘겼으면 새 쪽에서 시작
+        if cur and (size + len(line) + 1 > room or heading):
+            chunks.append("\n".join(cur))
+            cur, size = [], 0
+        cur.append(line)
+        size += len(line) + 1
+    if cur and "\n".join(cur).strip():
+        chunks.append("\n".join(cur))
+    m = len(chunks)
+    return ["[업무 룰 · %s (%d/%d)] %s/%s.md — 이 업무를 하는 동안 따른다%s\n%s"
+            % (name, i + 1, m, WORK_DIR, name, "" if i == 0 else " · 앞 쪽에서 이어짐", c) for i, c in enumerate(chunks)]
 
 
 def pages(items, budget=LIMIT, expand_it=True):
