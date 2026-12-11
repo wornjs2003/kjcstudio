@@ -41,6 +41,9 @@ TBL_ROWS, TBL_CELL = 12, 60    # 표는 줄 · 칸 그대로 옮기되 길이만
 SUMMARY_MAX = 3
 DART_VER = 2                   # 쥔 DART 값의 모양 — 바뀌면 다시 받는다(2: 합친 칸 spans · qa 검수 10-26)
 NAVER_VER = 2                  # 쥔 네이버 값의 모양 — 바뀌면 다시 받는다(2: 발행주식수 · 유동비율 shares · floatPct · 11-23 단타 풀린 시총)
+CODE_RE = r"[0-9A-Z]{6}"       # 개요를 받는 종목 코드 — 영문 섞인 새 코드(0004V0 꼴)도 네이버 · DART 가 받는다
+ETN_RE = r"Q\d{6}"             # 상장지수증권 코드 — 회사 공시가 없어 받지 않고 「없음」 으로 답한다
+ETN_NONE = "회사 개요 없음 — ETN 은 회사 공시가 없습니다"
 
 _store = None
 _lock = threading.Lock()
@@ -370,7 +373,7 @@ def start_sector_fill(get_codes, slow=False):
         time.sleep(30)                      # 뜬 직후의 다른 일과 겹치지 않게
         while True:
             try:
-                codes = [c for c in (get_codes() or []) if re.fullmatch(r"\d{6}", c or "")]
+                codes = [c for c in (get_codes() or []) if re.fullmatch(CODE_RE, c or "")]
             except Exception:
                 codes = []
             with _lock:
@@ -407,7 +410,7 @@ def want_sectors(codes):
         return 0
     with _lock:
         st = _load()
-        new = [c for c in codes if re.fullmatch(r"\d{6}", c or "") and c not in _want["q"]
+        new = [c for c in codes if re.fullmatch(CODE_RE, c or "") and c not in _want["q"]
                and _naver_stale((st.get(c) or {}).get("naver"))]
     if not new:
         return 0

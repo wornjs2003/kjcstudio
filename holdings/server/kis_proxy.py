@@ -10257,8 +10257,11 @@ class Handler(SimpleHTTPRequestHandler):
             # 종목 풍선 — 섹터 · 주요 매출원 (2026-10-26 · company_profile.py). 네이버 몫은 DART 키가 없어도 낸다
             if route == "profile":
                 code = (qs.get("code") or [""])[0].strip()
-                if not re.fullmatch(r"\d{6}", code):
-                    self._send_json({"ok": False, "error": "code 는 6자리 숫자여야 합니다."}, 400)
+                if re.fullmatch(company_profile.ETN_RE, code):     # 없음과 실패를 가르게 ok 로 · 글은 data.error
+                    self._send_json({"ok": True, "data": {"code": code, "error": company_profile.ETN_NONE}})
+                    return
+                if not re.fullmatch(company_profile.CODE_RE, code):
+                    self._send_json({"ok": False, "error": "code 는 6자리 종목 코드(숫자 · 영문 대문자)여야 합니다."}, 400)
                     return
                 if reader_upstream():                       # 처음 보는 종목도 8765 가 받는다 — 받는 곳은 하나
                     self._relay_upstream("기업 개요는 8765 에서만 받습니다", "profile")
