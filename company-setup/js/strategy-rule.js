@@ -100,7 +100,7 @@ function liveHtml(m, d) {
   if (L.ready === false) return `<div class="aw-why-s">${cap}</div><div class="st-err">— 기준 칸이 비어 장중에도 안 거름</div>`;
   if (!top.length) return `<div class="aw-why-s">${cap}</div><div class="st-err">— 지금 걸린 종목 없음</div>`;
   return `<div class="aw-why-s">${cap}</div><div class="st-scroll"><table class="aw-tb"><tr><th>종목</th><th>등락률</th><th>배수(장 지난 비율 대비)</th></tr>${top.map((p) =>
-    `<tr><td class="st-name"><b>${esc(p.name || '—')}</b> <small>${esc(p.code || '')}</small>${nhTag(p)}</td><td>${pctTxt(p.pct)}</td><td><b>${p.mult == null ? '—' : `${num(p.mult, 2)}배`}</b></td></tr>`).join('')}</table></div>
+    `<tr><td class="st-name"><b data-co="${esc(p.code || '')}">${esc(p.name || '—')}</b> <small>${esc(p.code || '')}</small>${nhTag(p)}</td><td>${pctTxt(p.pct)}</td><td><b>${p.mult == null ? '—' : `${num(p.mult, 2)}배`}</b></td></tr>`).join('')}</table></div>
     <div class="aw-why-s">${mmdd(d.day)} 확정 판(15:41)</div>`;
 }
 async function loadAw() {
@@ -124,7 +124,7 @@ async function loadAw() {
   else if (unset) awBox.innerHTML = '<div class="st-err">— 기준(등락률 · 배수) 칸이 비어 아직 안 거름 — 왼쪽 칸을 채우고 검색을 누르십시오</div>';
   else if (!picked.length) awBox.innerHTML = `${liveHtml(m, d)}<div class="st-err">— 이 룰에 걸린 종목 없음</div>`;
   else awBox.innerHTML = `${liveHtml(m, d)}<div class="st-scroll"><table class="aw-tb"><tr><th>종목</th><th>시장</th><th>종가</th><th>등락률</th><th>거래량</th><th>20일 평균</th><th>배수</th>${scOn ? '<th>점수</th>' : ''}</tr>${picked.map((p) =>
-    `<tr data-code="${esc(p.code || '')}"${p.code && p.code === why.code ? ' class="is-on"' : ''}><td class="st-name"><b>${esc(p.name || '—')}</b> <small>${esc(p.code || '')}</small>${nhTag(p)}${maTag(p, rule)}</td><td>${esc(IDX[p.idx] || p.idx || '—')}</td><td>${num(p.close)}</td><td>${pctTxt(p.pct)}</td><td>${num(p.vol)}</td><td>${num(p.avg20)}</td><td><b>${p.mult == null ? '—' : `${num(p.mult, 2)}배`}</b></td>${scOn ? `<td>${p.score == null ? '—' : `<b>${num(p.score, 1)}</b>`}</td>` : ''}</tr>`).join('')}</table></div>`;
+    `<tr data-code="${esc(p.code || '')}"${p.code && p.code === why.code ? ' class="is-on"' : ''}><td class="st-name"><b data-co="${esc(p.code || '')}">${esc(p.name || '—')}</b> <small>${esc(p.code || '')}</small>${nhTag(p)}${maTag(p, rule)}</td><td>${esc(IDX[p.idx] || p.idx || '—')}</td><td>${num(p.close)}</td><td>${pctTxt(p.pct)}</td><td>${num(p.vol)}</td><td>${num(p.avg20)}</td><td><b>${p.mult == null ? '—' : `${num(p.mult, 2)}배`}</b></td>${scOn ? `<td>${p.score == null ? '—' : `<b>${num(p.score, 1)}</b>`}</td>` : ''}</tr>`).join('')}</table></div>`;
   // 이 룰은 이렇게 셈합니다 — 재권님 11-05 「이거를 투자전략에다가 넣어줘」(개발 그림 dev-autowatch) · 수 · 시각 · 빠진 칸은 응답 그대로(화면에 박지 않는다)
   const u = m.universe || {};
   const KNAME = { sectorPct: '재료(미국장 섹터) 칸', exclude: '빼는 것 칸' };   // 서버가 칸 열쇠로 적어 보낸다 — 화면에는 칸 이름으로
@@ -155,7 +155,7 @@ async function showWhy(code) {
   const p = awPicked.find((x) => x.code === code); if (!p) return;
   why.code = code; const seq = ++why.seq;
   awBox.querySelectorAll('tr[data-code]').forEach((tr) => tr.classList.toggle('is-on', tr.dataset.code === code));
-  const head = `<div class="aw-why-h">${esc(p.name || code)} <small>${esc(code)} · ${mmdd(awDay)} ${pctTxt(p.pct)} · 거래량 ${p.mult == null ? '—' : `${num(p.mult, 2)}배`}</small></div>`;
+  const head = `<div class="aw-why-h"><span data-co="${esc(code)}">${esc(p.name || code)}</span> <small>${esc(code)} · ${mmdd(awDay)} ${pctTxt(p.pct)} · 거래량 ${p.mult == null ? '—' : `${num(p.mult, 2)}배`}</small></div>`;
   whyBox.innerHTML = `${head}<div class="st-err">— 받는 중…</div>`;
   // 종목 설명 (11-13 재권님 「여기 종목 클릭하면 종목의 설명이 있어야해」 → 「오른까닭 아래로 종목 설명」) — 홀딩스 회사 풍선(company-tip.js)과 같은 서버 주소 /api/dart/profile 하나 · 화면은 받은 것을 그대로
   const [ds, nw, pf] = await Promise.all([getJson(`/api/dart/disclosures?code=${encodeURIComponent(code)}&limit=40`), getJson(`/api/naver/news?code=${encodeURIComponent(code)}`), getJson(`/api/dart/profile?code=${encodeURIComponent(code)}`)]);
@@ -229,7 +229,7 @@ function renderAh() {
       const s2 = g.summary || {};
       const head = `<tr class="ah-day"><td colspan="5"><b>${mmdd(g.day)} 걸림</b> → ${g.nextDay ? `${mmdd(g.nextDay)} 종가` : '다음 거래일 아직'} · ${num((g.picks || []).length)}종목`
         + `${s2.missing ? ` · 값 없음 ${num(s2.missing)}` : ''}${s2.done ? ` · 오름 ${nOr(s2.up, '—')} · 내림 ${nOr(s2.down, '—')}${s2.avgNext == null ? '' : ` · 평균 ${pctTxt(s2.avgNext)}`}` : ''}</td></tr>`;
-      const row = (p) => `<tr><td class="st-name"><b>${esc(p.name || '—')}</b> <small>${esc(p.code || '')}</small></td><td>${esc(IDX[p.idx] || p.idx || '—')}</td><td>${pctTxt(p.pct)}</td><td>${p.mult == null ? '—' : `${num(p.mult, 2)}배`}</td><td><b>${p.missing ? '값 없음' : pctOr(p.next && p.next.pct)}</b></td></tr>`;   // missing — 다음 거래일은 왔는데 그 종목 값이 없음(거래정지 · 못 받음 · 개발 5e499c2) · 「아직」 과 가른다
+      const row = (p) => `<tr><td class="st-name"><b data-co="${esc(p.code || '')}">${esc(p.name || '—')}</b> <small>${esc(p.code || '')}</small></td><td>${esc(IDX[p.idx] || p.idx || '—')}</td><td>${pctTxt(p.pct)}</td><td>${p.mult == null ? '—' : `${num(p.mult, 2)}배`}</td><td><b>${p.missing ? '값 없음' : pctOr(p.next && p.next.pct)}</b></td></tr>`;   // missing — 다음 거래일은 왔는데 그 종목 값이 없음(거래정지 · 못 받음 · 개발 5e499c2) · 「아직」 과 가른다
       body = `<div class="st-scroll"><table class="ah-tb"><tr><th>종목</th><th>시장</th><th>그날</th><th>배수</th><th>다음날</th></tr>${head}${(g.picks || []).map(row).join('')}</table></div>`;
     }
   } else {
@@ -238,7 +238,7 @@ function renderAh() {
     if (!tp) body = `<div class="st-err">— ${esc(span[1])} 상위 — 서버 값 없음(아직 안 올라옴)</div>`;
     else if (!(tp.items || []).length) body = `<div class="st-err">— ${esc(span[1])} 동안 걸린 종목 없음</div>`;
     else {
-      const row = (x, i) => `<tr><td class="st-name"><b>${i + 1}. ${esc(x.name || '—')}</b> <small>${esc(x.code || '')}</small></td><td><b>${nOr(x.count, '—')}번</b></td><td>${mmdd(x.firstDay)} ~ ${mmdd(x.lastDay)}</td><td>${num(x.firstClose)} → ${num(x.close)}</td><td><b>${x.gainPct == null ? '—' : pctTxt(x.gainPct)}</b></td></tr>`;
+      const row = (x, i) => `<tr><td class="st-name"><b>${i + 1}. <span data-co="${esc(x.code || '')}">${esc(x.name || '—')}</span></b> <small>${esc(x.code || '')}</small></td><td><b>${nOr(x.count, '—')}번</b></td><td>${mmdd(x.firstDay)} ~ ${mmdd(x.lastDay)}</td><td>${num(x.firstClose)} → ${num(x.close)}</td><td><b>${x.gainPct == null ? '—' : pctTxt(x.gainPct)}</b></td></tr>`;
       body = `<div class="st-scroll"><table class="ah-tb"><tr><th>종목</th><th>걸린 횟수</th><th>처음 ~ 마지막 걸림</th><th>처음 걸린 날 종가 → 지금</th><th>상승</th></tr><tr class="ah-day"><td colspan="5"><b>${esc(span[1])}</b> · ${mmdd(tp.from)} ~ ${mmdd(tp.to)} · 걸린 날 ${nOr(tp.days, '—')}일 · 걸린 횟수 많은 순 상위 ${num(tp.items.length)}</td></tr>${tp.items.map(row).join('')}</table></div>`;
     }
   }
