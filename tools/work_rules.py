@@ -46,7 +46,8 @@ def names():
 
 
 def body(name):
-    """업무 파일 본문 — main 판 · 없으면 폴더 판 · 없으면 None."""
+    """업무 파일 본문 — main 판 · 없으면 폴더 판 · 없으면 None. 룰 글 속 이름 열쇠(「{세션:<열쇠>}」 · 「{팀:<열쇠>}」)는
+    여기 한 곳에서 지금 이름으로 끼운다 — 시작 훅 · 카드 도구 두 길이 다 이 본문을 읽는다(qa 검수 걸림 5bd82a0 — 카드 도구 길이 날글)."""
     rel = "%s/%s.md" % (WORK_DIR, name)
     t = _git("show", "main:" + rel)
     if t is None:
@@ -54,6 +55,11 @@ def body(name):
             t = open(os.path.join(ROOT, rel), encoding="utf-8").read()
         except OSError:
             return None
+    try:
+        import seat_names
+        t = seat_names.fill(t)
+    except Exception:          # 안내 글 재료라 막지 않음 — 못 부르면 글 그대로
+        pass
     return t
 
 

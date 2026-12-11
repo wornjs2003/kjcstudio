@@ -107,9 +107,9 @@ def after_done(ll, cards):
     return after_state(ll, cards) == "done"
 
 
-def is_next(memo):
+def is_next(memo, bc=None):
     """다음 업무 카드인가 — 재권님 지시로 작업우선순위가 정의(배분)한 카드 · 표시 줄로만 센다(배분 줄 메움이 끝나 낱말 짐작은 걷음)."""
-    return bool(ASSIGNED.search(memo))
+    return bool(getattr(bc, "ASSIGNED_LINE", ASSIGNED).search(memo))   # 꼴은 카드 도구 한 곳 · 옛 판 도구면 이 파일 것
 
 
 def next_cards(bc, doc, who, cards=None):
@@ -122,7 +122,7 @@ def next_cards(bc, doc, who, cards=None):
     for t in cards:
         memo = t.get("memo") or ""
         col = t.get("column")
-        if col not in ("todo", "doing") or not mine(bc, t, who) or not is_next(memo):
+        if col not in ("todo", "doing") or not mine(bc, t, who) or not is_next(memo, bc):
             continue
         ll = state_line(t)
         if (HOLD.search(ll) and not RELEASE.search(ll)) or (HOLD.search(last_line(t)) and not RELEASE.search(last_line(t))) or bc.open_question(memo):
@@ -140,6 +140,32 @@ def mine(bc, t, who):
     """담당 라벨이 줄임 이름이든 온 이름(「주식페이지_개발2」)이든 같은 세션으로 셈(qa 시뮬 12-09 — 온 이름 카드가 빠졌다)."""
     return short(bc.who_of(t) or "") == who
 
+
+
+ASK_VERBS = r"(?:시뮬레이션|시뮬|재생|검수|재현)"   # 남의 카드에 「<나> … 청」 으로 남는 일의 낱말
+ASK_WAIT = re.compile(r"기다림|기다리|끝나면|뒤에 진행|뒤 다음|(?:통과|맞음)\s*뒤")   # 「qa 통과 기다림」 · 「qa 재생 끝나면 다음 묶음」 — 판정이 아니라 기다리는 줄(qa 덧 04b4581)
+ASK_DAYS = 2                                       # 이 날 수 안에 움직인 카드의 청만 — 묵은 청으로 이어 가기를 막지 않게(묵은 것은 멈춘 카드 셈 몫)
+
+
+def asked_of(bc, cards, who):
+    """남의 카드(끝나지 않음)에 「<나> … 시뮬 · 재생 · 검수 청」 줄이 있고 그 뒤에 내 판정 줄(통과 · 걸림 · 맞음)이 없는 것 —
+    남이 청한 일이 남의 카드에만 있으면 비운 뒤 이어 갈 카드가 0 으로 세어졌다(구멍 23 · qa 12-11 11:09 — 남은 일 다섯)."""
+    if not who:
+        return []
+    # 받는 쪽으로 쓴 꼴만 — 「qa 재생 청함」 · 「qa 에 시뮬 청했」 · 「qa 께 검수 청합니다」 (「개념정의 시뮬 청 —」 은 qa 가 적은 「개념정의가 청한 것」 이라 안 셈)
+    ask = re.compile(r"(?<![\w가-힣])%s\s?(?:에게|에|께)?\s?%s[^\n]{0,14}?청(?:함|했|합)" % (re.escape(who), ASK_VERBS))
+    done = re.compile(r"(?:검수 (?:통과|걸림)\(%s\)|(?<![\w가-힣])%s[^\n]{0,40}(?:맞음|통과|걸림|뜻대로|끝))" % (re.escape(who), re.escape(who)))
+    out = []
+    for t in cards:
+        if t.get("column") == "done" or mine(bc, t, who) or bc.is_ledger(t):
+            continue
+        if time.time() - (t.get("updatedAt") or 0) / 1000 > ASK_DAYS * 86400:
+            continue
+        ls = [x for x in (t.get("memo") or "").splitlines() if x.strip()]
+        last = max((i for i, x in enumerate(ls) if ask.search(x)), default=None)
+        if last is not None and not any(done.search(x) and not ASK_WAIT.search(x) for x in ls[last + 1:]):
+            out.append(("남의 카드에 온 청", t.get("text", "")[:50]))
+    return out
 
 
 def today_subs(bc, cards, who):
@@ -189,6 +215,7 @@ def left_cards(bc, doc, who):
                 label = "끝의 정의 덜 참 · %d번째" % n
             out.append((label, t.get("text", "")[:50]))
     out += today_subs(bc, cards, who)
+    out += asked_of(bc, cards, who)
     seen = {x[1] for x in out}
     out += [("다음 카드 · " + c, n) for c, n in next_cards(bc, doc, who, cards) if n not in seen]
     if not out:

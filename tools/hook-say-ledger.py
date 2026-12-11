@@ -148,7 +148,7 @@ def flush_pending(bc, budget=FLUSH_BUDGET_S):
         try:
             late = r.get("at") != time.strftime("%m-%d %H:%M")      # 다른 분에 받은 말씀만 「늦게 넣음」 꼬리
             text = "%s (%s 못 쓴 말씀 — 늦게 넣음)" % (r["text"], r["at"]) if late else r["text"]
-            got = bc.cmd_say(text, r.get("window") or "?", kind=r.get("kind") or "말씀", note=r.get("note") or "")
+            got = bc.cmd_say(text, r.get("window") or "?", kind=r.get("kind") or "말씀", note=r.get("note") or "", endq=r.get("endq") or "")
             log("%s%s %d · %s" % ("늦게 넣음 " if late else "", r.get("kind"), got.get("n", 0), r["text"][:40]))
             put.append(r)
             left.remove(r)
@@ -192,11 +192,17 @@ def split_pasted(raw):
 
 def last_answer_has_box(path):
     """기록의 마지막 답 글 끝 열두 줄 안에 물음 끝줄(▶ · 답 기다림)이 있나 — 못 읽으면 False(「말씀」 으로 쌓는 쪽이 안전 — 짝을 물을 뿐)."""
+    return bool(last_ask_line(path))
+
+
+def last_ask_line(path):
+    """기록의 마지막 답 글 끝 열두 줄 안 마지막 물음 끝줄(▶ · 답 기다림) 글 — 없거나 못 읽으면 빈 글.
+    짧은 답의 짝은 이 물음 하나에만 단다(구멍 15 — 「응 해」 하나가 열린 물음 둘에 붙음)."""
     try:
         with open(path, encoding="utf-8") as f:
             lines = f.readlines()[-400:]
     except (OSError, TypeError):
-        return False
+        return ""
     for l in reversed(lines):
         try:
             d = json.loads(l)
@@ -207,8 +213,9 @@ def last_answer_has_box(path):
         texts = [c.get("text", "") for c in (d.get("message") or {}).get("content") or [] if isinstance(c, dict) and c.get("type") == "text"]
         if not texts:
             continue
-        return any(x.lstrip().startswith(ASK_HEADS) for x in "\n".join(texts).splitlines()[-12:])
-    return False
+        asks = [x.strip() for x in "\n".join(texts).splitlines()[-12:] if x.lstrip().startswith(ASK_HEADS)]
+        return asks[-1] if asks else ""
+    return ""
 
 
 CARD_LINES = 5             # 말씀 받을 때 넣는 카드 줄 상한 — 문맥을 덜 먹게
@@ -266,8 +273,9 @@ def main():
         bc = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(bc)
         typed = text.split(" (붙인 글 ")[0] if pasted else text   # 「답」 가름은 재권님이 치신 토막 길이로
-        kind = "답" if typed and not typed.startswith("(붙인 글만)") and len(typed) <= SHORT_ANSWER and last_answer_has_box(d.get("transcript_path")) else "말씀"
-        rec = {"at": time.strftime("%m-%d %H:%M"), "text": text, "window": bc.session_name() or "?", "kind": kind,
+        endq = last_ask_line(d.get("transcript_path"))
+        kind = "답" if typed and not typed.startswith("(붙인 글만)") and len(typed) <= SHORT_ANSWER and endq else "말씀"
+        rec = {"at": time.strftime("%m-%d %H:%M"), "text": text, "window": bc.session_name() or "?", "kind": kind, "endq": endq if kind == "답" else "",
                "note": d.get("transcript_path") or "", "id": "%s-%d" % (time.strftime("%H%M%S"), os.getpid())}
         if not keep_pending(rec):                  # 지금 말씀을 먼저 대기에 — 훅이 시간 한도에 죽어도 잃지 않게
             log("못 씀 — 대기 파일도 못 씀")
@@ -292,4 +300,12 @@ def main():
 
 
 if __name__ == "__main__":
+    try:                                    # 세션 폴더 판이 낡아도 개발 폴더 판으로 돈다(구멍 13 — 감싸개 밖 훅) · 못 하면 이 판 그대로
+        import importlib.util as _ilu
+        _spec = _ilu.spec_from_file_location("hook_main_copy", os.path.join(os.path.dirname(os.path.abspath(__file__)), "hook_main_copy.py"))
+        _hm = _ilu.module_from_spec(_spec)
+        _spec.loader.exec_module(_hm)
+        _hm.run_main_copy(__file__)
+    except Exception:
+        pass
     sys.exit(main())

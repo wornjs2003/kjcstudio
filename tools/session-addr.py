@@ -185,6 +185,34 @@ def resolve(rows, want):
     return [r for r in rows if r[0].endswith(want)]
 
 
+PLACE_HEAD = "### 무엇이 어디에 있나"     # 세션 → 자리 폴더의 원천 표(루트 설명서) — 이 도구는 그 표를 읽기만 한다
+
+
+def places():
+    """{세션 이름: (자리 폴더 경로, 창 폴더 경로)} — 루트 설명서 「무엇이 어디에 있나」 표의 세션 줄에서 · 창 폴더는 폴더 칸의
+    「창은 `<폴더>`」(없으면 자리 폴더와 같음) · 못 읽으면 빈 사전. 자리 지킴 훅 · 시작 훅도 이 셈 한 곳을 쓴다."""
+    try:
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "CLAUDE.md"), encoding="utf-8") as f:
+            text = f.read()
+        part = text[text.index(PLACE_HEAD):]
+    except (OSError, ValueError):
+        return {}
+    out = {}
+    for line in part.splitlines()[1:]:
+        if line.startswith("#"):
+            break
+        cells = line.split("|")
+        if len(cells) < 4:
+            continue
+        paths = re.findall(r"`(/[^`]+)`", cells[3])
+        win = re.search(r"창은\s*`(/[^`]+)`", cells[3])
+        for name in re.findall(r"`([^`/]+)`", cells[2]):
+            if paths:
+                home = paths[0].rstrip("/")
+                out[name] = (home, win.group(1).rstrip("/") if win else home)
+    return out
+
+
 def main():
     rows = table()
     if rows is None:
@@ -199,8 +227,12 @@ def main():
         print(hit[0][1])
         return 0
     print("세션 이름 → 보낼 주소 (SendMessage 의 to 에 그대로 · 재시작하면 다시 돌린다)")
+    home = places()
     for name, addr, cwd, sid in rows:
-        print("  %-18s %-30s %-12s %s" % (name, addr, cwd, sid))
+        seat, win = (os.path.basename(x) for x in (home.get(name) or ("", "")))
+        note = ("  ← 자리 밖 — 자리(%s) · 창(%s) 폴더가 아닌 곳에서 뜸 · 그 창의 git · 훅은 이 폴더 것으로 돈다" % (seat, win)
+                if seat and cwd and cwd not in (seat, win) else "")
+        print("  %-18s %-30s %-12s %s%s" % (name, addr, cwd, sid, note))
     return 0
 
 

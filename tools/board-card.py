@@ -21,6 +21,7 @@
     python3 tools/board-card.py "<카드 제목 일부>" --assign [<담당>]              제목의 담당 라벨을 바꾼다 — [미배분] 을 받을 때.
                                                                            값을 비우면 내 세션. 메모에 「담당 … → …」 한 줄
     python3 tools/board-card.py --merged [--dry]                            post-merge 용 — ORIG_HEAD..HEAD 의 해시가 적힌 review 카드를 done 으로
+    python3 tools/board-card.py --sweep [--dry]                             검수 칸 쓸기 — 머지 없이도(직행 커밋): 제 커밋이 다 개발 서버에 · 마지막 판정 통과 · 서비스 파일은 메인에도 → done(매일 점검이 부름)
                                                                            + 쓸기: 적힌 커밋이 다 main 에 든 review 카드도 done 으로
     python3 tools/board-card.py "<카드 제목 일부>" --title "<새 제목>"                 제목 뒤쪽(무엇)만 바꾼다 — [갈래] [담당] 은 그대로.
                                                                            메모에 「제목 … → …」 한 줄
@@ -50,7 +51,7 @@
 (2026-10-01 · 작업우선순위 · 개발3 각각 한 번). 백틱이 꼭 들어가야 하면 홑따옴표로 감싼다.
 
 **열은 검수 흐름을 따른다(2026-10-01).** 커밋 뒤 훅은 **하위 항목이 없거나 전부 끝난 카드만** review 로
-옮긴다(가지가 main 이면 done). 남은 항목이 있으면 doing 에 두고 「커밋 … · 남은 항목 N」 만 적는다.
+옮긴다(가지가 main 이어도 review — 끝남은 검수 칸 쓸기 --sweep 이 통과 줄을 보고). 남은 항목이 있으면 doing 에 두고 「커밋 … · 남은 항목 N」 만 적는다.
 main 에 합쳐지면 post-merge 훅이 해시로 카드를 찾아 done — 못 찾으면 review 에 둔다. 돌려보내는 --doing 은 손.
 **(추정) 으로 고른 카드는 메모만 적고 열을 안 옮긴다** — 낱말은 부분 문자열로 센다(조사 때문).
 
@@ -490,9 +491,8 @@ def cmd_note(key, line, sub, done, column=None, assign=None, title=None, rank=No
             if new_label != "미배분" and not t.get("work") and NO_WORK_LINE not in (t.get("memo") or ""):
                 need_work(work, "배분(--assign)")
             if is_taskpriority() and new_label not in ("미배분", own_label(session_name())) \
-                    and ASSIGNED_MARK not in (line or "") and ASSIGNED_MARK not in (t.get("memo") or ""):
-                sys.exit("작업우선순위가 배분할 때는 메모 줄에 「%s — 재권님 「…」」 를 함께 적습니다 — `--assign <담당> \"%s — 재권님 「…」\"`"
-                         % (ASSIGNED_MARK, ASSIGNED_MARK))
+                    and not assigned_ok(line, t.get("memo") or ""):
+                sys.exit(ASSIGN_HOW + " — `--assign <담당> \"%s — 재권님 「…」\"`" % ASSIGNED_MARK)
             if old_label != new_label:
                 if m:
                     t["text"] = "[%s] [%s] %s" % (m.group(1), new_label, t["text"][m.end():].strip())
@@ -663,6 +663,18 @@ def last_commit_blocks(memo, line):
 NO_WORK = "없음"            # 업무를 못 고르는 카드(메모 · 홀딩 · 운영) — 칸에 안 넣고 메모에 「업무 없음」 한 줄
 NO_WORK_LINE = "업무 없음(메모 · 홀딩 · 운영)"
 ASSIGNED_MARK = "배분(작업우선순위)"   # 이어 가기 훅(hook-keep-going ASSIGNED)이 다음 카드를 이 줄로 센다
+# 배분 줄 꼴 한 곳 — 이어 가기 훅도 이것을 쓴다(두 벌 안 둠) · 줄머리 + 재권님 말씀 토막 | 지시 줄 없음 출처(구멍 3 · 문안 temp/개념정의-배분줄토막.md)
+ASSIGNED_LINE = re.compile(r"^\s*(?:\d\d:\d\d\s+)*배분\(작업우선순위\)\s*—\s*재권님[^\n]*「[^」\n]", re.M)   # 빈 따옴표 「」 는 토막 아님(qa 덧)
+ASSIGNED_NOORDER = re.compile(r"^\s*(?:\d\d:\d\d\s+)*배분\(작업우선순위\)\s*—\s*지시 줄 없음:\s*\S", re.M)
+ORDER_QUOTE = re.compile(r"재권님[^「\n]{0,40}「")    # 카드 메모의 재권님 원문 줄(「재권님 「…」」 · 「재권님(창) 「…」」)
+ASSIGN_HOW = ("배분 줄에 재권님 말씀 토막이 없습니다 — 「%s — 재권님 「<원문>」(시각 · 창)」 꼴로 적으십시오(장부 줄에서 옮김) · "
+              "말씀 없이 나누는 카드면 「%s — 지시 줄 없음: <어디서>」" % (ASSIGNED_MARK, ASSIGNED_MARK))
+
+
+def assigned_ok(line, memo=""):
+    """배분 줄이 꼴에 맞나 — 줄이 재권님 말씀 토막 · 지시 줄 없음 출처 꼴이거나, 카드 메모에 이미 재권님 원문 줄이 있으면 참."""
+    line = line or ""
+    return bool(ASSIGNED_LINE.search(line) or ASSIGNED_NOORDER.search(line) or (memo and ORDER_QUOTE.search(memo)))
 
 
 def work_names():
@@ -701,8 +713,8 @@ def cmd_new(text, line, todo, work=None):
         print("알림 — [미배분] 카드에 업무 칸이 없습니다 · 배분할 때(--assign) 채웁니다")
     else:
         need_work(work, "카드 만들기")
-    if is_taskpriority() and label != own_label(session_name()) and label != "미배분" and ASSIGNED_MARK not in (line or ""):
-        sys.exit("작업우선순위가 남의 카드를 만들 때는 메모 줄에 「%s — 재권님 「…」」 를 넣습니다(이어 가기 훅이 그 줄로 다음 카드를 셉니다)" % ASSIGNED_MARK)
+    if is_taskpriority() and label != own_label(session_name()) and label != "미배분" and not assigned_ok(line):
+        sys.exit("작업우선순위가 남의 카드를 만들 때 — " + ASSIGN_HOW + "(이어 가기 훅이 그 줄로 다음 카드를 셉니다)")
     if work == NO_WORK:
         line = (line + " · " if line else "") + NO_WORK_LINE
 
@@ -895,7 +907,7 @@ def cmd_commit(dry):
         elif sure and best.get("column") == "doing" and loop_state(best.get("memo") or ""):
             tail = " · 끝의 정의 덜 참 — 열 그대로"   # 「지시받은 일은 끝의 정의를 다 채우고 다 잰 뒤에 끝난다」
         elif sure and best.get("column") == "doing":
-            to = "done" if branch == "main" else "review"
+            to = "review"                       # 개발 서버 직행도 검수 칸 — 룰 · 도구는 qa 시뮬 통과 뒤 --sweep 이 done(「검수해」 정의 표 셋째 줄 · 구멍 8)
             best["column"] = to
             tail = " · 열 doing → %s" % to
             picked["moved"] = to
@@ -921,6 +933,85 @@ def cmd_commit(dry):
             print("  보드: %s%s ← %s%s" % (picked["guess"], picked["text"], h, (" · 열 → " + picked["moved"]) if picked.get("moved") else ""))
     except Unseen as e:
         print("  보드에 못 적었다(%s) — 돌아오면 손으로: python3 tools/board-card.py \"<카드>\" \"커밋 %s %s · %s\"" % (e, h, subject, branch))
+    return 0
+
+
+# 마지막 「커밋 …」 줄 뒤에 이 꼴이 아닌 메모(「남은 것: …」)가 붙었으면 일이 이어지는 카드다 — 쓸지 않는다
+# (qa 12-03 시뮬 — 쓸기 148 중 넷이 그 꼴 · board-stale (ㄷ) 과 같은 거르기) · qa 시뮬 맞음 줄은 룰 · 도구 직행 카드의 검수 줄(「검수해」 정의 표 셋째 줄)
+REVIEW_TAIL = re.compile(r"검수 (통과|걸림)|확인\(작업우선순위\)|열 \w+ → \w+|^\s*(\d{1,2}:\d{2}\s+)?답:|qa (다시 )?시뮬[^\n]*맞음")
+PASS_LINE = re.compile(r"검수 통과|qa (다시 )?시뮬[^\n]*맞음")
+FAIL_LINE = re.compile(r"검수 걸림")
+
+
+def own_commits(memo):
+    """카드가 든 제 커밋 해시 — 「(추정) 커밋 X」 · 「(누구 의 커밋) 커밋 X」 줄은 뺀다(엉뚱한 카드에 적힌 남의 커밋일 수 있어 · qa 시뮬 10-03)."""
+    return sorted({h for ln in (memo or "").splitlines() if "(추정)" not in ln and "의 커밋)" not in ln
+                   for h in re.findall(r"커밋 ([0-9a-f]{7,40})\b", ln)})
+
+
+def after_last_commit(memo):
+    """마지막 「커밋 …」 줄 뒤의 메모 줄들 — 커밋 줄이 없으면 None."""
+    ls = [x for x in (memo or "").splitlines() if x.strip()]
+    last = max((i for i, x in enumerate(ls) if re.search(r"커밋 [0-9a-f]{7,40}\b", x)), default=None)
+    return None if last is None else ls[last + 1:]
+
+
+def _touches_served(h):
+    """그 커밋이 서비스에 닿는 파일을 담았나 — 셈은 옮기기 문턱(tools/deploy-gate.py served) 한 곳 · 못 읽으면 True(닿는 쪽으로 봐 메인 옮김을 기다림)."""
+    try:
+        spec = importlib.util.spec_from_file_location("deploy_gate", os.path.join(os.path.dirname(os.path.abspath(__file__)), "deploy-gate.py"))
+        dg = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(dg)
+        names = subprocess.run(["git", "show", "--name-only", "--format=", h], capture_output=True, text=True).stdout.split()
+        return any(dg.served(n) for n in names)
+    except Exception:
+        return True
+
+
+def cmd_sweep(dry):
+    """검수 칸 쓸기(구멍 8) — 머지가 없어도 돈다: 적힌 제 커밋이 다 개발 서버(main)에 있고 · 마지막 커밋 뒤 줄이 검수 · 열 줄뿐이고 ·
+    그 가운데 마지막 판정이 통과(검수 통과 · qa 시뮬 맞음)이고 · 서비스에 닿는 커밋은 메인(service)에도 들었고 · 열린 물음이 없으면 done.
+    룰팀 직행 커밋은 main 에 합치는 머지가 없어 --merged 쓸기가 안 돌았다(12-11 qa 잼 · 검수 칸 27 중 4)."""
+    g = lambda *a: subprocess.run(["git"] + list(a), capture_output=True, text=True).stdout
+    CP = re.compile(r"\(cherry picked from commit ([0-9a-f]{7,40})\)")
+    picked = {b: {m[:7] for m in CP.findall(g("log", "-n", "3000", "--format=%B", b))} for b in ("main", MAIN_BRANCH)}
+
+    def has(h, b):
+        return h[:7] in picked[b] or subprocess.run(["git", "merge-base", "--is-ancestor", h, b], capture_output=True).returncode == 0
+
+    swept = []
+
+    def change(doc):
+        swept.clear()
+        for t in tasks(doc):
+            memo = t.get("memo") or ""
+            own, tail = own_commits(memo), after_last_commit(memo)
+            if t.get("column") != "review" or not own or tail is None or open_question(memo):
+                continue
+            if not all(REVIEW_TAIL.search(x) for x in tail):
+                continue
+            verdict = [x for x in tail if PASS_LINE.search(x) or FAIL_LINE.search(x)]
+            if not verdict or not PASS_LINE.search(verdict[-1]):
+                continue
+            if not all(has(h, "main") for h in own):
+                continue
+            if any(_touches_served(h) and not has(h, MAIN_BRANCH) for h in own):
+                continue
+            t["column"] = "done"
+            t["memo"] = memo.rstrip() + "\n  %s 적힌 커밋이 다 개발 서버에 있고 마지막 판정 통과(%s) · 쓸기 · 열 review → done" % (now(), ",".join(own))
+            touch(t)
+            swept.append(t["text"])
+    try:
+        if dry:
+            doc, _ = read()
+            change(doc)
+        else:
+            apply(change)
+        print("  보드: %s검수 칸 쓸기 %d" % ("(시험) " if dry else "", len(swept)))
+        for m in swept:
+            print("     ·", m)
+    except Unseen as e:
+        print("  보드에 못 적었다(%s) — 돌아오면: python3 tools/board-card.py --sweep" % e)
     return 0
 
 
@@ -966,15 +1057,9 @@ def cmd_merged(dry):
                 continue
             if t.get("column") != "review":
                 continue
-            # 「(추정) 커밋 X」 · 「(누구 의 커밋) 커밋 X」 줄은 빼고 센다 — 엉뚱한 카드에 적힌 남의 커밋일 수 있어,
-            # 그것이 main 에 들면 이 카드가 done 이 된다(qa 시뮬 · 10-03 개발3 넷)
-            own = sorted({h for ln in memo.splitlines() if "(추정)" not in ln and "의 커밋)" not in ln
-                          for h in re.findall(r"커밋 ([0-9a-f]{7,40})\b", ln)})
-            # 마지막 「커밋 …」 줄 뒤에 검수 · 열 줄이 아닌 메모(「남은 것: …」)가 붙었으면 일이 이어지는 카드다 — 쓸지 않는다
-            # (qa 12-03 시뮬 — 쓸기 148 중 넷이 그 꼴 · board-stale (ㄷ) 과 같은 거르기)
-            ls = [x for x in memo.splitlines() if x.strip()]
-            last = max((i for i, x in enumerate(ls) if re.search(r"커밋 [0-9a-f]{7,40}\b", x)), default=None)
-            if last is not None and not all(re.search(r"검수 (통과|걸림)|확인\(작업우선순위\)|열 \w+ → \w+|^\s*(\d{1,2}:\d{2}\s+)?답:", x) for x in ls[last + 1:]):
+            own = own_commits(memo)
+            tail = after_last_commit(memo)
+            if tail is not None and not all(REVIEW_TAIL.search(x) for x in tail):
                 continue
             if own and all(in_main(h) for h in own) and not open_question(memo):
                 t["column"] = "done"
@@ -1044,7 +1129,7 @@ def design_parent(doc, t):
     return None
 
 
-KNOWN_FLAGS = {"--force", "--label", "--help", "--mine", "--gate", "--measuring-list", "--commit", "--merged", "--dry", "--new",
+KNOWN_FLAGS = {"--force", "--label", "--help", "--mine", "--gate", "--measuring-list", "--commit", "--merged", "--sweep", "--dry", "--new",
                "--todo", "--measured", "--ask", "--answer", "--after", "--measuring", "--sub", "--rank", "--tag", "--title",
                "--assign", "--done", "--doing", "--review", "--done-when", "--done-check", "--kind", "--way", "--revert", "--check", "--check-run", "--work", "--show", "--design", "--fix", "--today", "--today-off", "--today-table", "--piles", "--allow", "--take", "--sub-who", "--verified", "--ledger", "--say", "--pair"}
 KINDS = ("가", "나", "다")   # 「일은 셋으로 가른다」 — 묻지 않음 · 하고 보인다 · 먼저 묻는다
@@ -1077,6 +1162,8 @@ def main(argv):
         return cmd_commit("--dry" in argv)
     if argv[0] == "--merged":
         return cmd_merged("--dry" in argv)
+    if argv[0] == "--sweep":
+        return cmd_sweep("--dry" in argv)
     if argv[0] == "--check-run":
         return cmd_check_run()
     if argv[0] == "--ledger":
@@ -1902,8 +1989,9 @@ def _ledger(ts, day):
     return hits[0] if hits else None
 
 
-def cmd_say(text, window, kind="말씀", note=""):
-    """재권님 말씀 한 줄을 그날 장부 카드에 쌓는다 — 장부가 없으면 만들고, 어제 장부의 짝 없는 줄을 넘기고 닫는다."""
+def cmd_say(text, window, kind="말씀", note="", endq=""):
+    """재권님 말씀 한 줄을 그날 장부 카드에 쌓는다 — 장부가 없으면 만들고, 어제 장부의 짝 없는 줄을 넘기고 닫는다.
+    endq — 답이면 그 창 마지막 답 끝줄의 물음 글(짝을 그 물음 하나에만 단다 · 없으면 「짝 못 가림」)."""
     day = time.strftime("%Y-%m-%d")
     body = re.sub(r"\s+", " ", text or "").strip()
     if len(body) > SAY_CUT:
@@ -1937,7 +2025,7 @@ def cmd_say(text, window, kind="말씀", note=""):
         t["memo"] = t["memo"].rstrip() + "\n  %s %s %d %s: %s" % (now(), kind, n, window or "?", body)
         touch(t)
         out["n"] = n
-        out["relay"] = relay_record(ts, window, kind, n, body)
+        out["relay"] = relay_record(ts, window, kind, n, body, endq)
     apply(change)
     relay_write(out.get("relay"))
     return out
@@ -1948,11 +2036,21 @@ RELAY_DESK = seat_names.seat_who("총관리 직속 · 창구", ("홈페이지_�
 MAIN_HOLD = "메인 홀딩"
 
 
-def relay_record(ts, window, kind, n, body):
-    """장부 한 줄의 넣기 기록 — 답이면 그 창 담당 카드의 열린 물음(없으면 창구 카드의 열린 물음)을 짝으로. 짝이 없으면 빈 목록(지어내지 않음)."""
+def _same_ask(q, endq):
+    """카드 물음 글과 답 끝줄 물음 글이 같은 물음인가 — 띄어쓰기 · 꾸밈표를 빼고 한쪽 앞 스무 자가 다른 쪽에 드나."""
+    norm = lambda x: re.sub(r"[\s▶─*`「」]+", "", re.sub(r"^\s*▶|^\s*답 기다림\([^)]*\)\s*—", "", x or ""))
+    a, b = norm(q), norm(endq)
+    return bool(a and b) and (a[:20] in b or b[:20] in a)
+
+
+def relay_record(ts, window, kind, n, body, endq=""):
+    """장부 한 줄의 넣기 기록 — 답이면 그 창 담당 카드의 열린 물음(없으면 창구 카드의 열린 물음) 가운데 그 창 마지막 답 끝줄 물음(endq)과
+    같은 것 하나만 짝으로(구멍 15 — 짧은 답 하나가 열린 물음 둘에 붙음). 끝줄 물음을 못 받았거나 맞는 카드 물음이 없으면 빈 목록 + 「짝 못 가림」(지어내지 않음)."""
     lab = label_of(window or "") or (window or "")
     open_q = [(open_question(t.get("memo") or ""), (t.get("text") or "")[:30], label_of(who_of(t)) or who_of(t))
               for t in ts if t.get("column") != "done" and open_question(t.get("memo") or "")]
+    if kind == "답":
+        open_q = [q for q in open_q if endq and _same_ask(q[0], endq)]
     pairs = [q for q in open_q if q[2] == lab] if kind == "답" else []
     guess = False
     if kind == "답" and not pairs:
@@ -1960,7 +2058,8 @@ def relay_record(ts, window, kind, n, body):
         guess = bool(pairs)
     held = any(MAIN_HOLD in (t.get("memo") or "") and (label_of(who_of(t)) or who_of(t)) == lab and t.get("column") != "done" for t in ts)
     return {"win": lab, "kind": kind, "n": n, "text": body[:120], "pairs": [{"q": q[:80], "card": c, "who": w} for q, c, w in pairs],
-            "desk": held or any(w == RELAY_DESK for _, _, w in pairs), "guess": guess}
+            "desk": held or any(w == RELAY_DESK for _, _, w in pairs), "guess": guess,
+            "unpaired": ("짝 못 가림 — 끝줄 물음을 못 읽음" if not endq else "짝 못 가림 — 끝줄 물음과 맞는 카드 물음 없음") if kind == "답" and not pairs else ""}
 
 
 def relay_write(rec):

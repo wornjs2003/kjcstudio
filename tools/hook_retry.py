@@ -24,6 +24,8 @@ def log_block(reason):
             root = os.path.dirname(common) if common.endswith(".git") else here
         except Exception:
             root = here
+        if os.environ.get("KJC_IDLE_LOGDIR"):
+            root = None                     # 시험 손잡이 — 기록은 그 폴더에(다른 훅 · 감싸개와 같은 손잡이 · 구멍 21)
         hook = os.path.basename(sys.argv[0] or "?")
         sess = "-"
         f = sys._getframe(1)
@@ -35,8 +37,9 @@ def log_block(reason):
             f = f.f_back
         line = "%s\t%s\t%s\t%s\n" % (datetime.datetime.now().strftime("%Y-%m-%d %H:%M"), hook, sess,
                                      " ".join(str(reason).split())[:80])
-        os.makedirs(os.path.join(root, "logs"), exist_ok=True)
-        with open(os.path.join(root, "logs", "hook-blocks.log"), "a", encoding="utf-8") as f:
+        logs = os.environ["KJC_IDLE_LOGDIR"] if root is None else os.path.join(root, "logs")
+        os.makedirs(logs, exist_ok=True)
+        with open(os.path.join(logs, "hook-blocks.log"), "a", encoding="utf-8") as f:
             f.write(line)
     except Exception:
         pass

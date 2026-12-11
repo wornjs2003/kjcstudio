@@ -14,6 +14,8 @@
          창구가 옮겨 심은 것은 `cherry picked from commit <해시>` 줄로 거슬러 찾는다(세션 해시만 보면 영영 안 걸린다 · 창구 11-11 잼)
     (ㅈ) 마지막 줄이 「뒤에 진행:」 인데 뒤가 사슬 차례 낱말(AFTER_STEPS — 끝 보고 · 검수 · 대조)이면 미룸이 아니라 차례 — 하루 넘게 메모가 안 늘면 셈
     (ㅇ) 막음 걸림 줄(「검수 걸림 … <해시>」)에 같은 해시의 재현 줄(「재현(<세션>) <해시> 됨 | 안 됨」)이 없음 — 첫 셈에 이미 있던 걸림 줄은 바탕으로 담고 안 냄
+    (ㅋ) 열린 카드 제목 앞 SAME_KEY 자가 끝난 카드 · 끝난 하위 제목에 듦 — 한 일이 두 집(구멍 1) · 닫거나 남은 몫 한 줄
+    (ㅊ) 커밋 줄도 검수 줄도 없는데 검수 칸 — 커밋 없는 결과는 진행 칸 + 「검수 대기(qa)」 로 둔다(업무 검수 「업무 흐름 — 3-2번」)
     마지막 메모 줄에 「홀딩」 이나 「뒤에 진행:」 이 있으면 뺀다 — 재권님이 미루신 것이다 · 다만 (ㅈ) 의 차례 낱말이면 안 뺌
 
 **며칠인가는 이 도구가 쌓은 기록으로 센다.** 메모 줄에는 시각만 있고 날짜가 없다. updatedAt 은 열 옮김 · 훅 해시 적기로도
@@ -67,7 +69,32 @@ def _after_step(memo):
     if not ls or "뒤에 진행:" not in ls[-1]:
         return None
     rest = ls[-1].split("뒤에 진행:", 1)[1]
-    return next((w for w in AFTER_STEPS if w in rest), None)
+    # 토막마다 — 「재권님」 이 든 토막의 낱말은 재권님 말씀 기다림이라 차례가 아니다(「재권님 검수 답 뒤」 헛걸림 · 구멍 16)
+    for part in re.split(r"[·,—]|\s/\s", rest):
+        if "재권님" in part:
+            continue
+        hit = next((w for w in AFTER_STEPS if w in part), None)
+        if hit:
+            return hit
+    return None
+
+
+SAME_KEY = 16                       # 같은 일로 볼 제목 앞 글자 수(띄어쓰기 · 꾸밈표 뺌) — 짧으면 헛걸림이 늘어 열 자 아래 제목은 안 셈
+
+
+def _title_key(text):
+    """카드 · 하위 제목의 견줄 꼴 — 앞 대괄호 꼬리표 · 띄어쓰기 · 꾸밈표를 뺌."""
+    return re.sub(r"[\s·「」()\[\]]+", "", re.sub(r"^(\[[^\]]+\]\s*)+", "", text or ""))
+
+
+def _done_keys(bc, tasks):
+    """끝난 카드와 끝난 하위 항목의 (견줄 꼴, 보일 이름) — 장부 카드는 뺌."""
+    out = [(_title_key(t.get("text")), t.get("text") or "") for t in tasks if t.get("column") == "done" and not bc.is_ledger(t)]
+    for t in tasks:
+        for sb in t.get("subs") or []:
+            if sb.get("done"):
+                out.append((_title_key(sb.get("text")), "하위: " + (sb.get("text") or "")))
+    return out
 
 
 def _paused(memo):
@@ -172,6 +199,7 @@ def main(argv):
     first_jam = JAM_BASE not in state                # 첫 셈 — 지금 있는 걸림 줄은 다 바탕으로 담고 안 낸다
     jam_base, jam_seen = set(state.get(JAM_BASE) or []), set()
 
+    done_keys = _done_keys(bc, bc.tasks(doc))
     doing_n = {}
     for t in bc.tasks(doc):
         if t.get("column") == "doing":
@@ -251,6 +279,15 @@ def main(argv):
             if first_jam or x.strip() in jam_base or m.group(1) in repro:
                 continue
             why.append("(ㅇ) 막음 걸림 %s 에 재현 줄 없음 — 검수 둘 중 다른 쪽이 「재현(<세션>) %s 됨 | 안 됨」" % (m.group(1), m.group(1)))
+        # (ㅋ) 같은 일이 끝난 카드 · 끝난 하위에 있음 — 한 일이 두 집(구멍 1) · 열린 카드 제목 앞 SAME_KEY 자가 끝난 쪽 제목에 듦 · 알리기만
+        if col in ("todo", "doing") and not bc.is_ledger(t):
+            k = _title_key(t.get("text"))
+            twin = next((w for d, w in done_keys if len(k) >= SAME_KEY and k[:SAME_KEY] in d and w != t.get("text")), None)
+            if twin:
+                why.append("(ㅋ) 같은 일이 끝난 쪽에 있음 「%s」 — 이 카드를 닫거나 남은 몫 한 줄" % twin[:50])
+        # (ㅊ) 커밋 줄도 검수 줄도 없는데 검수 칸 — 커밋 없는 결과는 검수 칸에 두지 않는다(업무 검수 「업무 흐름 — 3-2번」 · 구멍 8) · 알리기만
+        if col == "review" and not HASH.search(memo) and not re.search(r"검수 (통과|걸림)", memo):
+            why.append("(ㅊ) 커밋 줄 · 검수 줄 없이 검수 칸 — 끝 보고를 내고 닫거나, qa 를 기다리면 진행 칸 + 마지막 줄 「검수 대기(qa)」 로")
         if not why:
             continue
         kind = "지시" if ORDER.search(memo) else ("스스로 찾음" if col == "todo" else "지시인지 못 가름")

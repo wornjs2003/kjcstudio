@@ -3,7 +3,7 @@
 """/clear · 압축 뒤 열린 카드를 든 채 멈춘 세션의 창에 「이어 가십시오」 한 줄을 넣는다 — 세션 밖 맥 주기 작업.
 
 받는 것   logs/idle.log 의 깨우기 줄(tools/hook-session-start.py 가 씀)
-하는 것   그 세션 창이 쉬는 중 · 재권님이 보는 창이 아님 · 입력 칸이 빔 · 깨우기 줄 뒤로 기록이 안 늘었을 때만
+하는 것   그 세션 창이 쉬는 중 · 재권님이 보는 창이 아님 · 입력 칸이 빔 · 깨우기 줄 뒤로 세션이 안 움직였을 때만(기록의 말 · 답 줄 시각)
           herdr 로 WAKE_MARK 로 시작하는 한 줄을 넣는다
 남기는 것 logs/wake.log 에 넣음 · 기다림 · 그만둠과 그 까닭 · logs/wake-state.json 에 읽은 자리 · 기다리는 줄 · 마지막으로 돈 시각
 덧 일(KJC_WAKE=send 일 때만) — 1분마다 기록기 한 줄(logs/load/<날짜>.log · 부하 · 스왑 · 처리 장치 큰 셋) · 07:10 뒤 그날 한 번 매일 점검 → 점검 알림을 띄움
@@ -122,10 +122,42 @@ def sid_by_name(name):
     return hits[0] if len(hits) == 1 else ""
 
 
-def transcript_mtime(sid):
-    """세션 기록 파일의 고친 시각 — 두 계정 폴더 어디든 · 못 찾으면 None."""
-    hits = glob.glob(os.path.expanduser("~/.claude*/projects/*/%s.jsonl" % sid))
-    return max(os.path.getmtime(p) for p in hits) if hits else None
+ACTIVE_TYPES = ("user", "assistant")   # 세션이 정말 움직인 기록 줄 — 시각 없는 내부 기록 · 훅 첨부 줄은 움직임이 아니다
+TAIL_BYTES = 1 << 20                    # 마지막 움직임을 찾으려고 기록 끝에서 읽는 양
+
+
+def _stamp(ts):
+    """기록 줄 시각(UTC ISO 꼴) → 초 · 못 읽으면 None."""
+    import calendar
+    try:
+        return calendar.timegm(time.strptime(ts[:19], "%Y-%m-%dT%H:%M:%S")) + float("0" + ts[19:23].rstrip("Z"))
+    except (TypeError, ValueError):
+        return None
+
+
+def last_activity(sid):
+    """세션이 마지막으로 정말 움직인 시각(말 · 답 · 도구 결과 줄) — 두 계정 폴더 어디든 · 못 찾으면 None.
+    파일 고친 시각은 쓰지 않는다 — 쉬는 창에도 시각 없는 내부 기록 줄이 붙어 「움직였음」 으로 잘못 읽힌다."""
+    best = None
+    for p in glob.glob(os.path.expanduser("~/.claude*/projects/*/%s.jsonl" % sid)):
+        try:
+            with open(p, "rb") as f:
+                f.seek(0, 2)
+                f.seek(max(0, f.tell() - TAIL_BYTES))
+                lines = f.read().splitlines()
+        except OSError:
+            continue
+        for raw in reversed(lines):
+            try:
+                r = json.loads(raw.decode("utf-8", "ignore"))
+            except ValueError:
+                continue
+            if r.get("type") in ACTIVE_TYPES and not r.get("isSidechain"):
+                t = _stamp(r.get("timestamp"))
+                if t is not None:
+                    best = t if best is None else max(best, t)
+                    break
+    return best
 
 
 def input_empty(pane):
@@ -217,9 +249,9 @@ def step(p, panes, send, now=False):
     if not hit:
         return "끝", "그만둠 — 그 세션 창이 없음(닫혔거나 다시 시작)"
     _, pane, status, focused = hit[0]
-    mt = transcript_mtime(hit[0][0])
+    mt = last_activity(hit[0][0])
     if mt is None:
-        return "기다림", "기록 파일 못 찾음"
+        return "기다림", "기록에서 움직임 줄 못 찾음"
     if now:
         if status not in QUIET:
             if p.get("quiet_seen"):

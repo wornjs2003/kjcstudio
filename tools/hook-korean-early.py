@@ -20,6 +20,10 @@ import sys
 import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hook_guard  # noqa: E402 — 엄격 스위치 · 파일 다시 읽기(훅 고장 감싸개)
+try:
+    import hook_retry as _retry  # noqa: E402 — 막음 기록 한 줄(log_block)
+except Exception:
+    _retry = None
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -67,6 +71,7 @@ def save_seen(d):
 def last_interim(kh, path):
     """이번 턴(마지막 사람 말 뒤)의 세션 글 덩어리들 — 도구가 끝난 뒤에 기록이 적혀, 바로 앞 안내는 다음 호출 때 보인다(12-09)."""
     texts = []
+    last_interim.turn = ""
     for line in kh.tail_lines(path):
         r = kh._row(line)
         if not r or r.get("isSidechain"):
@@ -77,6 +82,7 @@ def last_interim(kh, path):
                 continue                          # 도구 결과 줄은 넘김 — 이 훅이 도는 순간 바로 앞 안내는 아직 기록에 안 적혀 있다(도구가 끝난 뒤 한꺼번에 적힘 · 12-09 잼).
                                                   # 그래서 이 턴의 안내를 다 보고, 이미 잡은 줄은 SEEN 으로 건너뛴다 — 한 박자 늦게(다음 도구 호출 때) 잡힌다
             texts = []                            # 사람 말 — 그 앞 글은 앞 턴 것
+            last_interim.turn = r.get("timestamp") or ""
             continue
         if r.get("type") != "assistant" or r.get("isApiErrorMessage"):
             continue
@@ -117,12 +123,17 @@ def main():
         return 0
     for k, _, _ in hits:
         seen[k] = time.time()
+    turn = "turn:" + key(getattr(last_interim, "turn", "") or "?", path)   # 한 턴에 한 번만 막는다(구멍 22 — 영어 줄 둘이면 도구가 두 번 멈춤) · 둘째부터 알리기만
+    again = turn in seen
+    seen[turn] = time.time()
     save_seen(seen)
     k, why, t = hits[0]
     msg = ("바로 앞 중간 안내가 한국어가 아닙니다(%s — 「%s…」). 그 줄은 다시 쓰지 않습니다 — 답 끝 훅도 이 줄은 다시 안 셉니다. "
            "다음 안내부터 처음부터 한국어 한 줄로 쓰거나 쓰지 않습니다(「재권님께 여쭙는 글은 읽기 쉽게」 6번)."
            % (why, t.strip().replace("\n", " ")[:40]))
-    if MODE == "block":
+    if MODE == "block" and not again:
+        if _retry:
+            _retry.log_block(msg)                 # 막음 기록 한 줄 — 매일 점검 「훅 막음 하루」 가 센다(구멍 20)
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                                  "permissionDecisionReason": msg + " 이 도구는 같은 명령 · 같은 인자 그대로 다시 부르십시오 — 다른 명령으로 돌지 않습니다(반쯤 간 일이 굳지 않게 · 창구 검토)."}},
                          ensure_ascii=False))
