@@ -21,7 +21,7 @@ async function get(u) {
 function chips(topics) {
   const pages = topics.sectors.flatMap((s) => s.topics.filter((t) => t.page));
   const on = T || (!S && !V && pages[0] && pages[0].page);
-  const chip = (href, name, act) => `<a class="kh-chip${act ? ' is-active' : ''}" href="${href}">${esc(name)}</a>`;
+  const chip = (href, name, act) => `<a class="ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip kh-chip${act ? ' is-active' : ''}" href="${href}">${esc(name)}</a>`;
   $('[data-ind-chips]').innerHTML = chip('industry.html?v=events', '이벤트', V === 'events')
     + pages.map((t) => chip('industry.html?t=' + encodeURIComponent(t.page), t.name, on === t.page)).join('')
     + topics.sectors.map((s) => chip('industry.html?s=' + encodeURIComponent(s.name), s.name, S === s.name)).join('');

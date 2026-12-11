@@ -63,7 +63,7 @@
     const on = cur ? grp(cur) : groups[0];
     tabs.innerHTML = groups.map(n => {
       const first = items.find(x => grp(x) === n);
-      return `<a class="kh-chip${n === on ? ' is-active' : ''}" href="report.html?id=${encodeURIComponent(first.id)}">${esc(n)}</a>`;
+      return `<a class="ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip kh-chip${n === on ? ' is-active' : ''}" href="report.html?id=${encodeURIComponent(first.id)}">${esc(n)}</a>`;
     }).join('');
     const head = document.querySelector('[data-video-group-name]');
     if (head && on) head.textContent = `${on} 목록`;
@@ -102,7 +102,7 @@
   try {
     const r = await fetch('data/stock-analysis.json', { cache: 'no-store' });
     const maps = ((await r.json()).items || []).map(x => ({ x, id: (String(x.page || '').match(/flowmap\.html\?map=([a-z0-9_-]+)/i) || [])[1] })).filter(m => m.id);
-    chips.innerHTML = maps.map(m => `<button class="kh-chip${m.id === current() ? ' is-active' : ''}" data-map="${esc(m.id)}" data-tip="${esc(m.x.title)}">${esc(m.x.name || m.id)}</button>`).join('');
+    chips.innerHTML = maps.map(m => `<button class="ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip kh-chip${m.id === current() ? ' is-active' : ''}" data-map="${esc(m.id)}" data-tip="${esc(m.x.title)}">${esc(m.x.name || m.id)}</button>`).join('');
     chips.addEventListener('click', e => { const b = e.target.closest('.kh-chip'); if (b) setMap(b.dataset.map); });
     setAsof(current());
   } catch (e) {

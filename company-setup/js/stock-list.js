@@ -8,5 +8,5 @@
   try { items = ((await (await fetch('data/stock-report/index.json', { cache: 'no-store' })).json()).items || []); } catch (e) { items = []; }
   const link = (x) => `<a href="stock-report.html?code=${esc(x.code)}"${onReport && x.code === cur ? ' class="is-on" aria-current="page"' : ''}>${esc(x.name)} <span class="in-meta">${esc(x.code)}</span></a>`;
   document.querySelectorAll('[data-stocks]').forEach((ul) => { ul.innerHTML = items.length ? items.map((x) => `<li><div class="in-li">${link(x)}</div></li>`).join('') : '<li class="in-empty">—</li>'; });
-  document.querySelectorAll('[data-stocks-row]').forEach((el) => { el.innerHTML = items.length ? items.map((x) => `<a class="kh-chip${onReport && x.code === cur ? ' is-active' : ''}" href="stock-report.html?code=${esc(x.code)}">${esc(x.name)}</a>`).join('') : '—'; });
+  document.querySelectorAll('[data-stocks-row]').forEach((el) => { el.innerHTML = items.length ? items.map((x) => `<a class="ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip kh-chip${onReport && x.code === cur ? ' is-active' : ''}" href="stock-report.html?code=${esc(x.code)}">${esc(x.name)}</a>`).join('') : '—'; });
 })();

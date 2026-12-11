@@ -95,7 +95,7 @@ export function mountSector(el) {
   { const t = el.querySelector('.sf-h b'); if (t) t.textContent = '섹터수급 — 같은 업종 · 테마에 돈이 들어오나'; }   // 시각은 값을 받으면 서버 slots 로 붙임(틀 글의 시각을 안 믿음)
   const tabs = el.querySelector('.sf-by');
   if (tabs) {
-    tabs.innerHTML = BY.map(([k, t]) => `<button type="button" class="kh-chip${k === by ? ' is-active' : ''}" data-by="${k}">${t}</button>`).join('');
+    tabs.innerHTML = BY.map(([k, t]) => `<button type="button" class="ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip kh-chip${k === by ? ' is-active' : ''}" data-by="${k}">${t}</button>`).join('');
     tabs.addEventListener('click', (e) => { const b = e.target.closest('[data-by]'); if (!b || b.dataset.by === by) return; by = b.dataset.by; tabs.querySelectorAll('[data-by]').forEach((x) => x.classList.toggle('is-active', x.dataset.by === by)); loadSector(lastDay); });
   }
 }
