@@ -27,6 +27,26 @@
 .ui-tab:hover, .ui-tab:active { background: var(--btn-text-press); }
 .ui-tab.is-active { background: none; color: var(--text-primary); font-weight: 700; }
 
+/* ── 칩 · 탭 꺼짐 — 단추 꺼짐 값 한 벌 ─────────────────── */
+.ui-chip:disabled, .ui-tab:disabled { background: var(--btn-off-bg); color: var(--btn-off-ink); cursor: default; }
+
+/* ── 단추 — 종류 다섯(main · sub · on · text · danger) · 누름 · 꺼짐 ─────────────────── */
+.ui-btn {
+  font-size: var(--fs-2); padding: var(--space-2) var(--space-4); border-radius: var(--radius-2);
+  cursor: pointer; border: 0; font-family: inherit; transition: background-color var(--motion-short);
+}
+.ui-btn.is-main   { background: var(--btn-main-bg);   color: var(--btn-main-ink); }
+.ui-btn.is-sub    { background: var(--btn-sub-bg);    color: var(--btn-sub-ink); }
+.ui-btn.is-on     { background: var(--btn-on-bg);     color: var(--btn-on-ink); }
+.ui-btn.is-text   { background: var(--btn-text-bg);   color: var(--btn-text-ink); }
+.ui-btn.is-danger { background: var(--btn-danger-bg); color: var(--btn-danger-ink); }
+.ui-btn.is-main:hover,   .ui-btn.is-main:active   { background: var(--btn-main-press); }
+.ui-btn.is-sub:hover,    .ui-btn.is-sub:active    { background: var(--btn-sub-press); }
+.ui-btn.is-on:hover,     .ui-btn.is-on:active     { background: var(--btn-on-press); }
+.ui-btn.is-text:hover,   .ui-btn.is-text:active   { background: var(--btn-text-press); }
+.ui-btn.is-danger:hover, .ui-btn.is-danger:active { background: var(--btn-danger-press); }
+.ui-btn:disabled, .ui-btn:disabled:hover { background: var(--btn-off-bg); color: var(--btn-off-ink); cursor: default; }
+
 /* ── 표 ─────────────────────────────── */
 .ui-table { width: 100%; border-collapse: collapse; font-size: var(--kh-fs-md); }
 .ui-table th { color: var(--text-muted-ink); font-weight: 400; text-align: left; }
