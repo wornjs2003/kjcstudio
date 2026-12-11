@@ -178,7 +178,7 @@ def relay_lines(me):
         if r.get("win") == me or (me == RELAY_DESK and not r.get("desk")):
             continue
         pq = r.get("pairs") or []
-        tail = (" — 닫힌 물음일 수 있음(짐작 · 그 창 물음 없음): " if r.get("guess") else " — 닫힌 물음: ") + " / ".join("%s (카드 %s)" % (p["q"], p["card"]) for p in pq) if pq else (" — 짝 못 찾음" if r.get("kind") == "답" else "")
+        tail = (" — 닫힌 물음일 수 있음(짐작 · 그 창 물음 없음): " if r.get("guess") else " — 닫힌 물음: ") + " / ".join("%s (카드 %s)" % (p["q"], p["card"]) for p in pq) if pq else ((" — " + (r.get("unpaired") or "짝 못 찾음")) if r.get("kind") == "답" else "")
         out.append("%s %s 창 %s 「%s」%s" % (hm, r.get("win"), r.get("kind"), r.get("text"), tail))
     if len(out) > RELAY_MAX:
         out = out[:RELAY_MAX] + ["외 %d줄 — 장부 카드 `python3 tools/board-card.py \"말씀 장부\" --show`" % (len(out) - RELAY_MAX)]

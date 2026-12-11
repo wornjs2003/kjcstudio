@@ -1978,8 +1978,9 @@ def _ledger(ts, day):
     return hits[0] if hits else None
 
 
-def cmd_say(text, window, kind="말씀", note=""):
-    """재권님 말씀 한 줄을 그날 장부 카드에 쌓는다 — 장부가 없으면 만들고, 어제 장부의 짝 없는 줄을 넘기고 닫는다."""
+def cmd_say(text, window, kind="말씀", note="", endq=""):
+    """재권님 말씀 한 줄을 그날 장부 카드에 쌓는다 — 장부가 없으면 만들고, 어제 장부의 짝 없는 줄을 넘기고 닫는다.
+    endq — 답이면 그 창 마지막 답 끝줄의 물음 글(짝을 그 물음 하나에만 단다 · 없으면 「짝 못 가림」)."""
     day = time.strftime("%Y-%m-%d")
     body = re.sub(r"\s+", " ", text or "").strip()
     if len(body) > SAY_CUT:
@@ -2013,7 +2014,7 @@ def cmd_say(text, window, kind="말씀", note=""):
         t["memo"] = t["memo"].rstrip() + "\n  %s %s %d %s: %s" % (now(), kind, n, window or "?", body)
         touch(t)
         out["n"] = n
-        out["relay"] = relay_record(ts, window, kind, n, body)
+        out["relay"] = relay_record(ts, window, kind, n, body, endq)
     apply(change)
     relay_write(out.get("relay"))
     return out
@@ -2024,11 +2025,21 @@ RELAY_DESK = seat_names.seat_who("총관리 직속 · 창구", ("홈페이지_�
 MAIN_HOLD = "메인 홀딩"
 
 
-def relay_record(ts, window, kind, n, body):
-    """장부 한 줄의 넣기 기록 — 답이면 그 창 담당 카드의 열린 물음(없으면 창구 카드의 열린 물음)을 짝으로. 짝이 없으면 빈 목록(지어내지 않음)."""
+def _same_ask(q, endq):
+    """카드 물음 글과 답 끝줄 물음 글이 같은 물음인가 — 띄어쓰기 · 꾸밈표를 빼고 한쪽 앞 스무 자가 다른 쪽에 드나."""
+    norm = lambda x: re.sub(r"[\s▶─*`「」]+", "", re.sub(r"^\s*▶|^\s*답 기다림\([^)]*\)\s*—", "", x or ""))
+    a, b = norm(q), norm(endq)
+    return bool(a and b) and (a[:20] in b or b[:20] in a)
+
+
+def relay_record(ts, window, kind, n, body, endq=""):
+    """장부 한 줄의 넣기 기록 — 답이면 그 창 담당 카드의 열린 물음(없으면 창구 카드의 열린 물음) 가운데 그 창 마지막 답 끝줄 물음(endq)과
+    같은 것 하나만 짝으로(구멍 15 — 짧은 답 하나가 열린 물음 둘에 붙음). 끝줄 물음을 못 받았거나 맞는 카드 물음이 없으면 빈 목록 + 「짝 못 가림」(지어내지 않음)."""
     lab = label_of(window or "") or (window or "")
     open_q = [(open_question(t.get("memo") or ""), (t.get("text") or "")[:30], label_of(who_of(t)) or who_of(t))
               for t in ts if t.get("column") != "done" and open_question(t.get("memo") or "")]
+    if kind == "답":
+        open_q = [q for q in open_q if endq and _same_ask(q[0], endq)]
     pairs = [q for q in open_q if q[2] == lab] if kind == "답" else []
     guess = False
     if kind == "답" and not pairs:
@@ -2036,7 +2047,8 @@ def relay_record(ts, window, kind, n, body):
         guess = bool(pairs)
     held = any(MAIN_HOLD in (t.get("memo") or "") and (label_of(who_of(t)) or who_of(t)) == lab and t.get("column") != "done" for t in ts)
     return {"win": lab, "kind": kind, "n": n, "text": body[:120], "pairs": [{"q": q[:80], "card": c, "who": w} for q, c, w in pairs],
-            "desk": held or any(w == RELAY_DESK for _, _, w in pairs), "guess": guess}
+            "desk": held or any(w == RELAY_DESK for _, _, w in pairs), "guess": guess,
+            "unpaired": ("짝 못 가림 — 끝줄 물음을 못 읽음" if not endq else "짝 못 가림 — 끝줄 물음과 맞는 카드 물음 없음") if kind == "답" and not pairs else ""}
 
 
 def relay_write(rec):
