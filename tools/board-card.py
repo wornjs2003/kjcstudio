@@ -664,7 +664,7 @@ NO_WORK = "없음"            # 업무를 못 고르는 카드(메모 · 홀딩 
 NO_WORK_LINE = "업무 없음(메모 · 홀딩 · 운영)"
 ASSIGNED_MARK = "배분(작업우선순위)"   # 이어 가기 훅(hook-keep-going ASSIGNED)이 다음 카드를 이 줄로 센다
 # 배분 줄 꼴 한 곳 — 이어 가기 훅도 이것을 쓴다(두 벌 안 둠) · 줄머리 + 재권님 말씀 토막 | 지시 줄 없음 출처(구멍 3 · 문안 temp/개념정의-배분줄토막.md)
-ASSIGNED_LINE = re.compile(r"^\s*(?:\d\d:\d\d\s+)*배분\(작업우선순위\)\s*—\s*재권님[^\n]*「", re.M)
+ASSIGNED_LINE = re.compile(r"^\s*(?:\d\d:\d\d\s+)*배분\(작업우선순위\)\s*—\s*재권님[^\n]*「[^」\n]", re.M)   # 빈 따옴표 「」 는 토막 아님(qa 덧)
 ASSIGNED_NOORDER = re.compile(r"^\s*(?:\d\d:\d\d\s+)*배분\(작업우선순위\)\s*—\s*지시 줄 없음:\s*\S", re.M)
 ORDER_QUOTE = re.compile(r"재권님[^「\n]{0,40}「")    # 카드 메모의 재권님 원문 줄(「재권님 「…」」 · 「재권님(창) 「…」」)
 ASSIGN_HOW = ("배분 줄에 재권님 말씀 토막이 없습니다 — 「%s — 재권님 「<원문>」(시각 · 창)」 꼴로 적으십시오(장부 줄에서 옮김) · "
