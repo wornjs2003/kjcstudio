@@ -939,8 +939,8 @@ def cmd_commit(dry):
 # 마지막 「커밋 …」 줄 뒤에 이 꼴이 아닌 메모(「남은 것: …」)가 붙었으면 일이 이어지는 카드다 — 쓸지 않는다
 # (qa 12-03 시뮬 — 쓸기 148 중 넷이 그 꼴 · board-stale (ㄷ) 과 같은 거르기) · qa 시뮬 맞음 줄은 룰 · 도구 직행 카드의 검수 줄(「검수해」 정의 표 셋째 줄)
 REVIEW_TAIL = re.compile(r"검수 (통과|걸림)|확인\(작업우선순위\)|열 \w+ → \w+|^\s*(\d{1,2}:\d{2}\s+)?답:|qa (다시 )?시뮬[^\n]*맞음")
-PASS_LINE = re.compile(r"검수 통과|qa (다시 )?시뮬[^\n]*맞음")
-FAIL_LINE = re.compile(r"검수 걸림")
+SWEEP_PASS = re.compile(r"검수 통과|qa (다시 )?시뮬[^\n]*맞음")
+SWEEP_FAIL = re.compile(r"검수 걸림")
 
 
 def own_commits(memo):
@@ -990,8 +990,8 @@ def cmd_sweep(dry):
                 continue
             if not all(REVIEW_TAIL.search(x) for x in tail):
                 continue
-            verdict = [x for x in tail if PASS_LINE.search(x) or FAIL_LINE.search(x)]
-            if not verdict or not PASS_LINE.search(verdict[-1]):
+            verdict = [x for x in tail if SWEEP_PASS.search(x) or SWEEP_FAIL.search(x)]
+            if not verdict or not SWEEP_PASS.search(verdict[-1]):
                 continue
             if not all(has(h, "main") for h in own):
                 continue
