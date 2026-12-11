@@ -14,7 +14,7 @@
          창구가 옮겨 심은 것은 `cherry picked from commit <해시>` 줄로 거슬러 찾는다(세션 해시만 보면 영영 안 걸린다 · 창구 11-11 잼)
     (ㅈ) 마지막 줄이 「뒤에 진행:」 인데 뒤가 사슬 차례 낱말(AFTER_STEPS — 끝 보고 · 검수 · 대조)이면 미룸이 아니라 차례 — 하루 넘게 메모가 안 늘면 셈
     (ㅇ) 막음 걸림 줄(「검수 걸림 … <해시>」)에 같은 해시의 재현 줄(「재현(<세션>) <해시> 됨 | 안 됨」)이 없음 — 첫 셈에 이미 있던 걸림 줄은 바탕으로 담고 안 냄
-    (ㅋ) 열린 카드 제목 앞 SAME_KEY 자가 끝난 카드 · 끝난 하위 제목에 듦 — 한 일이 두 집(구멍 1) · 닫거나 남은 몫 한 줄
+    (ㅋ) 열린 카드 제목이 끝난 카드 · 끝난 하위 제목에 통째로 들거나 SAME_RATIO 넘게 닮음 — 한 일이 두 집(구멍 1) · 닫거나 남은 몫 한 줄
     (ㅊ) 커밋 줄도 검수 줄도 없는데 검수 칸 — 커밋 없는 결과는 진행 칸 + 「검수 대기(qa)」 로 둔다(업무 검수 「업무 흐름 — 3-2번」)
     마지막 메모 줄에 「홀딩」 이나 「뒤에 진행:」 이 있으면 뺀다 — 재권님이 미루신 것이다 · 다만 (ㅈ) 의 차례 낱말이면 안 뺌
 
@@ -28,6 +28,7 @@
 **돌리는 쪽** — 작업우선순위가 아침 한 번 돌려 담당 세션에 돌린다. 닫을지 · 이어 갈지는 그 세션 · 재권님이 정한다.
 이 도구는 카드를 고치지 않는다(--standing 표시만 예외).
 """
+import difflib
 import importlib.util
 import json
 import os
@@ -79,7 +80,8 @@ def _after_step(memo):
     return None
 
 
-SAME_KEY = 16                       # 같은 일로 볼 제목 앞 글자 수(띄어쓰기 · 꾸밈표 뺌) — 짧으면 헛걸림이 늘어 열 자 아래 제목은 안 셈
+SAME_KEY = 16                       # 이보다 짧은 제목(띄어쓰기 · 꾸밈표 뺀 글자 수)은 안 셈 — 짧으면 헛걸림이 늚
+SAME_RATIO = 0.9                    # 같은 일로 볼 제목 닮음(0~1) — 앞 글자만 보면 「— 서버 몫 / 기록 몫」 처럼 뒤에서 갈리는 일을 같다고 셌다
 
 
 def _title_key(text):
@@ -279,10 +281,11 @@ def main(argv):
             if first_jam or x.strip() in jam_base or m.group(1) in repro:
                 continue
             why.append("(ㅇ) 막음 걸림 %s 에 재현 줄 없음 — 검수 둘 중 다른 쪽이 「재현(<세션>) %s 됨 | 안 됨」" % (m.group(1), m.group(1)))
-        # (ㅋ) 같은 일이 끝난 카드 · 끝난 하위에 있음 — 한 일이 두 집(구멍 1) · 열린 카드 제목 앞 SAME_KEY 자가 끝난 쪽 제목에 듦 · 알리기만
+        # (ㅋ) 같은 일이 끝난 카드 · 끝난 하위에 있음 — 한 일이 두 집(구멍 1) · 통째로 듦 또는 닮음 SAME_RATIO 이상 · 알리기만
         if col in ("todo", "doing") and not bc.is_ledger(t):
             k = _title_key(t.get("text"))
-            twin = next((w for d, w in done_keys if len(k) >= SAME_KEY and k[:SAME_KEY] in d and w != t.get("text")), None)
+            twin = next((w for d, w in done_keys if len(k) >= SAME_KEY and w != t.get("text")
+                         and (k in d or difflib.SequenceMatcher(None, k, d).ratio() >= SAME_RATIO)), None)
             if twin:
                 why.append("(ㅋ) 같은 일이 끝난 쪽에 있음 「%s」 — 이 카드를 닫거나 남은 몫 한 줄" % twin[:50])
         # (ㅊ) 커밋 줄도 검수 줄도 없는데 검수 칸 — 커밋 없는 결과는 검수 칸에 두지 않는다(업무 검수 「업무 흐름 — 3-2번」 · 구멍 8) · 알리기만
