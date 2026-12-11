@@ -105,7 +105,7 @@ def phone_dpr():
     return float(max(1, math.ceil(size[1] * view_dpr() / PHONE[1])))
 
 
-def viewer(out, tall, phone=False, url="", at=""):
+def viewer(out, tall, phone=False, url="", at="", mark=""):
     """찍은 그림 옆에 「창에 맞춰 보기」 페이지를 만든다 (2026-10-14 재권님 「화면보다 크게 해서 보여주는 이유가 뭐야?」 ·
     「한눈에 안들어오잖아」 → 룰 「재권님이 확인하실 것은 맨 아래에 둔다」).
 
@@ -127,10 +127,11 @@ def viewer(out, tall, phone=False, url="", at=""):
             "종목 화면 그림 — 홈 첫 화면이 기준(칸 배치가 홈과 달라 차트가 다른 크기로 보입니다)</div>"
             "<link rel=\"stylesheet\" href=\"/assets/css/theme.css\">") if stock else ""
     html = ("<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>%s</title>"
-            "<meta name=\"kjc-shot-url\" content=\"%s\"><meta name=\"kjc-shot-at\" content=\"%%s\">"
+            "<meta name=\"kjc-shot-url\" content=\"%s\"><meta name=\"kjc-shot-at\" content=\"%%s\"><meta name=\"kjc-shot-mark\" content=\"%%s\">"
             "<style>html,body{margin:0}body{display:flex;justify-content:center}img{display:block;%s}</style>"
             "%s<img src=\"%s?t=%d\" alt=\"%s\">\n") % (stem, html_attr(url), fit, note, name, int(time.time()), stem)
     html = html.replace('<meta name="kjc-shot-at" content="%s">', '<meta name="kjc-shot-at" content="%s">' % html_attr(at))
+    html = html.replace('<meta name="kjc-shot-mark" content="%s">', '<meta name="kjc-shot-mark" content="%s">' % html_attr(mark))   # 고친 자리 표시 이름표 — 답 끝 훅이 고침 그림에 표시가 있나 셈
     open(page, "w", encoding="utf-8").write(html)
     if stock:
         print("알림: 종목 화면(holdings/stock.html)을 찍었습니다 — 홀딩스 일은 홈 큰 차트(/holdings/) · 모달(/holdings/?code=<종목>) 그림으로 드립니다. "
@@ -403,7 +404,7 @@ def main(argv):
             print("⚠ 앞 그림과 폭이 다릅니다 — %s 는 %d × %d 였고 이번은 %d × %d (픽셀)."
                   % (os.path.basename(before[0]), before[1][0], before[1][1], now[0], now[1]))
             print("  폭을 바꿨으면 재권님께 먼저 말씀드립니다. 긴 페이지는 --full 이 폭을 안 바꿉니다(「찍는 창 크기도 창 크기다」).")
-        viewer(out, "--tall" in argv or full, phone, url, at)
+        viewer(out, "--tall" in argv or full, phone, url, at, " · ".join(tag for _, tag in marks(argv)))
         small(out, phone)
         return 0
     except urllib.error.URLError:
