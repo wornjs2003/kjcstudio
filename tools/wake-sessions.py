@@ -372,6 +372,10 @@ def run_once(send, only=None):
             sweep_dawn(state)
         except Exception as e:
             log("새벽 정리 못 부름 %s" % type(e).__name__)
+        try:
+            dt30_night(state)
+        except Exception as e:
+            log("단타 밤 검증 못 부름 %s" % type(e).__name__)
     state["ran"] = time.time()
     jsave(STATE, state)
     return 0
@@ -450,6 +454,7 @@ SWEEP_AT = (7, 10)                  # 매일 점검을 부르는 시각 — 이 
 LOAD_DIR = os.path.join(LOGS, "load")   # 기록기 — 날짜마다 한 파일 · 1분 한 줄
 
 
+DT30_AT = (23, 0)                   # 단타 밤 검증을 부르는 시각 — 밤 창 안 · 02:30 서버 백업 앞에 끝나게(룰북 자리와서버 「맥미니 부하 기준」 5번)
 DAWN_AT = (4, 30)                   # 새벽 정리를 부르는 시각 — 옛 예약(launchd/kr.kjcstudio.headless-sweep.plist)과 같은 시각 · 이 뒤 첫 바퀴에 그날 한 번
 
 
@@ -480,6 +485,11 @@ def sweep_dawn(state):
     """04:30 이 지나면 그날 한 번 새벽 정리(tools/headless-sweep.py — 주인 없이 남은 헤드리스 크롬만 닫음 · 개발 · 메인 자리 데이터는 안 건드림)
     → 시안 자리 날마다 사본(tools/mockup-keep.py --backup · 그날 것 있으면 안 함 · 같은 디스크)."""
     return once_after(state, "dawn_day", DAWN_AT, ["headless-sweep.py", "mockup-keep.py --backup"], "headless-sweep.out", "새벽 정리")
+
+
+def dt30_night(state):
+    """23:00 이 지나면 그날 한 번 단타 밤 검증(tools/dt30-night.py — 그날 단타 커밋이 있을 때만 중간서버에 검증 도구 · 끝 한 줄을 카드에)."""
+    return once_after(state, "dt30_day", DT30_AT, ["dt30-night.py"], "dt30-night.out", "단타 밤 검증")
 
 
 def _run(cmd):
