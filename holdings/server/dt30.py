@@ -641,6 +641,8 @@ def score_conflicts(tab):
 
 VI_SPLIT_AT = (9, 25)        # VI·급등 「09:25 전 · 이후」 나누는 보통 날 시각 — 늦게 여는 날은 late_min 만큼 뒤(meta.viSplit) · 점수표 열쇠 이름은 그대로
                              # 재권님 「응 만들어」(11-19 · 시황분석1 창 · 늦게 여는 날 VI 나누기 옮기기 — 화면만 밀면 서버 점수와 갈림)
+#: VI·급등 칩의 하위 이름 — 처음 VI · 급등 시각이 나누는 시각 전 · 이후 · 모름(화면 VI_SUBS 와 같은 이름) · _subs_of 와 셈 한 벌 재료(calc_input consts.viSubs)가 함께 읽는 한 곳(12-09)
+VI_SUBS = {"chip": "VI·급등", "unknown": "시각 모름", "before": "09:25 전", "after": "09:25 이후", "drop": ["VI", "급등"]}
 
 
 def vi_split(off=0):
@@ -5347,14 +5349,14 @@ def _subs_of(r, c, split):
     """줄의 그 칩 하위 이름들 — 화면 strategy-dt30.js subsOf 와 같은 셈(VI·급등은 처음 VI · 급등 시각이 split 전 · 이후 · 모름 + 나머지)."""
     raw = (r.get("subs") or {}).get(c)
     raw = raw if isinstance(raw, list) else ([raw] if raw else [])
-    if c != "VI·급등":
+    if c != VI_SUBS["chip"]:
         return raw
     if c not in (r.get("chips") or []):
         return []
     ts = [_hm4(x) for x in (r.get("viAt"), r.get("surgeAt")) if _hm4(x)]
     t = min(ts) if ts else None
-    head = "시각 모름" if t is None else ("09:25 전" if t < split else "09:25 이후")   # 화면 VI_SUBS 와 같은 이름(나누는 시각은 판 meta.viSplit)
-    return [head] + [x for x in raw if x not in ("VI", "급등")]
+    head = VI_SUBS["unknown"] if t is None else (VI_SUBS["before"] if t < split else VI_SUBS["after"])   # 화면 VI_SUBS 와 같은 이름(나누는 시각은 판 meta.viSplit)
+    return [head] + [x for x in raw if x not in VI_SUBS["drop"]]
 
 
 def _chip_on(r, c, cf, split):
@@ -6644,7 +6646,10 @@ def calc_input(proxy, day=None, cfg=None):
                        "comboUntilMin": COMBO_UNTIL_MIN, "fakeLookMin": FAKE_LOOK_MIN, "turnMinUpto": TURN_MIN_UPTO, "arriveLast": a_last, "preOpen": market_hours.PRE_OPEN,
                        "pick": {"pre": [market_hours.PRE_OPEN[:2] + ":" + market_hours.PRE_OPEN[2:], market_hours.PRE_CLOSE[:2] + ":" + market_hours.PRE_CLOSE[2:]],
                                 "reg": [_hhmm(o + 1), _hhmm(hi - 1)]},   # 고른 분 범위 — 프리장 창 · 정규장은 여는 분 다음 ~ 이 재료 1분봉이 다음 봉 시가까지 덮는 끝(재권님 「고른분이 기준이되게 해줘」 12-03)
-                       "openRiseUntil": open_rise_until()},
+                       "openRiseUntil": open_rise_until(),
+                       # 칩 개수로 사기 갈래(12-09) — 칩 세는 끝 · 개장 N분 값 칸 · 거래 값 기다림 · 보통 날 여는 시각 · VI 나누는 시각 · VI 하위 이름(셈 파일에 박지 않게)
+                       "chipUntil": list(CHIP_UNTIL), "pxMin": list(PX_MIN), "buyWaitMin": BUY_WAIT_MIN, "openAt": list(OPEN_AT),
+                       "viSplitAt": list(VI_SPLIT_AT), "viSubs": VI_SUBS},
             "note": "셈 한 벌 재료 — board 는 기록 칸만 셈에 씀(comboBuy · buyRule · buy930 같은 셈 칸은 안 읽음) · m1 {종목: [「HHMM」, 시가, 종가, 거래량]} 여는 시각부터 · "
                     "chipLog {종목: [{at, chip, sub, kind, n, px}]} · boardLog {종목: [[「HH:MM:SS」, in|out]]} 판 들고 빠짐(12-03 부터) · decided.at {종목: 초반상승 정한 봉 끝} · cap 그날 전일 종가 시총 · set 룰 탭 셈 칸 지금 저장값"}
     if st_k is not None and not why and not m1_err and not blog_err and not dec_err:   # 못 읽은 것이 있으면 안 들고 있음 — 다음 부름에 다시 읽음
