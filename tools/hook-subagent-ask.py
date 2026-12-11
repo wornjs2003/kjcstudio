@@ -30,7 +30,7 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 MODE = os.environ.get("KJC_SUBAGENT_HOOK", "block")    # block | look | off
-LOAD_MODE = os.environ.get("KJC_LOAD_GATE", "look")    # 부하 머리 줄 — look(알리기만 · 기본) | block(넘음이면 막음 — qa 재생 뒤 켬) | off
+LOAD_MODE = os.environ.get("KJC_LOAD_GATE", "block")   # 부하 머리 줄 — block(넘음이면 막음 · 기본 · 지나가는 길은 --load-pass) | look(알리기만) | off
 # 읽기만 하는 하위는 「일을 나누는 것」 이 아니라 빼다 — 파일 검색 · 공식 문서 찾기 (2026-10-03 재권님 「해줘」).
 # qa 재생에서 기록의 Agent 호출 18건 중 7건이 이 둘이었다.
 READ_ONLY = {"Explore", "claude-code-guide"}
