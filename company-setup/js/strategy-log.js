@@ -62,7 +62,7 @@ function chips() {
   const all = d ? d.rows.length : 0;
   const list = [['전체', all], ...SRC.filter((s) => s !== '급등' || c[s]).map((s) => [s, c[s]])];
   const lab = (s, n) => (s === '관심' && d && d.watchRead === false ? '관심 못 읽음' : `${s} ${n == null ? '—' : n}`);   // 관심 목록을 서버가 못 읽은 날 — 0 · — 가 아니라 못 읽음(서버 watchRead)
-  $('wl-chips').innerHTML = list.map(([s, n]) => `<button type="button" class="kh-chip${st.src === s ? ' is-active' : ''}" data-src="${esc(s)}" role="tab">${esc(lab(s, n))}</button>`).join('');
+  $('wl-chips').innerHTML = list.map(([s, n]) => `<button type="button" class="ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip kh-chip${st.src === s ? ' is-active' : ''}" data-src="${esc(s)}" role="tab">${esc(lab(s, n))}</button>`).join('');
 }
 $('wl-chips').addEventListener('click', (e) => { const b = e.target.closest('[data-src]'); if (!b) return; st.src = b.dataset.src; chips(); table(); });
 

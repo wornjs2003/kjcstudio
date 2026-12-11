@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="../holdings/css/frame.css" />
 <link rel="stylesheet" href="../holdings/css/home.css" />
 <link rel="stylesheet" href="css/insight.css" />
+<link rel="stylesheet" href="../assets/css/parts.css">   <!-- 공용 부품 — 구역 CSS 뒤에 걸어 부품 모양이 이긴다 -->
 </head>
 <body data-nav="company-setup" data-site-root="../">
 <div id="site-nav"></div>
@@ -39,17 +40,17 @@
     </nav>
     <nav class="in-stocks-row" aria-label="종목(좁은 화면)"><b>종목</b><span data-stocks-row></span></nav>
     <div data-page-find></div>   <!-- 찾기 칸 — js/page-find.js (2026-10-08 재권님 「종목분석 위에 단어 검색하는거 만들어줘」) -->
-    <article class="kh-card in-report in-doc" id="in-doc" data-glossary data-glossary-skip=".in-pill,.in-src,.in-vt-stat-v,.in-vt-price,.in-vt-tags,.in-vt-box-v,.in-vt-verdict,.in-vt-meta,.in-vt-chips,.kh-chip,.rp-toc-card,.in-how,.in-gov">
+    <article class="ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card kh-card in-report in-doc" id="in-doc" data-glossary data-glossary-skip=".in-pill,.in-src,.in-vt-stat-v,.in-vt-price,.in-vt-tags,.in-vt-box-v,.in-vt-verdict,.in-vt-meta,.in-vt-chips,.kh-chip,.rp-toc-card,.in-how,.in-gov">
       <!-- 두 갈래 — 「분석」(아래 지금 내용 그대로) · 「지배구조」(종목마다 주주 · 가진 회사 · 엮인 종목) (2026-11-05 재권님 「종목분석에다가 지금 있는 내용은 분석
            그리고 지배구조 라고 하나 만들어」 → 시안 gov4 → 「응 이런식으로 해서 우리나라 상장사들 다 찾아서 지배구조 넣어놔」). 탭은 js/gov.js 가 듣는다 -->
-      <div class="kh-tabs in-gov-tabs" data-doc-tabs><button class="kh-tab is-active" type="button" data-doc-tab="ana">분석</button><button class="kh-tab" type="button" data-doc-tab="gov">지배구조</button></div>
+      <div class="kh-tabs in-gov-tabs" data-doc-tabs><button class="ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab kh-tab is-active" type="button" data-doc-tab="ana">분석</button><button class="ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab kh-tab" type="button" data-doc-tab="gov">지배구조</button></div>
       <section class="in-gov" data-gov hidden></section>
       <div class="in-rp-head in-doc-head">
         <div>
           <div class="in-rp-meta">시황분석 조사 · 2026-10-06 · 규칙 갈래 2026-10-07 · 「확인한 것」 은 원문을 직접 연 것</div>
           <h1>종목 분석 — 방법 · 자료 · 리포트 규칙</h1>
           <p>세 갈래다 — <b>받을 수 있는 값</b>(지금 계산) · <b>분석 방법 · 자료</b>(실물 리포트 · 교재 · 거래소 지표 · 공시 서식을 읽고 홀딩스 자료와 짝 지은 조사) · <b>종목 리포트 규칙</b>(리포트를 쓸 때 따르는 규칙 — 2026-10-07 재권님 「룰을 더 세분화해서 … 분석할 때 해당 페이지를 바탕으로」). 갈래마다 누르면 펼쳐진다.</p>
-          <div class="in-doc-foldall"><button type="button" class="kh-chip" id="doc-open-all">전부 펼치기</button><button type="button" class="kh-chip" id="doc-close-all">전부 접기</button></div>
+          <div class="in-doc-foldall"><button type="button" class="ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip kh-chip" id="doc-open-all">전부 펼치기</button><button type="button" class="ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip kh-chip" id="doc-close-all">전부 접기</button></div>
         </div>
       </div>
 
@@ -123,7 +124,7 @@
             <p class="in-vt-sample"><span class="in-pill soon">견본</span> 삼성전자 2026-10-07 값으로 그린 정지 그림이다. 실제 리포트는 종목마다 이 자리에 값을 받아 그린다 · 값 옆 배지에 마우스를 올리면(폰은 누르면) 그 값을 어디서 · 어떻게 받는지 뜬다</p>
             <div class="in-vt-head">
               <div class="in-vt-title"><b>삼성전자</b> <span class="in-vt-price down">270,000원 (−0.74%)</span> <span class="in-src in-how" data-src="KIS" tabindex="0" data-tip-h="어디서 · 어떻게" data-tip-ref="#in-how-1">KIS · 2026-10-07 16:5x</span><template id="in-how-1">현재가 · 등락률 — 서버 <code>/api/kis/price</code> 를 리포트를 열 때 한 번 받는다. 옆 시각은 받은 때</template></div>
-              <span class="kh-chip in-vt-full">리포트 전문 ›</span>
+              <span class="ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip kh-chip in-vt-full">리포트 전문 ›</span>
             </div>
             <div class="in-vt-verdict"><span class="in-pill ok in-vt-label">관망 — 박스 하단 확인 뒤 분할 매수</span> <span class="in-vt-dir">횡보 속 실적 모멘텀 · 3분기 잠정 실적이 분기점</span> <span class="in-src in-how" data-src="세션" tabindex="0" data-tip-h="어디서 · 어떻게" data-tip-ref="#in-how-2">세션 글</span><template id="in-how-2">판정 · 한 줄 요약 — 저장본 <code>data/stock-report/&lt;코드&gt;.json</code> 에 리포트를 쓴 세션이 적는다. 판정은 ⑥-5 판정 점수표로 고른다</template></div>
             <div class="in-vt-tags">&#35;stockreport &#35;005930 &#35;KOSPI</div>
@@ -142,7 +143,7 @@
                 <div class="in-vt-stat tgt"><div class="in-vt-stat-l">목표가 <span class="in-src in-how" data-src="계산" tabindex="0" data-tip-h="어디서 · 어떻게" data-tip-ref="#in-how-8">계산</span><template id="in-how-8">1차 저항 — KIS 일봉(<code>/api/kis/chart</code>) 최근 260봉의 ZigZag(꺾임 = ATR×2) 고점 중 현재가에서 ATR×0.5 넘게 떨어진 가장 가까운 것</template></div><div class="in-vt-stat-v">276,000원</div><div class="in-vt-stat-s">+5.3% · 1차 저항(7월 22일 고점)</div></div>
               </div>
               <div class="in-vt-box in-vt-call"><div class="in-vt-box-l">판단</div><div class="in-vt-box-v">진입 가능 — 지지대에서 사야 손익비가 나온다 <span class="in-src in-how" data-src="세션" tabindex="0" data-tip-h="어디서 · 어떻게" data-tip-ref="#in-how-9">세션 글</span><template id="in-how-9">판단 문장 — 리포트를 쓴 세션이 가격표 · 손익비를 보고 저장본에 적는다. 문장 틀은 재권님 결정 전(빨간 미정)</template> <span class="in-pill no">미정</span></div></div>
-              <div class="in-vt-chips"><span class="kh-chip">ROE <b>〈값〉</b></span><span class="kh-chip">영업이익률 <b>〈값〉</b></span><span class="kh-chip">순이익률 <b>〈값〉</b></span><span class="in-vt-chips-s">최근 분기</span> <span class="in-src in-how" data-src="KIS" tabindex="0" data-tip-h="어디서 · 어떻게" data-tip-ref="#in-how-10">KIS</span><template id="in-how-10">ROE · 영업이익률 · 순이익률 — 서버 <code>/api/kis/finance</code> 의 분기 재무비율(30개) 중 가장 최근 분기</template></div>
+              <div class="in-vt-chips"><span class="ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip kh-chip">ROE <b>〈값〉</b></span><span class="ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip kh-chip">영업이익률 <b>〈값〉</b></span><span class="ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip kh-chip">순이익률 <b>〈값〉</b></span><span class="in-vt-chips-s">최근 분기</span> <span class="in-src in-how" data-src="KIS" tabindex="0" data-tip-h="어디서 · 어떻게" data-tip-ref="#in-how-10">KIS</span><template id="in-how-10">ROE · 영업이익률 · 순이익률 — 서버 <code>/api/kis/finance</code> 의 분기 재무비율(30개) 중 가장 최근 분기</template></div>
               <div class="in-vt-flow">수급 5일 외국인 〈값〉 · 기관 〈값〉 · 개인 〈값〉 <span class="in-src in-how" data-src="KIS" tabindex="0" data-tip-h="어디서 · 어떻게" data-tip-ref="#in-how-11">KIS</span><template id="in-how-11">최근 5거래일 투자자별 순매수 합 — 서버 <code>/api/kis/investor</code>(30일) · 장중에는 <code>/api/kis/investor-estimate</code> 추정</template></div>
             </div>
           </div>
@@ -575,12 +576,12 @@
     <div class="kh-side-wrap">
       <!-- 목차 — 오른쪽 기둥에 붙어 스크롤을 따라다닌다 · 누르면 그 칸이 펼쳐지며 거기로 · 지금 보는 칸은 굵게 (2026-10-07 재권님 「목차가 옆에 떠 있고 누르면 해당 칸으로」).
            항목은 JS 가 절(details)에서 만든다 — 두 곳에 안 둔다. 폰(오른쪽 기둥이 숨는 폭)은 아래 떠 있는 「목차」 단추가 같은 목록을 작은 창으로 띄운다 -->
-      <div class="kh-card rp-toc-card">
-        <div class="kh-tabs"><button class="kh-tab is-active" type="button">목차</button></div>
+      <div class="ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card kh-card rp-toc-card">
+        <div class="kh-tabs"><button class="ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab kh-tab is-active" type="button">목차</button></div>
         <ol class="rp-toc" data-toc-list></ol>
       </div>
-      <div class="kh-card kh-rank-card">
-        <div class="kh-tabs"><button class="kh-tab is-active">종목</button><span class="in-asof">시황분석 리포트</span></div>
+      <div class="ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card ui-card kh-card kh-rank-card">
+        <div class="kh-tabs"><button class="ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab ui-tab kh-tab is-active">종목</button><span class="in-asof">시황분석 리포트</span></div>
         <ul class="in-news in-sm in-scroll in-stocks" data-stocks></ul>
       </div>
     </div>
@@ -591,7 +592,7 @@
 <button type="button" class="rp-toc-fab" data-toc-open aria-label="목차 열기">목차</button>
 <div class="rp-toc-sheet" data-toc-sheet hidden>
   <div class="rp-toc-dim" data-toc-close></div>
-  <div class="rp-toc-panel"><div class="rp-toc-panel-head"><b>목차</b><button type="button" class="kh-chip" data-toc-close>닫기 ✕</button></div><ol class="rp-toc" data-toc-list></ol></div>
+  <div class="rp-toc-panel"><div class="rp-toc-panel-head"><b>목차</b><button type="button" class="ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip kh-chip" data-toc-close>닫기 ✕</button></div><ol class="rp-toc" data-toc-list></ol></div>
 </div>
 <script src="../assets/js/main.js"></script>
 <script src="js/stock-list.js"></script>
