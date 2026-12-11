@@ -1804,6 +1804,19 @@
 .kh-hm-cell.is-fill { color: var(--kh-text-on-fill); }
 .kh-hm-cell.kh-mut { color: var(--kh-text-secondary); }
 .kh-hm-cell:hover { outline: 2px solid var(--kh-text-primary); outline-offset: -2px; }
+/* 좁은 폭 시장 지도 — 시장마다 한 칸씩 옆으로 밀어 본다 · 한 칸 높이 = 한 칸 폭 · 옆 칸이 비침만큼 보인다.
+   덮개를 카드 안 제자리로 내려 카드가 지도 높이가 된다 — 차트 쪽 칸은 접기와 같은 길(display: none)로 숨긴다.
+   크게보기(덮개가 body 로 감)는 안 바뀐다. 비침 값은 heatmap.js 가 읽는다 */
+@media (max-width: 700px) {
+  .kh-idx-main.is-hm:not(.is-fold) > :not(.kh-hm):not(.kh-foldbtn) { display: none; }
+  .kh-idx-main.is-hm > .kh-hm { position: relative; inset: auto; padding: 0; container-type: inline-size; }
+  .kh-idx-main > .kh-hm .kh-hm-area {
+    --kh-hm-peek: 28px;
+    flex: none; height: calc(100cqw - var(--kh-hm-peek));
+    overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory;
+  }
+  .kh-idx-main > .kh-hm .kh-hm-mk { white-space: nowrap; scroll-snap-align: start; }
+}
 
 /* ── 간단모드 (2026-11-07 재권님 「종목이름 코드 왼쪽에 간단모드 버튼 … 이 이미지대로만」 → 시안 2 「이대로 만들어줘」) ──
    body.kh-simple 일 때 큰 차트와 실시간 순위만 남긴다. 숨김: 오른쪽 칸(투자자 정보 · 호가 · AI 분석 · 종목 뉴스) · 아래 줄 ·

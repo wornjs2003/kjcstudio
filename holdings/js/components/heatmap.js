@@ -19,6 +19,7 @@ import { expectTip } from '../utils/format.js';
 import { watch } from '../store/longpoll.js';
 
 const TITLE = { kr: '국내 시장 지도', us: '미국 시장 지도' };
+const SWIPE_GAP = 8;   // 좁은 폭 시장 칸 사이(px)
 const FOOT = {
   kr: '코스피 시가총액 상위 70 · 코스닥 상위 40 · 업종은 KIS 종목 목록의 지수업종',
   us: 'S&P 섹터 ETF 구성 종목 중 시가총액 상위 110 · 반도체는 기술에 든다',
@@ -117,9 +118,14 @@ export function mountHeatmap(card, { onPick }) {
         .filter((s) => s.rs.length).map((s) => ({ ...s, v: s.rs.reduce((t, r) => t + r.v, 0) }));
       return { name: g.name, secs, v: secs.reduce((t, s) => t + s.v, 0) };
     });
+    /* 좁은 폭은 시장마다 한 칸씩 옆으로 — 옆 칸이 비침(--kh-hm-peek)만큼 보이게 한 칸 폭을 줄인다 · 비침 값이 없는 폭이면 0 */
+    const peek = parseFloat(getComputedStyle(area).getPropertyValue('--kh-hm-peek')) || 0;
     /* 시장이 둘이면(국내) 큰 쪽이 72% 를 넘지 않게 — 넘으면 작은 쪽이 띠가 된다 */
     const parts = [];
-    if (groups.length === 2) {
+    if (peek && groups.length > 1) {
+      const pw = W - peek;
+      groups.forEach((g, i) => parts.push({ ...g, x: i * (pw + SWIPE_GAP), w: pw }));
+    } else if (groups.length === 2) {
       const tot = groups[0].v + groups[1].v;
       const w0 = Math.min(W * 0.72, (W * groups[0].v) / tot);
       parts.push({ ...groups[0], x: 0, w: w0 - 3 }, { ...groups[1], x: w0 + 3, w: W - w0 - 3 });
