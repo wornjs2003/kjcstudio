@@ -190,7 +190,7 @@ function paintDay() {
     const open = openIds.has(t.id);
     return `<div class="rv-fold${open ? ' is-open' : ''}">
       <button type="button" class="rv-fold-h" data-fold="${esc(t.id)}" aria-expanded="${open}">
-        <span class="rv-chev" aria-hidden="true">${open ? '▾' : '▸'}</span>${iconHtml(stockOf(t))}<span class="rv-nm">${esc(nameOf(t))}</span>
+        <span class="rv-chev" aria-hidden="true">${open ? '▾' : '▸'}</span>${iconHtml(stockOf(t))}<span class="rv-nm" data-co="${esc(t.code || '')}">${esc(nameOf(t))}</span>
       </button>
       ${open ? `<div class="rv-fold-b">
         <div class="rv-fold-n"><span class="rv-p ${signClass(t.pnl)}">${wonS(t.pnl)}</span> <span class="rv-q ${signClass(t.pct)}">${pctS(t.pct)}</span>
@@ -327,7 +327,7 @@ function statsHtml() {
       <button type="button" class="rv-sm-xl" data-export${okRange && list.length ? '' : ' disabled'}>⤓ 엑셀로 내보내기</button></div>
     <div class="rv-sm-tb">
       <div class="rv-sm-row rv-sm-hd">${th('name', '종목')}${th('pnl', '수익금')}${th('pct', '수익률')}${th('n', '건수')}</div>
-      ${rows.map(({ t, s }) => `<div class="rv-sm-row"><span class="rv-sm-nm">${iconHtml(stockOf(t))}${esc(nameOf(t))}</span>${pnlB(s.sum)}${pctB(s.pct)}<span class="rv-sm-n">${s.n}</span></div>`).join('')
+      ${rows.map(({ t, s }) => `<div class="rv-sm-row"><span class="rv-sm-nm">${iconHtml(stockOf(t))}<span data-co="${esc(t.code || '')}">${esc(nameOf(t))}</span></span>${pnlB(s.sum)}${pctB(s.pct)}<span class="rv-sm-n">${s.n}</span></div>`).join('')
         || '<div class="rv-sm-empty">이 기간에 적은 기록이 없습니다</div>'}
     </div>`;
 }
