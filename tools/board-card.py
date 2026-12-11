@@ -1523,7 +1523,6 @@ WORK_DONE = "[작업 끝]"
 VERIFY_DONE = re.compile(r"\[검증 끝 ([^\]]+)\]")
 BY_JK = "재권님 확인"          # 재권님이 직접 보고 「응」 하신 것 — 검증 칸에 갈라 적는다
 JK_WHY = re.compile(r"^재권님\s*「[^」]+」.*?\b\d{1,2}:\d{2}")   # 재권님 근거 꼴 — 말씀 인용 + 시각(qa 시뮬 12-10 「재권님」 머리만으로 지나감)
-NO_CARD_SEATS = seat_names.seat_all("참모", ("토론",))      # 담당 파일 못 읽으면 옛 이름 · 카드를 안 만지는 자리 — 그 자리가 작업 담당이면 작업우선순위가 작업 끝을 대신 적는다
 SUB_MARKS = re.compile(r"^\s*(?:\[됨\]|\[작업 끝\]|\[검증 끝 [^\]]+\])\s*")
 
 
@@ -1598,7 +1597,7 @@ def cmd_sub_work_done(s, me):
     a, _ = sub_owner(s)
     if not a:
         sys.exit("담당 꼬리표가 없는 하위 — 작업우선순위가 먼저 `--sub-who \"<하위>\" \"<작업>/<검증>\"` 로 답니다")
-    if me != a and not (a in NO_CARD_SEATS and is_taskpriority()):
+    if me != a:   # 참모도 제 카드는 직접 쓴다(플레이북 4장 · 12-11 「응 넣어」 — 「카드 안 만지는 자리」 갈래 걷음)
         sys.exit("이 하위의 작업 담당은 %s 입니다 — 작업 끝은 그 세션이 적습니다" % a)
     if WORK_DONE not in s["text"]:
         s["text"] = WORK_DONE + " " + s["text"]
