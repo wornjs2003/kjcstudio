@@ -68,7 +68,14 @@ def _after_step(memo):
     if not ls or "뒤에 진행:" not in ls[-1]:
         return None
     rest = ls[-1].split("뒤에 진행:", 1)[1]
-    return next((w for w in AFTER_STEPS if w in rest), None)
+    # 토막마다 — 「재권님」 이 든 토막의 낱말은 재권님 말씀 기다림이라 차례가 아니다(「재권님 검수 답 뒤」 헛걸림 · 구멍 16)
+    for part in re.split(r"[·,—]|\s/\s", rest):
+        if "재권님" in part:
+            continue
+        hit = next((w for w in AFTER_STEPS if w in part), None)
+        if hit:
+            return hit
+    return None
 
 
 def _paused(memo):

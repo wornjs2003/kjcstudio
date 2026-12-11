@@ -51,7 +51,7 @@
 (2026-10-01 · 작업우선순위 · 개발3 각각 한 번). 백틱이 꼭 들어가야 하면 홑따옴표로 감싼다.
 
 **열은 검수 흐름을 따른다(2026-10-01).** 커밋 뒤 훅은 **하위 항목이 없거나 전부 끝난 카드만** review 로
-옮긴다(가지가 main 이면 done). 남은 항목이 있으면 doing 에 두고 「커밋 … · 남은 항목 N」 만 적는다.
+옮긴다(가지가 main 이어도 review — 끝남은 검수 칸 쓸기 --sweep 이 통과 줄을 보고). 남은 항목이 있으면 doing 에 두고 「커밋 … · 남은 항목 N」 만 적는다.
 main 에 합쳐지면 post-merge 훅이 해시로 카드를 찾아 done — 못 찾으면 review 에 둔다. 돌려보내는 --doing 은 손.
 **(추정) 으로 고른 카드는 메모만 적고 열을 안 옮긴다** — 낱말은 부분 문자열로 센다(조사 때문).
 
@@ -896,7 +896,7 @@ def cmd_commit(dry):
         elif sure and best.get("column") == "doing" and loop_state(best.get("memo") or ""):
             tail = " · 끝의 정의 덜 참 — 열 그대로"   # 「지시받은 일은 끝의 정의를 다 채우고 다 잰 뒤에 끝난다」
         elif sure and best.get("column") == "doing":
-            to = "done" if branch == "main" else "review"
+            to = "review"                       # 개발 서버 직행도 검수 칸 — 룰 · 도구는 qa 시뮬 통과 뒤 --sweep 이 done(「검수해」 정의 표 셋째 줄 · 구멍 8)
             best["column"] = to
             tail = " · 열 doing → %s" % to
             picked["moved"] = to
