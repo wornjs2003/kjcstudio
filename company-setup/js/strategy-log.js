@@ -72,7 +72,7 @@ function table() {
   const rows = st.src === '전체' ? d.rows : d.rows.filter((r) => (r.src || []).includes(st.src));
   if (!rows.length) { box.innerHTML = `<div class="st-err">— ${d.rows.length ? `${esc(st.src)} 종목 없음` : '이 날 쌓인 종목 없음'}</div>`; return; }
   box.innerHTML = `<table class="wl-tb"><tr><th class="st-name">종목</th><th>어디서</th><th>전일비</th><th>프리장</th><th>정규장</th><th>애프터</th><th>08:00 · 09:00 │ 15:30 · 20:00</th></tr>${
-    rows.map((r) => `<tr><td class="st-name"><b>${esc(r.name || '—')}</b> <small>${esc(r.code)}</small></td><td class="wl-src">${(r.src || []).map((s) => `<span>${esc(s)}</span>`).join('')}</td><td>${pct(r.pct)}</td><td>${pct(r.pre)}</td><td>${pct(r.reg)}</td><td>${pct(r.aft)}</td><td>${line(r)}</td></tr>`).join('')}</table>`;
+    rows.map((r) => `<tr><td class="st-name"><b data-co="${esc(r.code || '')}">${esc(r.name || '—')}</b> <small>${esc(r.code)}</small></td><td class="wl-src">${(r.src || []).map((s) => `<span>${esc(s)}</span>`).join('')}</td><td>${pct(r.pct)}</td><td>${pct(r.pre)}</td><td>${pct(r.reg)}</td><td>${pct(r.aft)}</td><td>${line(r)}</td></tr>`).join('')}</table>`;
 }
 
 function nav() {
