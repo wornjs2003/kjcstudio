@@ -5,7 +5,8 @@
 
     python3 tools/load_gate.py            지금 단 한 줄 · 종료 0 보통 · 1 주의 · 2 넘음 · 3 못 잼
     state()                              → (단, 5분 부하, 까닭 한 줄) · 단은 "보통" | "주의" | "넘음" | "못 잼"
-문턱 숫자는 이 파일 상수 한 곳 · 본문은 문안 temp/개념정의-부하기준.md(재권님 「응」 전 — 아직 아무 데도 안 걺).
+문턱은 그 기계 코어 수 × 곱수 — 곱수 둘이 이 파일 상수 한 곳(기기를 바꾸면 코어 수를 읽어 저절로 바뀜) · 본문은 룰북 자리와서버 「맥미니 부하 기준」.
+코어 수는 KJC_CORES(시험용)가 있으면 그것 · 없으면 os.cpu_count().
 기록기가 멈췄으면(끝 줄이 STALE_MIN 분보다 오래) 「못 잼」 — 세우지 않는다.
 """
 import os
@@ -16,12 +17,29 @@ import time
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-WARN_LOAD = 10.0        # 주의 — 5분 부하 이 값 이상
+WARN_PER_CORE = 1.0     # 주의 — 5분 부하가 코어 수 × 이 값 이상
 WARN_MIN = 5            # 이 분 수만큼 이어져야
-OVER_LOAD = 14.0        # 넘음 — 5분 부하 이 값 이상
+OVER_PER_CORE = 1.4     # 넘음 — 5분 부하가 코어 수 × 이 값 이상
 OVER_MIN = 3
 STALE_MIN = 5           # 기록기 끝 줄이 이보다 오래면 못 잼
 LINE = re.compile(r"^(\d{2}):(\d{2})\t부하 [\d.]+ ([\d.]+) ")
+SWAP = re.compile(r"스왑 ([\d.]+M)")
+
+
+def cores():
+    """이 기계 코어 수 · 못 읽으면 None."""
+    env = os.environ.get("KJC_CORES", "")
+    if env.isdigit() and int(env) > 0:
+        return int(env)
+    return os.cpu_count()
+
+
+def limits():
+    """(코어 수, 주의 문턱, 넘음 문턱) · 코어 수를 못 읽으면 None."""
+    n = cores()
+    if not n:
+        return None
+    return n, n * WARN_PER_CORE, n * OVER_PER_CORE
 
 
 def _log_dir():
@@ -42,24 +60,31 @@ def recent(n):
     for line in lines:
         m = LINE.match(line)
         if m:
-            out.append((int(m.group(1)) * 60 + int(m.group(2)), float(m.group(3))))
+            sw = SWAP.search(line)
+            out.append((int(m.group(1)) * 60 + int(m.group(2)), float(m.group(3)), sw.group(1) if sw else "모름"))
     return out
 
 
 def state():
+    lim = limits()
+    if not lim:
+        return "못 잼", None, "코어 수 못 읽음"
+    n, warn, over = lim
+    head = "이 기계 코어 %d · 주의 %.1f · 넘음 %.1f" % (n, warn, over)
     rows = recent(max(WARN_MIN, OVER_MIN))
     if not rows:
-        return "못 잼", None, "기록기 오늘 줄 없음"
+        return "못 잼", None, "기록기 오늘 줄 없음 · " + head
     now = time.localtime()
     age = now.tm_hour * 60 + now.tm_min - rows[-1][0]
     if age > STALE_MIN or age < 0:
-        return "못 잼", rows[-1][1], "기록기 끝 줄이 %d분 전" % age
-    last = rows[-1][1]
-    if len(rows) >= OVER_MIN and all(v >= OVER_LOAD for _, v in rows[-OVER_MIN:]):
-        return "넘음", last, "5분 부하 %.1f — %d분째 %.0f 이상" % (last, OVER_MIN, OVER_LOAD)
-    if len(rows) >= WARN_MIN and all(v >= WARN_LOAD for _, v in rows[-WARN_MIN:]):
-        return "주의", last, "5분 부하 %.1f — %d분째 %.0f 이상" % (last, WARN_MIN, WARN_LOAD)
-    return "보통", last, "5분 부하 %.1f" % last
+        return "못 잼", rows[-1][1], "기록기 끝 줄이 %d분 전 · %s" % (age, head)
+    last, swap = rows[-1][1], rows[-1][2]
+    tail = " · 스왑 %s · %s" % (swap, head)
+    if len(rows) >= OVER_MIN and all(r[1] >= over for r in rows[-OVER_MIN:]):
+        return "넘음", last, "5분 부하 %.1f — %d분째 %.1f 이상%s" % (last, OVER_MIN, over, tail)
+    if len(rows) >= WARN_MIN and all(r[1] >= warn for r in rows[-WARN_MIN:]):
+        return "주의", last, "5분 부하 %.1f — %d분째 %.1f 이상%s" % (last, WARN_MIN, warn, tail)
+    return "보통", last, "5분 부하 %.1f%s" % (last, tail)
 
 
 def main():
