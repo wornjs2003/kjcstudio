@@ -627,7 +627,7 @@ def last_commit_blocks(memo, line):
     """「마지막 커밋 <해시>」 줄이 있는 해시의 통과 줄이 덜 찼으면(전체 N 중 M 채움 · M<N 또는 못 잼 1 이상) 걸림 줄을 낸다.
     새 줄이 통과 줄이면 그 줄만 · 새 줄이 「마지막 커밋」 줄이면 그 해시의 앞 통과 줄을 다시 센다(룰북 디자인일흐름 「검수 보완」 7번).
     중간 커밋(마지막 커밋 줄 없음)은 덜 참만으로 걸지 않는다. 이미 같은 해시 걸림 줄이 그 뒤에 있으면 다시 안 적는다."""
-    lasts = set(LAST_COMMIT.findall(memo))
+    lasts = set(LAST_COMMIT.findall(memo + "\n" + line))   # 새 줄이 「마지막 커밋」 줄이어도 센다
     if not lasts:
         return []
     same = lambda a, b: a.startswith(b) or b.startswith(a)
