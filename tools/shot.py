@@ -243,6 +243,7 @@ def small(out, phone=False):
             ch = min(SMALL_EDGE, th - y)
             if y + ch >= th and n > 1:
                 y -= 1           # sips 는 아래 끝에 닿는 자르기를 무시해 통째로 낸다 — 한 줄 위에서 자른다
+            y = max(y, 1)        # sips 는 시작점 0 을 「가운데」 로 읽는다 — 첫 조각이 위가 아니라 가운데를 잘랐다(개발3 12-11 · 시험 그림으로 잼) · 한 줄만 버림
             dst = stem + (".jpg" if n == 1 else "-%d.jpg" % (i + 1))
             _sips("-c", ch, tw, "--cropOffset", y, 0, "-s", "format", "jpeg",
                   "-s", "formatOptions", 80, tmp, "--out", dst)

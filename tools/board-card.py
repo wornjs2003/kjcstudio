@@ -1120,13 +1120,16 @@ def design_parent(doc, t):
     first = lines[0]
     if "그림 카드" not in first:
         return None                    # 첫 줄이 「그림 카드 「<제목>」 …」 꼴일 때만(낱말만 겹친 첫 줄이 맞던 것 — qa 시뮬 12-10)
+    done = None
     for o in tasks(doc):
-        if o is t or o.get("work") != "디자인" or o.get("column") == "done":
-            continue                   # 끝난 그림 카드는 안 셈(같은 앞 글자의 옛 그림이 맞던 것)
+        if o is t or o.get("work") != "디자인":
+            continue
         key = re.sub(r"^(\[[^\]]+\]\s*)+", "", o.get("text") or "")[:20]
         if len(key) >= 6 and key in first:
-            return o
-    return None
+            if o.get("column") != "done":
+                return o               # 열린 그림 카드가 먼저(같은 앞 글자의 옛 그림이 맞던 것 — qa 시뮬 12-10)
+            done = done or o           # 「응」 뒤 닫힌 그림 카드도 가리킴으로 셈(작업우선순위 12-11 — 단추 값 카드가 「디자인 일 아님」 으로 나옴)
+    return done
 
 
 KNOWN_FLAGS = {"--force", "--label", "--help", "--mine", "--gate", "--measuring-list", "--commit", "--merged", "--sweep", "--dry", "--new",
