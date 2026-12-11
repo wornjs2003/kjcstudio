@@ -374,6 +374,11 @@
   "pillar": "",
   "title": "색 바탕 위의 글씨 (2026-09-15 지시)"
  },
+ "서버 데이터 갈래": {
+  "file": ".claude/rules/server.md",
+  "pillar": "",
+  "title": "서버 데이터는 「그때가 지나면 다시 얻을 수 있나」 로 가른다 (2026-12-11 지시)"
+ },
  "서버가 하는 일과 화면이 하는 일을 가른다": {
   "file": "holdings/CLAUDE.md",
   "pillar": "",
