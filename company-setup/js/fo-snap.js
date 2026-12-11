@@ -13,10 +13,10 @@ const ym = (s) => s ? `${s.slice(2, 4)}.${s.slice(4, 6)}물` : '';
 
 function stock(code, s) {
   if (!s) return `<div class="fo-st"><b>${code}</b> 못 받음</div>`;
-  if (s.error) return `<div class="fo-st"><b>${s.name || code}</b> <span class="fo-m">${s.error}</span></div>`;
+  if (s.error) return `<div class="fo-st"><b data-co="${code}">${s.name || code}</b> <span class="fo-m">${s.error}</span></div>`;
   const f = s.futures || {};
   const near = (rows) => (rows || []).reduce((a, p) => a == null || Math.abs(p.strike - f.price) < Math.abs(a.strike - f.price) ? p : a, null);
-  return `<div class="fo-st"><div class="fo-h"><b>${s.name}</b> <span class="fo-m">선물 ${ym(f.month)} · 옵션 ${ym(s.optionMonth || s.putMonth)} · ${s.at || ''} 값 · 굵은 줄 = 선물 값에 가장 가까운 행사가</span></div>
+  return `<div class="fo-st"><div class="fo-h"><b data-co="${code}">${s.name}</b> <span class="fo-m">선물 ${ym(f.month)} · 옵션 ${ym(s.optionMonth || s.putMonth)} · ${s.at || ''} 값 · 굵은 줄 = 선물 값에 가장 가까운 행사가</span></div>
     <div class="fo-kv"><div><i>선물</i><b>${n0(f.price)}</b>${chgTxt(f.price, f.change)}</div><div><i>거래량</i><b>${n0(f.volume)}</b></div><div><i>미결제</i><b>${n0(f.openInterest)}</b></div></div>
     <div class="fo-opt">${optTable('콜', '오름에 거는 계약', s.calls, near(s.calls))}${optTable('풋', '내림에 거는 계약', s.puts, near(s.puts))}</div></div>`;
 }
