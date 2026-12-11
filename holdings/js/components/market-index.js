@@ -216,7 +216,7 @@ const matPct = (p) => p == null ? '—' : `${p > 0 ? '+' : ''}${p.toFixed(2)}%`;
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export function materialsShell(title = '시장 흐름 재료') {     // 제목은 home.js 가 갈래 이름(MK_CAT)으로 넘긴다
-  return `<div class="kh-tabs"><button class="kh-tab is-active" type="button">${title}</button></div>
+  return `<div class="kh-tabs"><button class="ui-tab kh-tab is-active" type="button">${title}</button></div>
     <div class="kh-chips" data-mat-chips></div>
     <div class="kh-sort-note">값 · 기준일 · 그날 등락률</div>
     <div class="kh-asof" data-mat-asof>· 불러오는 중</div>
@@ -254,7 +254,7 @@ export function paintMaterials(root, j, grp, sel) {
   const at = ids.indexOf('원자재');
   ids.splice(at >= 0 ? at + 1 : ids.length, 0, CRYPTO_CHIP);
   root.querySelector('[data-mat-chips]').innerHTML = ids.map((id) =>
-    `<button class="kh-chip${id === grp ? ' is-active' : ''}" type="button" data-mat="${id}">${id}</button>`).join('');
+    `<button class="ui-chip kh-chip${id === grp ? ' is-active' : ''}" type="button" data-mat="${id}">${id}</button>`).join('');
   const crypto = grp === CRYPTO_CHIP;
   /* 칸 이름 · 안내 줄 — 가상자산은 기준일 대신 24시간 거래대금(24시간 도는 시장 · 등락률은 업비트 한국 09:00 기준). 한 줄에 들게 짧게 */
   const th = root.querySelectorAll('thead th');
