@@ -244,7 +244,7 @@ export function mountSectors(root) {
    *  두 곳에 적으면 한쪽만 고쳐져 줄 모양이 갈린다 */
   function stockRowHtml(st) {
     return `<a class="kh-sc-st" data-code="${st.code}" href="./stock.html?code=${st.code}">
-         <span class="kh-sc-stn" data-tip="${st.name}">${st.name}</span>
+         <span class="kh-sc-stn" data-co="${st.code}">${st.name}</span>
          <span class="kh-sc-stp">
            <b class="kh-num">${fmtPriceOf(st.code, st.price)}</b>
            <i class="kh-num ${dirClass(st.pct)}">${fmtPct(st.pct)}</i>

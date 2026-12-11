@@ -356,7 +356,7 @@ export function openSectorModal(snap, opt = {}) {
         </tr></thead>
         <tbody>${rows.map(st => `
           <tr data-code="${esc(st.code)}">
-            <td><b data-tip="${esc(st.name)}">${esc(st.name)}</b><span class="kh-mut kh-scm-cd">${esc(st.code)}</span></td>
+            <td><b data-co="${esc(st.code)}">${esc(st.name)}</b><span class="kh-mut kh-scm-cd">${esc(st.code)}</span></td>
             <td class="r kh-num">${fmtPriceOf(st.code, st.price)}</td>
             <td class="r kh-num ${dirClass(st.pct)}">${fmtPct(st.pct)}</td>
             <td class="r kh-num">${st.value != null ? fmtMoneyKr(st.value / 100) : '—'}</td>

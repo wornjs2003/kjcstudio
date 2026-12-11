@@ -104,7 +104,7 @@ export function mountStockSearch(host, { onPick } = {}) {
       list.innerHTML = rows.map((r, i) => `${recentMode && (i === 0 || rows[i - 1].grp !== r.grp)
           ? `<li class="kh-cs-grp kh-mut" role="presentation">최근 · ${MARKET_NAME[r.grp] || esc(r.grp)}</li>` : ''}
         <li role="option" data-i="${i}" class="kh-cs-row${i === at ? ' is-on' : ''}">
-          <b class="kh-cs-name">${esc(r.name)}</b>
+          <b class="kh-cs-name" data-co="${esc(r.code)}">${esc(r.name)}</b>
           <span class="kh-cs-code kh-num">${r.code}</span>
           <span class="kh-cs-mkt kh-mut">${recentMode ? '' : (r.market && MARKET_NAME[r.market]) || ''}</span>
         </li>`).join('');

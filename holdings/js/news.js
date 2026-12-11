@@ -213,7 +213,7 @@ function moveRow(x) {
       href="./?code=${esc(first.code)}">
     <span class="kh-nw-i-top">
       <i class="kh-nw-topic">${esc(x.market || '')}</i>
-      <i class="kh-nw-stock">${esc(first.name)}</i>${more}
+      <i class="kh-nw-stock" data-co="${esc(first.code)}">${esc(first.name)}</i>${more}
       <i class="kh-nw-at kh-num">${esc(hhmm(x.at))}</i>
     </span>
     <span class="kh-nw-i-t">${esc(x.title)}</span>
@@ -314,7 +314,7 @@ function dcRow(d) {
       href="${esc(d.url)}" target="_blank" rel="noopener">
     <span class="kh-nw-i-top">
       <i class="kh-nw-topic is-${esc(g.color)}">${esc(g.label)}</i>
-      <i class="kh-nw-stock">${esc(d.name)}</i>
+      <i class="kh-nw-stock" data-co="${esc(d.code)}">${esc(d.name)}</i>
       <i class="kh-nw-code kh-num">${esc(d.code)}</i>
       ${mine ? '<i class="kh-nw-mine">관심종목</i>' : ''}
       <i class="kh-nw-at kh-num">${esc(shortDate(d.date))}</i>
