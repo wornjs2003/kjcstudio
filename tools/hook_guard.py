@@ -110,7 +110,7 @@ def wait_block(n_left=None):
 def note_skip(name, why):
     """막지 않는 알림 재료를 못 읽어 그 알림만 빠짐 — logs/hook-skip.log 한 줄(빠진 줄 모르게 안 지나가게)."""
     try:
-        with open(os.path.join(log_root(), "logs", "hook-skip.log"), "a", encoding="utf-8") as f:
+        with open(os.path.join(log_dir(), "hook-skip.log"), "a", encoding="utf-8") as f:
             f.write("%s %s %s · %s\n" % (time.strftime("%Y-%m-%d %H:%M"), session_label(), name, why))
     except OSError:
         pass
@@ -125,6 +125,11 @@ def need_file(path):
             return
         time.sleep(RETRY_S)
     raise HookReadError("기록 못 읽음")
+
+
+def log_dir():
+    """고장 · 빠짐 기록 폴더 — 시험이 KJC_IDLE_LOGDIR 를 주면 그 폴더(다른 훅과 같은 손잡이 · 진짜 기록에 시험 줄이 안 들게) · 아니면 개발 폴더 logs/."""
+    return os.environ.get("KJC_IDLE_LOGDIR") or os.path.join(log_root(), "logs")
 
 
 def log_root():
@@ -153,7 +158,7 @@ def dead(name, err, event):
     """고장 한 번 — 기록 한 줄 · 멈춤 글. 돌려줌: 종료코드 0(멈춤은 글의 continue 가 한다)."""
     why = "%s — %s · %s" % (DEAD_MARK, name, type(err).__name__)
     try:
-        with open(os.path.join(log_root(), "logs", DEAD_LOG), "a", encoding="utf-8") as f:
+        with open(os.path.join(log_dir(), DEAD_LOG), "a", encoding="utf-8") as f:
             f.write("%s %s %s · 이벤트 %s\n" % (time.strftime("%Y-%m-%d %H:%M"), session_label(), why, event or "?"))
     except OSError:
         pass
