@@ -66,8 +66,8 @@ function draw() {
 }
 
 function bar() {
-  box.querySelector('.uk-bar').innerHTML = `<span class="uk-bt">보기</span>${KINDS.map(([k, n]) => `<button type="button" class="ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip kh-chip${st.kind === k ? ' is-active' : ''}" data-uk="${k}">${n}</button>`).join('')}`
-    + `<span class="uk-bt">달</span>${st.months.map((m) => `<button type="button" class="ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip ui-chip kh-chip${st.month === m ? ' is-active' : ''}" data-ukm="${m}">${+m.slice(4)}월</button>`).join('')}`;
+  box.querySelector('.uk-bar').innerHTML = `<span class="uk-bt">보기</span>${KINDS.map(([k, n]) => `<button type="button" class="ui-chip kh-chip${st.kind === k ? ' is-active' : ''}" data-uk="${k}">${n}</button>`).join('')}`
+    + `<span class="uk-bt">달</span>${st.months.map((m) => `<button type="button" class="ui-chip kh-chip${st.month === m ? ' is-active' : ''}" data-ukm="${m}">${+m.slice(4)}월</button>`).join('')}`;
 }
 
 async function load() {

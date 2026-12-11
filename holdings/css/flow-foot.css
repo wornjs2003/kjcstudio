@@ -5,34 +5,34 @@
 /* 종목 화면 · 모달 차트 아래 — 홈 .kh-big-foot 과 같은 모양 */
 .kh-chart-foot {
   display: flex; justify-content: space-between; flex: none;
-  font-size: 0.74rem; color: var(--kh-text-muted);
-  margin-top: 8px; border-top: 1px solid var(--kh-border); padding-top: 9px;
+  font-size: var(--fs-2); color: var(--kh-text-muted);
+  margin-top: var(--space-3); border-top: 1px solid var(--kh-border); padding-top: var(--space-3);
 }
 .kh-chart-foot:not(:has(.kh-flow-foot)) { display: none; }   /* 줄을 안 다는 종목(미국)은 칸째 없다 */
 
 /* 줄 (2026-11-03)
    원 자리 · 색 짙기는 tone.js 가 셈해 style 로 준다. 여기는 모양만 — 바닥 줄 높이를 안 바꾸게 글줄 안에 든다 */
 .kh-flow-foot {
-  display: inline-flex; align-items: center; gap: 12px;
+  display: inline-flex; align-items: center; gap: var(--space-4);
   margin: 0; white-space: nowrap; line-height: 1;
 }
-.kh-ff-it { display: inline-flex; align-items: center; gap: 7px; }
+.kh-ff-it { display: inline-flex; align-items: center; gap: var(--space-3); }
 .kh-ff-n { color: var(--kh-text-secondary); }
 .kh-ff-t { color: var(--kh-text-secondary); font-variant-numeric: tabular-nums; }
 .kh-ff-bar {
   position: relative; display: inline-block; flex: none;
-  width: 96px; height: 12px; margin: 0 6px;   /* 48 → 96 — 재권님 11-03 「2배 길게」 */
+  width: 96px; height: 12px; margin: 0 var(--space-2);   /* 48 → 96 — 재권님 11-03 「2배 길게」 */
 }
 .kh-ff-bar::before {        /* 띠 — 왼쪽 매도(파랑) · 가운데 회색 · 오른쪽 매수(빨강) */
-  content: ''; position: absolute; left: 0; right: 0; top: 4px; height: 4px; border-radius: 2px;
+  content: ''; position: absolute; left: 0; right: 0; top: 4px; height: 4px; border-radius: var(--radius-1);
   background: linear-gradient(to right, rgb(var(--kh-down-rgb) / 22%), var(--kh-border) 50%, rgb(var(--kh-up-rgb) / 22%));
 }
 .kh-ff-mid { position: absolute; left: calc(50% - 0.5px); top: 2px; width: 1px; height: 8px; background: var(--kh-text-muted); }
 .kh-ff-fill { position: absolute; top: 4px; height: 4px; opacity: 0.6; }
-.kh-ff-fill.up { border-radius: 0 2px 2px 0; }
-.kh-ff-fill.down { border-radius: 2px 0 0 2px; }
+.kh-ff-fill.up { border-radius: 0 var(--radius-1) var(--radius-1) 0; }
+.kh-ff-fill.down { border-radius: var(--radius-1) 0 0 var(--radius-1); }
 .kh-ff-dot {
-  position: absolute; top: 0; width: 12px; height: 12px; margin-left: -6px;
+  position: absolute; top: 0; width: 12px; height: 12px; margin-left: calc(-1 * var(--space-2));
   box-sizing: border-box; border-radius: 50%;
   border: 2px solid var(--kh-bg-card);
   box-shadow: 0 0 0 1px var(--kh-ff-c), 0 1px 3px var(--kh-ff-c);
@@ -42,14 +42,14 @@
    넓은 창(701px 이상) — 줄을 안 바꾸고 막대부터 줄인다(96 → 40px) · 왼쪽 설명은 안 꺾고 · 오른쪽 출처는 말줄임 — 바닥 줄 높이 그대로
    2026-11-10 좁은 폭을 기본으로 뒤집었다(「모바일 퍼스트」 · qa 검수 → 재권님 「응 해줘」) — 전에는 넓은 폭 기본 + max-width 700. 모습은 그대로 */
 :is(.kh-big-foot, .kh-chart-foot):has(.kh-flow-foot) > span:first-child { flex: none; white-space: nowrap; }
-:is(.kh-big-foot, .kh-chart-foot):has(.kh-flow-foot) > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: 12px; }
-:is(.kh-big-foot, .kh-chart-foot):has(.kh-flow-foot) { flex-wrap: wrap; row-gap: 6px; }
-.kh-flow-foot { order: 3; flex: 0 1 100%; min-width: 0; overflow: hidden; flex-wrap: wrap; row-gap: 6px; }
+:is(.kh-big-foot, .kh-chart-foot):has(.kh-flow-foot) > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: var(--space-4); }
+:is(.kh-big-foot, .kh-chart-foot):has(.kh-flow-foot) { flex-wrap: wrap; row-gap: var(--space-2); }
+.kh-flow-foot { order: 3; flex: 0 1 100%; min-width: 0; overflow: hidden; flex-wrap: wrap; row-gap: var(--space-2); }
 .kh-ff-it { flex: 1 1 0; min-width: 0; }
 .kh-ff-n, .kh-ff-t { flex: none; }       /* 글자는 안 줄이고 막대부터 줄인다 — 글자가 겹쳤다(11-04 시안) */
 .kh-ff-bar { flex: 1 1 96px; min-width: 36px; max-width: 96px; }
 /* 오늘 누적 눈금 · 묶음 가름줄 (11-04 — 원은 최근 5분 몫으로 바뀌고 누적은 눈금으로 남는다) */
-.kh-ff-cum { position: absolute; top: 0; width: 2px; height: 12px; margin-left: -1px; border-radius: 1px; background: var(--kh-text-secondary); }
+.kh-ff-cum { position: absolute; top: 0; width: 2px; height: 12px; margin-left: -1px; border-radius: var(--radius-1); background: var(--kh-text-secondary); }
 .kh-ff-cum.up { background: var(--kh-up); }       /* 오늘 누적이 매수 쪽(11-06 재권님) */
 .kh-ff-cum.down { background: var(--kh-down); }   /* 매도 쪽 */
 .kh-ff-sep { flex: 0 0 100%; width: 1px; height: 0; background: var(--kh-border-strong); }   /* 좁은 폭 — 외국인 · 기관 가집계는 아랫줄로 */
@@ -57,7 +57,7 @@
 .kh-ff-q { flex: none; font-weight: 500; font-variant-numeric: tabular-nums; }   /* 가집계 순매수 수량 — 오르내림 글씨 색(sign.js) */
 @media (min-width: 701px) {
   :is(.kh-big-foot, .kh-chart-foot):has(.kh-flow-foot) { flex-wrap: nowrap; row-gap: normal; }
-  .kh-flow-foot { order: 0; flex: 0 1 auto; margin: 0 auto 0 20px; gap: 10px; flex-wrap: nowrap; row-gap: normal; }
+  .kh-flow-foot { order: 0; flex: 0 1 auto; margin: 0 auto 0 var(--space-5); gap: var(--space-3); flex-wrap: nowrap; row-gap: normal; }
   .kh-ff-it { flex: 0 1 auto; }
   .kh-ff-sep { flex: none; height: 12px; }
   .kh-ff-bar { flex: 0 1 96px; max-width: none; }
