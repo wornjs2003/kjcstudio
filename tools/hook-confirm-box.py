@@ -8,6 +8,7 @@
 
 판정 — 마지막 답 하나만 본다.
   확인란이 있다 — 답 끝쪽에 「────」 / ▶ 줄 / 「────」 (코드블록 밖) → 통과
+  걸린 물음 끝줄이 있다 — 「────」 / 「답 기다림(HH:MM …)」 줄 / 「────」 → 통과(끝 자리가 있는 답 — 룰 그 절 2번 · ▶ 와 같게)
   「지금 답하실 것은 없습니다」 가 있다 → 통과 (물을 것이 없다는 것을 끝줄로 보인다 · 작업우선순위 의견)
   그 밖에 본문에 묻는 말(ASK)이 있다 → 막는다. 확인란이 없는 답에서는 「여쭙겠습니다」 도 묻는 말로 센다
     — 확인란이 있는 답의 「그 다음에 여쭙겠습니다」 는 「하나만 둔다」 를 지키는 알림이라 그대로 둔다(창구 의견)
@@ -114,7 +115,7 @@ def judge(t):
             break
     if held_lines(t, boxed=False) and not held_lines(t):
         why.append("「답 기다림(…)」 줄은 위아래를 「────」 줄로 감쌉니다 — 재권님께 묻는 말이라 줄이 있어야 합니다")
-    if not boxes and not NONE_RE.search(t):
+    if not boxes and not held_lines(t) and not NONE_RE.search(t):   # 감싼 「답 기다림」 끝줄도 끝 자리 — 그 답의 「여쭙겠습니다」 는 알림(룰 2번)
         b = body(t)
         m = ASK.search(b) or LATER.search(b)
         if m:
