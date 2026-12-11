@@ -6,56 +6,56 @@
    ========================================================================== */
 
 /* ── 종목 헤더 ──────────────────────────── */
-.kh-head { padding: 18px 22px; }
-.kh-head-top { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
-.kh-head-top .kh-ic { width: 32px; height: 32px; font-size: 0.66rem; }
-.kh-head-name { font-size: 1.08rem; font-weight: 700; }
-.kh-head-code { color: var(--kh-text-muted); font-size: 0.82rem; }
-.kh-caret { color: var(--kh-text-muted); font-size: 0.8rem; }
+.kh-head { padding: var(--space-5) var(--space-6); }
+.kh-head-top { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-2); }
+.kh-head-top .kh-ic { width: 32px; height: 32px; font-size: var(--fs-1); }
+.kh-head-name { font-size: var(--fs-4); font-weight: 700; }
+.kh-head-code { color: var(--kh-text-muted); font-size: var(--fs-2); }
+.kh-caret { color: var(--kh-text-muted); font-size: var(--fs-2); }
 .kh-chip-btn {
   border: 1px solid var(--kh-border-strong);
   border-radius: var(--kh-radius-sm);
-  padding: 5px 11px; font-size: 0.79rem;
-  color: var(--kh-text-secondary); cursor: pointer;
-  background: none; font-family: inherit;
+  padding: var(--space-2) var(--space-4); font-size: var(--fs-2);
+  color: var(--btn-text-ink); cursor: pointer;
+  background: var(--btn-text-bg); font-family: inherit;
 }
 
-.kh-head-main { display: flex; align-items: flex-end; gap: 22px; }
+.kh-head-main { display: flex; align-items: flex-end; gap: var(--space-6); }
 .kh-price { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.03em; }
-.kh-price-sub { font-size: 0.85rem; font-weight: 500; padding-bottom: 5px; }
+.kh-price-sub { font-size: var(--fs-3); font-weight: 500; padding-bottom: var(--space-2); }
 
 .kh-head-stats {
   margin-left: auto;
   display: grid; grid-template-columns: repeat(4, auto);
-  gap: 7px 30px; font-size: 0.78rem;
+  gap: var(--space-3) var(--space-7); font-size: var(--fs-2);
 }
 /* 출처 한 줄 — 여덟 칸이 한투(KIS) · 네이버 · 아침 저장본에서 섞여 오므로 묶음 위에 적는다 (2026-10-27 재권님 「응 해줘」 · 시안 c).
    넓은 폭에서는 묶음 위에 얹어(자리 차지 안 함) 머리 높이가 그대로다 — 시안에서 전후 px 같음을 쟀다 */
 .kh-head-stats { position: relative; }
 .kh-head-src {
   position: absolute; left: 0; bottom: calc(100% + 4px);
-  font-size: 0.68rem; color: var(--kh-text-muted); white-space: nowrap;
+  font-size: var(--fs-1); color: var(--kh-text-muted); white-space: nowrap;
 }
-.kh-st { display: flex; align-items: center; gap: 10px; }
+.kh-st { display: flex; align-items: center; gap: var(--space-3); }
 .kh-st > span:first-child { color: var(--kh-text-muted); white-space: nowrap; }
 .kh-st b { font-weight: 500; margin-left: auto; }
 
 /* 범위 막대 — 현재가가 범위 어디쯤인지 점으로 */
-.kh-rng { display: flex; align-items: center; gap: 7px; }
+.kh-rng { display: flex; align-items: center; gap: var(--space-3); }
 .kh-rng-bar {
   width: 72px; height: 3px; background: var(--kh-bg-active);
-  border-radius: 2px; position: relative;
+  border-radius: var(--radius-1); position: relative;
 }
 .kh-rng-bar i {
   position: absolute; top: -2.5px; width: 8px; height: 8px;
   border-radius: 50%; background: var(--kh-text-primary);
 }
 
-.kh-head .kh-tabs { margin-top: 16px; }
-.kh-edit { margin-left: auto; font-size: 0.8rem; color: var(--kh-text-secondary); cursor: pointer; }
+.kh-head .kh-tabs { margin-top: var(--space-5); }
+.kh-edit { margin-left: auto; font-size: var(--fs-2); color: var(--kh-text-secondary); cursor: pointer; }
 
 /* ── 위젯 격자 ──────────────────────────── */
-.kh-grid { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 14px; margin-top: 14px; }
+.kh-grid { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: var(--space-4); margin-top: var(--space-4); }
 
 /* 차트 패널이 이 격자 안에 있다. 칸은 기본이 `min-width: auto` 라 내용이
    넓으면 밀고 나간다 — 첫 화면 미리보기가 그렇게 옆 칸을 덮었다 (2026-09-17). */
@@ -65,79 +65,79 @@
    (2026-09-15). 뉴스 화면까지 셋이 함께 쓰게 되어 공용으로 뺐다. */
 
 /* 차트 */
-.kh-per { display: flex; align-items: center; gap: 3px; margin-bottom: 10px; }
+.kh-per { display: flex; align-items: center; gap: var(--space-1); margin-bottom: var(--space-3); }
 .kh-per button {
-  padding: 6px 12px; border: 0; border-radius: var(--kh-radius-sm);
-  background: transparent; color: var(--kh-text-secondary);
-  font-family: inherit; font-size: 0.82rem; cursor: pointer;
+  padding: var(--space-2) var(--space-4); border: 0; border-radius: var(--kh-radius-sm);
+  background: var(--btn-text-bg); color: var(--btn-text-ink);
+  font-family: inherit; font-size: var(--fs-2); cursor: pointer;
 }
 .kh-per button.is-active {
-  background: var(--kh-text-primary); color: var(--kh-text-on-fill); font-weight: 500;
+  background: var(--btn-on-bg); color: var(--btn-on-ink); font-weight: 500;
 }
-.kh-per-tools { margin-left: auto; display: flex; gap: 11px; color: var(--kh-text-dim); font-size: 0.9rem; }
+.kh-per-tools { margin-left: auto; display: flex; gap: var(--space-4); color: var(--kh-text-dim); font-size: var(--fs-3); }
 .kh-chart-box { flex: 1; min-height: 250px; border-radius: var(--kh-radius-md); overflow: hidden; }
 /* 바닥 줄(flow-foot.css)이 붙으면 그 높이(30px)만큼 차트를 줄여 칸 · 화면 높이를 그대로 둔다 (2026-11-05 · 모달과 같은 셈) */
 .kh-w-body:has(> .kh-chart-foot .kh-flow-foot) > .kh-chart-box { min-height: 220px; }
 
 /* 투자 지표 */
-.kh-mgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
-.kh-m { background: var(--kh-bg-surface); border-radius: var(--kh-radius-md); padding: 11px 13px; }
-.kh-m-l { font-size: 0.75rem; color: var(--kh-text-muted); margin-bottom: 3px; }
-.kh-m-v { font-size: 0.97rem; font-weight: 600; }
+.kh-mgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3); }
+.kh-m { background: var(--kh-bg-surface); border-radius: var(--kh-radius-md); padding: var(--space-4) var(--space-4); }
+.kh-m-l { font-size: var(--fs-2); color: var(--kh-text-muted); margin-bottom: var(--space-1); }
+.kh-m-v { font-size: var(--fs-4); font-weight: 600; }
 
 /* 매매 기록 — 토스의 주문 패널 자리.
    여기서는 주문을 넣지 않고, 내가 사고판 내역을 적어 둔다. */
-.kh-ord { display: flex; flex-direction: column; gap: 11px; }
-.kh-ord-row { display: flex; align-items: center; gap: 10px; font-size: 0.82rem; }
+.kh-ord { display: flex; flex-direction: column; gap: var(--space-4); }
+.kh-ord-row { display: flex; align-items: center; gap: var(--space-3); font-size: var(--fs-2); }
 .kh-ord-l { width: 62px; color: var(--kh-text-muted); flex-shrink: 0; }
 .kh-ord-in {
   flex: 1; background: var(--kh-bg-surface);
-  border-radius: var(--kh-radius-sm); padding: 9px 12px;
-  color: var(--kh-text-dim); font-size: 0.82rem;
+  border-radius: var(--kh-radius-sm); padding: var(--space-3) var(--space-4);
+  color: var(--kh-text-dim); font-size: var(--fs-2);
   border: 0; font-family: inherit; width: 100%;
 }
 .kh-ord-in:focus { outline: 1px solid var(--kh-accent); color: var(--kh-text-primary); }
 .kh-ord-seg {
   flex: 1; display: flex; background: var(--kh-bg-surface);
-  border-radius: var(--kh-radius-sm); padding: 3px;
+  border-radius: var(--kh-radius-sm); padding: var(--space-1);
 }
 .kh-ord-seg span {
-  flex: 1; text-align: center; padding: 6px; font-size: 0.8rem;
+  flex: 1; text-align: center; padding: var(--space-2); font-size: var(--fs-2);
   border-radius: calc(var(--kh-radius-sm) - 2px);
   color: var(--kh-text-secondary); cursor: pointer;
 }
 .kh-ord-seg span.is-active {
   background: var(--kh-bg-card); color: var(--kh-text-primary); font-weight: 600;
 }
-.kh-ord-pcts { display: flex; gap: 6px; }
+.kh-ord-pcts { display: flex; gap: var(--space-2); }
 .kh-ord-pcts span {
-  flex: 1; text-align: center; padding: 7px; font-size: 0.78rem;
+  flex: 1; text-align: center; padding: var(--space-3); font-size: var(--fs-2);
   background: var(--kh-bg-surface); border-radius: var(--kh-radius-sm);
   color: var(--kh-text-secondary); cursor: pointer;
 }
 .kh-ord-btn {
-  margin-top: 4px; padding: 13px; text-align: center;
+  margin-top: var(--space-2); padding: var(--space-4); text-align: center;
   border-radius: var(--kh-radius-md);
   background: var(--kh-up); color: var(--kh-text-on-fill);
-  font-weight: 600; font-size: 0.9rem; cursor: pointer;
+  font-weight: 600; font-size: var(--fs-3); cursor: pointer;
   border: 0; font-family: inherit; width: 100%;
 }
 
 /* 수급 */
-.kh-flow { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 0.81rem; }
+.kh-flow { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); font-size: var(--fs-2); }
 .kh-flow-l { width: 46px; color: var(--kh-text-secondary); }
 /* 62 → 78px (2026-09-21). 「+274.7만주」 가 62px 에서 두 줄로 접혔다.
    순매수는 부호까지 붙어 자릿수가 가장 길다 — 접히면 줄 높이가 들쭉날쭉해진다 */
 .kh-flow-v { width: 78px; text-align: right; white-space: nowrap; }
-.kh-flow-bar { flex: 1; height: 5px; background: var(--kh-bg-surface); border-radius: 3px; }
+.kh-flow-bar { flex: 1; height: 5px; background: var(--kh-bg-surface); border-radius: var(--radius-1); }
 
 /* 실시간 / 일별 전환 */
 .kh-seg2 {
   display: flex; background: var(--kh-bg-surface);
-  border-radius: var(--kh-radius-sm); padding: 3px; margin-bottom: 10px;
+  border-radius: var(--kh-radius-sm); padding: var(--space-1); margin-bottom: var(--space-3);
 }
 .kh-seg2 span {
-  flex: 1; text-align: center; padding: 6px; font-size: 0.8rem;
+  flex: 1; text-align: center; padding: var(--space-2); font-size: var(--fs-2);
   border-radius: calc(var(--kh-radius-sm) - 2px);
   color: var(--kh-text-secondary); cursor: pointer;
 }
@@ -149,8 +149,8 @@
 .kh-memo {
   flex: 1; min-height: 118px; width: 100%;
   background: var(--kh-bg-surface); border: 0;
-  border-radius: var(--kh-radius-md); padding: 12px 14px;
-  font-family: inherit; font-size: 0.84rem; line-height: 1.7;
+  border-radius: var(--kh-radius-md); padding: var(--space-4) var(--space-4);
+  font-family: inherit; font-size: var(--fs-3); line-height: 1.7;
   color: var(--kh-text-primary); resize: none;
 }
 .kh-memo:focus { outline: 1px solid var(--kh-accent); }
@@ -170,7 +170,7 @@
 @media (max-width: 760px) {
   .kh-grid { grid-template-columns: 1fr; }
   .kh-grid > .kh-w:first-child { grid-column: auto; }
-  .kh-head-main { flex-direction: column; align-items: flex-start; gap: 14px; }
+  .kh-head-main { flex-direction: column; align-items: flex-start; gap: var(--space-4); }
   .kh-head-stats { margin-left: 0; width: 100%; }
   .kh-mgrid { grid-template-columns: repeat(2, 1fr); }
   /* 차트 머리줄 — 390 폭에서 이평 범례가 제목 · 단추 옆 좁은 틈에 밀려 세로로 접혔다(2026-11-10 재권님 「응」).
@@ -186,7 +186,7 @@
   .kh-head .kh-head-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-auto-flow: row dense;
-    gap: 6px 14px;
+    gap: var(--space-2) var(--space-4);
   }
   .kh-head .kh-st { min-width: 0; }
   .kh-head .kh-st:has(.kh-rng) { grid-column: 1 / -1; }
@@ -219,21 +219,21 @@
 
 .kh-lg {
   position: absolute; top: 6px; left: 8px; z-index: 2;
-  display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1);
   max-width: calc(100% - 16px);
-  font-size: 0.72rem; line-height: 1.5;
+  font-size: var(--fs-1); line-height: 1.5;
   pointer-events: none;                 /* 차트를 끌고 확대하는 것을 막지 않는다 */
 }
 
 /* 시·고·저·종·거래량 — 한 덩어리로 묶어 바탕을 깐다.
    차트 선 위에 얹히므로 반투명 바탕이 없으면 숫자가 안 읽힌다 */
 .kh-lg-ohlc {
-  display: flex; flex-wrap: wrap; gap: 9px;
+  display: flex; flex-wrap: wrap; gap: var(--space-3);
   background: var(--kh-bg-float);
   border-radius: var(--kh-radius-sm);
-  padding: 2px 7px;
+  padding: var(--space-1) var(--space-3);
 }
-.kh-lg-ohlc span { display: inline-flex; align-items: baseline; gap: 3px; }
+.kh-lg-ohlc span { display: inline-flex; align-items: baseline; gap: var(--space-1); }
 .kh-lg-ohlc i { font-style: normal; color: var(--kh-text-muted); }
 .kh-lg-ohlc b { font-weight: 600; }
 /* 마지막 봉을 볼 때는 「현재가 대비」 칸을 감춘다 — 위 span 의 inline-flex 가 hidden 을 이기므로 따로 적는다 */
@@ -243,8 +243,8 @@
 .kh-lg-tag {
   position: absolute; z-index: 2;
   transform: translate(10px, -50%);
-  padding: 2px 6px;
-  font-size: 0.72rem; line-height: 1.35; text-align: right; white-space: nowrap;
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--fs-1); line-height: 1.35; text-align: right; white-space: nowrap;
   color: var(--kh-text-primary);
   background: var(--kh-bg-float);
   border-radius: var(--kh-radius-sm);
@@ -252,17 +252,17 @@
   pointer-events: none;
 }
 .kh-lg-tag b { font-weight: 600; }
-.kh-lg-tag i { font-style: normal; font-size: 0.62rem; color: var(--kh-text-muted); }
+.kh-lg-tag i { font-style: normal; font-size: var(--fs-1); color: var(--kh-text-muted); }
 .kh-lg-tag[hidden] { display: none; }
 
 /* 이동평균 칩 — 눌러서 끄고 켠다. 범례 전체는 pointer-events 를 막아 두었으므로
    여기서만 되살린다 */
-.kh-lg-ma { display: flex; flex-wrap: wrap; gap: 4px; pointer-events: auto; }
+.kh-lg-ma { display: flex; flex-wrap: wrap; gap: var(--space-2); pointer-events: auto; }
 
 .kh-lg-c {
-  display: inline-flex; align-items: baseline; gap: 4px;
+  display: inline-flex; align-items: baseline; gap: var(--space-2);
   border: 0; border-radius: var(--kh-radius-sm);
-  padding: 2px 7px;
+  padding: var(--space-1) var(--space-3);
   background: var(--kh-bg-float);
   font-family: inherit; font-size: inherit; font-weight: 500;
   cursor: pointer;
@@ -282,8 +282,8 @@
    미리보기 차트는 높이가 168px 라, 두 줄이면 차트의 3분의 1을 덮는다.
    시·고·저·종은 봉을 짚는 이유 그 자체라 남기고, 거래량은 아래 막대로도
    보이며, 이동평균 칩은 큰 차트에서 끄고 켠 것이 여기에도 그대로 미친다. */
-.kh-lg.is-compact { top: 4px; left: 6px; font-size: 0.68rem; }
-.kh-lg.is-compact .kh-lg-ohlc { gap: 7px; }
+.kh-lg.is-compact { top: 4px; left: 6px; font-size: var(--fs-1); }
+.kh-lg.is-compact .kh-lg-ohlc { gap: var(--space-3); }
 .kh-lg.is-compact .kh-lg-vol,
 .kh-lg.is-compact .kh-lg-ma { display: none; }
 
@@ -339,11 +339,11 @@
    읽어 만들므로 테마를 바꾸면 따라 바뀐다. 여기서는 모양만 정한다. */
 .kh-vp-b {
   position: absolute; left: 0;
-  border-radius: 0 2px 2px 0;
+  border-radius: 0 var(--radius-1) var(--radius-1) 0;
 }
 .kh-vp-t {
   position: absolute; left: 5px;
-  font-size: 0.66rem; color: var(--kh-text-muted);
+  font-size: var(--fs-1); color: var(--kh-text-muted);
   transform: translateY(-50%); white-space: nowrap;
 }
 .kh-vp-t.is-now { color: var(--kh-up); font-weight: 700; }
@@ -355,7 +355,7 @@
 .kh-sess-b { position: absolute; top: 0; bottom: 0; background: var(--kh-text-secondary); opacity: .07; }
 .kh-sess-t {
   position: absolute; top: 56px; white-space: nowrap;   /* 위 두 줄(시고저종 · 이동평균 범례) 아래 */
-  font-size: 0.66rem; font-weight: 600; color: var(--kh-text-secondary);
+  font-size: var(--fs-1); font-weight: 600; color: var(--kh-text-secondary);
 }
 .kh-sess-t.r1 { top: 70px; }
 .kh-sess-t.r2 { top: 84px; }
@@ -365,14 +365,14 @@
 /* 칸 이름표 — 그림 위에 겹친다. 닫기 · 이름 · 지금 값 */
 .kh-pane-tag {
   position: absolute; left: 11px; top: 7px; z-index: 5;
-  display: flex; align-items: center; gap: 7px;
-  font-size: 0.76rem; font-weight: 600;
+  display: flex; align-items: center; gap: var(--space-3);
+  font-size: var(--fs-2); font-weight: 600;
   background: rgb(var(--kh-paper-rgb, 255 255 255) / 82%);
-  border-radius: 6px; padding: 2px 7px;
+  border-radius: var(--radius-1); padding: var(--space-1) var(--space-3);
 }
 .kh-pane-tag .x {
   cursor: pointer; color: var(--kh-text-muted);
-  font-size: 0.85rem; line-height: 1; padding: 0 1px;
+  font-size: var(--fs-3); line-height: 1; padding: 0 1px;
 }
 .kh-pane-tag .x:hover { color: var(--kh-text-primary); }
 /* 숨기기(눈) — 지우기(✕) 옆 · 숨긴 칸은 값 글자를 감추고 이름을 흐리게(칸 크기 그대로 · 2026-11-20 차트 보완 ④) */
@@ -416,8 +416,8 @@
 .kh-align-warn, .kh-scale-warn {
   position: absolute; right: 10px; z-index: 20;
   background: var(--kh-down); color: var(--kh-text-on-fill);
-  border-radius: 6px; padding: 3px 9px;
-  font-size: 0.72rem; font-weight: 700;
+  border-radius: var(--radius-1); padding: var(--space-1) var(--space-3);
+  font-size: var(--fs-1); font-weight: 700;
 }
 .kh-align-warn { top: 6px; }
 /* 둘이 함께 뜰 수 있으므로 자리를 겹치지 않게 아래로 내린다 */
@@ -428,29 +428,29 @@
    기간 단추 오른쪽. 누르면 목록이 펼쳐진다. */
 /* 좁은 칸에서는 줄을 넘긴다 — 안 그러면 세부사항이 차트 위로 겹친다
    (2026-09-21 실측 · 종목 화면의 차트 칸은 첫 화면보다 좁다) */
-.kh-per-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kh-per-row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .kh-per-row .kh-idx-per, .kh-per-row .kh-per { margin-bottom: 0; }
 
 .kh-ind-menu { position: relative; }
 .kh-ind-open {
-  font: inherit; font-size: 0.8rem; padding: 6px 11px;
+  font: inherit; font-size: var(--fs-2); padding: var(--space-2) var(--space-4);
   border: 0; border-radius: var(--kh-radius-sm); cursor: pointer;
   background: var(--kh-bg-surface); color: var(--kh-text-secondary);
-  display: flex; align-items: center; gap: 4px;
+  display: flex; align-items: center; gap: var(--space-2);
 }
 .kh-ind-open:hover { background: var(--kh-bg-active); color: var(--kh-text-primary); }
-.kh-ind-open i { font-style: normal; font-size: 0.7rem; }
+.kh-ind-open i { font-style: normal; font-size: var(--fs-1); }
 
 .kh-ind-list {
   position: absolute; left: 0; top: calc(100% + 5px); z-index: 30;
   background: var(--kh-bg-card); border-radius: var(--kh-radius-md);
-  box-shadow: var(--kh-shadow-md); padding: 6px; min-width: 158px;
+  box-shadow: var(--kh-shadow-md); padding: var(--space-2); min-width: 158px;
 }
 .kh-ind-list[hidden] { display: none; }
 .kh-ind-list label {
-  display: flex; align-items: center; gap: 8px;
-  padding: 7px 9px; border-radius: var(--kh-radius-sm);
-  font-size: 0.82rem; cursor: pointer;
+  display: flex; align-items: center; gap: var(--space-3);
+  padding: var(--space-3) var(--space-3); border-radius: var(--kh-radius-sm);
+  font-size: var(--fs-2); cursor: pointer;
 }
 .kh-ind-list label:hover { background: var(--kh-bg-hover); }
 .kh-ind-list input { margin: 0; accent-color: var(--kh-accent); }
@@ -463,12 +463,12 @@
    숫자가 세로로 줄지어 서므로 자리를 고정한다 — 값이 바뀔 때마다 칸이
    들썩이면 읽을 수 없다 (루트 CLAUDE.md 「보는 것을 바꿔도 자리는 그대로다」). */
 .kh-tick-h {
-  display: flex; align-items: center; gap: 8px;
-  font-size: 0.78rem; color: var(--kh-text-secondary); padding-bottom: 9px;
+  display: flex; align-items: center; gap: var(--space-3);
+  font-size: var(--fs-2); color: var(--kh-text-secondary); padding-bottom: var(--space-3);
 }
-.kh-tick-h b { font-size: 0.85rem; font-weight: 700; }
+.kh-tick-h b { font-size: var(--fs-3); font-weight: 700; }
 .kh-tick-h i {
-  font-style: normal; font-size: 0.72rem; color: var(--kh-text-muted);
+  font-style: normal; font-size: var(--fs-1); color: var(--kh-text-muted);
   margin-left: auto;
 }
 /* **칸 높이를 붙이기 전 그대로 둔다** (2026-09-21 지시 — "삼성전자 원래
@@ -492,22 +492,22 @@
 }
 .kh-tick {
   display: grid; grid-template-columns: 58px 1fr 62px 54px;
-  align-items: center; gap: 8px;
-  font-size: 0.79rem; padding: 4px 0;
+  align-items: center; gap: var(--space-3);
+  font-size: var(--fs-2); padding: var(--space-2) 0;
 }
 .kh-tick + .kh-tick { border-top: 1px solid var(--kh-border); }
-.kh-tick-t { color: var(--kh-text-muted); font-size: 0.74rem; }
+.kh-tick-t { color: var(--kh-text-muted); font-size: var(--fs-2); }
 .kh-tick b { text-align: right; font-weight: 600; }
 .kh-tick-q { text-align: right; color: var(--kh-text-secondary); }
 .kh-tick > span:last-child { text-align: right; font-weight: 600; }
 
 /* 일별 매매동향 — 막대는 닷새 중 가장 큰 값을 100% 로 잡는다 */
 .kh-flow-bar { position: relative; overflow: hidden; }
-.kh-flow-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; }
+.kh-flow-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: var(--radius-1); }
 .kh-flow-bar i.up { background: var(--kh-up); }
 .kh-flow-bar i.dn { background: var(--kh-down); }
 .kh-flow-note {
-  font-size: 0.72rem; color: var(--kh-text-muted); line-height: 1.6; padding-top: 4px;
+  font-size: var(--fs-1); color: var(--kh-text-muted); line-height: 1.6; padding-top: var(--space-2);
 }
 
 /* ══ 패널 셋이 들어간 칸 (2026-09-21 지시) ═══════════════════
@@ -527,8 +527,8 @@
 /* 보이는 화면 안 최고가 · 최저가 이름표 (2026-10-15 재권님 「차트에 보여지는 화면안에서의 값」) — 그 캔들 꼬리 끝에 얹기만 한다 */
 .kh-lg-pin {
   position: absolute; z-index: 2;
-  padding: 1px 6px;
-  font-size: 0.72rem; line-height: 1.35; white-space: nowrap;
+  padding: 1px var(--space-2);
+  font-size: var(--fs-1); line-height: 1.35; white-space: nowrap;
   background: var(--kh-bg-float);
   border-radius: var(--kh-radius-sm);
   box-shadow: 0 0 0 1px var(--kh-border);
@@ -537,5 +537,5 @@
 .kh-lg-pin.is-hi { color: var(--kh-up); transform: translate(-50%, calc(-100% - 4px)); }
 .kh-lg-pin.is-lo { color: var(--kh-down); transform: translate(-50%, 4px); }
 .kh-lg-pin b { font-weight: 600; }
-.kh-lg-pin i { font-style: normal; font-size: 0.62rem; color: var(--kh-text-muted); }   /* 숫자 뒤 기준 글씨 (2026-11-05) */
+.kh-lg-pin i { font-style: normal; font-size: var(--fs-1); color: var(--kh-text-muted); }   /* 숫자 뒤 기준 글씨 (2026-11-05) */
 .kh-lg-pin[hidden] { display: none; }
